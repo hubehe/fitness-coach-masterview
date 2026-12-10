@@ -1,0 +1,232 @@
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.58.0';
+import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise} from './v3-model.js';
+(async function app(){
+ const $=id=>document.getElementById(id);
+ const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
+ const base="https://ajleirrusjtxsalisfqq.supabase.co/functions/v1/";
+ const key="sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM";
+ const nav=[["overview","Przegląd"],["training","Trening"],["running","Bieganie"],["speed","Szybkość i mecze"],["strength","Siła i moc"],["recovery","Regeneracja"],["analytics","Analityka"]];
+ const demoData=()=>{
+  const daily=Array.from({length:28},(_,i)=>({calendar_date:day(i-27),hrv_last_night_ms:[76,80,74,78,83,84,81][i%7],hrv_weekly_avg_ms:79,hrv_baseline_low_ms:70,hrv_baseline_high_ms:95,hrv_status:"BALANCED",sleep_seconds:[26400,28500,28200,30600,28800,25100,29100][i%7],resting_hr_bpm:[49,48,50,48,47,51,48][i%7]}));
+  const activities=[{garmin_activity_id:101,activity_name:"Przykład · bieg",activity_type:"running",started_at_utc:day(-1)+"T16:30:00Z",duration_s:2520,distance_m:5600,average_hr_bpm:142,training_load:30},{garmin_activity_id:102,activity_name:"Przykład · siła",activity_type:"strength_training",started_at_utc:day(-2)+"T16:00:00Z",duration_s:3600,training_load:26},{garmin_activity_id:103,activity_name:"Przykład · sprint",activity_type:"running",started_at_utc:day(-3)+"T16:00:00Z",duration_s:2700,training_load:52},{garmin_activity_id:104,activity_name:"Przykład · siła",activity_type:"strength_training",started_at_utc:day(-9)+"T16:00:00Z",duration_s:3300,training_load:23}];
+  const sessions=activities.map((a,i)=>({id:"demo"+i,garmin_activity_id:a.garmin_activity_id,session_date:local(a.started_at_utc),session_type:a.activity_type==="strength_training"?"strength":"running",status:"completed",session_rpe:[3,7,5,7][i],user_notes:"Dane przykładowe do prezentacji interfejsu.",source:"demo"}));
+  const sets=[70,67.5].flatMap((w,i)=>[0,1,2].map(n=>({session_id:i?"demo3":"demo1",exercise_name:"Back squat",exercise_order:1,set_number:n+1,load_kg:w,repetitions:4,rpe:7}))).concat([{session_id:"demo1",exercise_name:"Romanian deadlift",exercise_order:2,set_number:1,load_kg:55,repetitions:6,rpe:7},{session_id:"demo1",exercise_name:"Copenhagen plank long lever",exercise_order:3,set_number:1,duration_seconds:25}]);
+  return {data:{daily,activities,sessions,sets,runs:[],imports:[]},meta:{metadata:sessions.map((s,i)=>({...s,kind:["easy","lower","acceleration","lower"][i]})),fit:[],summaries:[],favorites:["Back squat"],classifications:{}}};
+ };
+ let {data,meta}=demoData(),auth=null,mode="demo",loading=false,warning="",lastUser=null,rows=[],page="overview",activeSession=null,exercise="",search="",trainingFilter="all",strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null,requestCounter=0;
+ const knownPages=new Set(nav.map(n=>n[0]));
+ const renderDate=d=>d?date(d)+"."+String(d).slice(0,4):"—";
+ const titleText=(name,sub,extra="")=>`<div class="page-head"><div><div class="eyebrow">Athlete Performance Hub / 03</div><h1>${esc(name)}</h1><p>${esc(sub)}</p></div>${extra}</div>`;
+ const range=(name,opts,value)=>`<div class="range" role="group" aria-label="Zakres dat">${opts.map(([n,l])=>`<button data-action="range" data-target="${name}" data-value="${n}" aria-pressed="${n===value}">${esc(l)}</button>`).join("")}</div>`;
+ const section=(name,body,aside="")=>`<section class="section"><div class="section-title"><h2>${esc(name)}</h2>${aside}</div>${body}</section>`;
+ const box=(body)=>`<div class="block">${body}</div>`;
+ const empty=(v)=>`<p class="empty">${esc(v)}</p>`;
+ const metrics=(values)=>`<div class="metrics">${values.map(([l,v,u,f])=>`<div class="metric"><div class="eyebrow">${esc(l)}</div><span class="value">${esc(v)}${u?` <span class="unit">${esc(u)}</span>`:""}</span><div class="foot">${esc(f||"")}</div></div>`).join("")}</div>`;
+ const table=(headers,trs)=>`<div class="tablewrap"><table class="table"><thead><tr>${headers.map(x=>`<th scope="col">${esc(x)}</th>`).join("")}</tr></thead><tbody>${trs}</tbody></table></div>`;
+ const tr=cells=>`<tr>${cells.map(c=>`<td>${c}</td>`).join("")}</tr>`;
+ const link=(r,txt)=>`<a href="#session/${encodeURIComponent(r.key)}">${esc(txt||r.name)}</a>`;
+ const sessionRow=r=>{const s=r.summary?.lap;let d=r.duration!=null?time(r.duration):"—";let right=r.group==="endurance"&&s?`${fmt(s.distance/1000,2)} km · ${time(s.seconds)}`:r.group==="endurance"&&r.distance!=null?`${fmt(r.distance/1000,2)} km · ${d}`:r.group==="strength"&&r.sets.length?`${r.sets.length} serii${r.rpe!=null?" · RPE "+fmt(r.rpe,0):""}`:d;
+  return `<a class="sessionrow" href="#session/${encodeURIComponent(r.key)}"><div><div class="mono">${esc(date(r.date))}</div><span class="type ${esc(r.group)}">${esc(r.group==="endurance"?"TLEN":r.group==="speed"?"SPEED":r.group==="strength"?"SIŁA":r.group==="match"?"MECZ":"INNE")}</span></div><div><strong>${esc(r.name)}</strong><span class="meta">${esc(r.source)}${r.fit?" · FIT":""}${r.status!=="completed"?" · "+esc(r.status):""}</span></div><div class="data">${esc(right)} <span class="muted">›</span></div></a>`;
+ };
+ const list=(rs,msg="Brak sesji w tym zakresie.")=>rs.length?rs.map(sessionRow).join(""):empty(msg);
+ const labels=()=>rows.filter(r=>r.status==="completed");
+ const period=n=>labels().filter(r=>inRange(r.date,n));
+ const daily=n=>(data.daily||[]).filter(r=>inRange(r.calendar_date,n)).slice().sort((a,b)=>a.calendar_date.localeCompare(b.calendar_date));
+ const lastDaily=(data0=data)=> (data0.daily||[]).slice().sort((a,b)=>b.calendar_date.localeCompare(a.calendar_date))[0];
+ const sync=(data.imports||[]).find(x=>x.status==="succeeded"||x.status==="success");
+ const stamp=x=>x?new Date(x).toLocaleString("pl-PL",{timeZone:"Europe/Warsaw",dateStyle:"short",timeStyle:"short"}):"—";
+ function plot(points,{unit="",title="",color="#cce38a",lo=null,hi=null,reverse=false,bandRange=null}={}){
+  const valid=points.map(p=>num(p.y)).filter(v=>v!==null);
+  if(!valid.length)return empty("Brak pomiarów do wykresu.");
+  const W=690,H=220,L=51,R=18,T=15,B=38;
+  let ymin=lo??Math.min(...valid),ymax=hi??Math.max(...valid);
+  if(bandRange){ymin=Math.min(ymin,bandRange[0]);ymax=Math.max(ymax,bandRange[1]);}
+  const pad=Math.max((ymax-ymin)*.12,unit==="bpm"?3:1);
+  if(lo===null)ymin=Math.max(0,ymin-pad);if(hi===null)ymax+=pad;
+  if(ymax<=ymin)ymax=ymin+1;
+  const X=i=>L+i*(W-L-R)/Math.max(1,points.length-1);
+  const Y=v=>T+(reverse?(v-ymin):(ymax-v))/(ymax-ymin)*(H-T-B);
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">`;
+  if(bandRange)svg+=`<rect x="${L}" y="${Math.min(Y(bandRange[0]),Y(bandRange[1]))}" width="${W-L-R}" height="${Math.abs(Y(bandRange[0])-Y(bandRange[1]))}" fill="#809c66" opacity=".14"/>`;
+  for(let i=0;i<5;i++){let val=ymin+(ymax-ymin)*i/4;svg+=`<line class="axis" x1="${L}" x2="${W-R}" y1="${Y(val)}" y2="${Y(val)}"/><text x="${L-8}" y="${Y(val)+4}" text-anchor="end">${esc(unit==="pace"?time(val):fmt(val,unit==="h"?1:0))}</text>`}
+  for(let i=1;i<points.length;i++){let a=num(points[i-1].y),b=num(points[i].y);if(a!==null&&b!==null)svg+=`<line x1="${X(i-1)}" y1="${Y(a)}" x2="${X(i)}" y2="${Y(b)}" stroke="${color}" stroke-width="2.4" stroke-linecap="round"/>`;}
+  if(points.length<=40)points.forEach((p,i)=>{const y=num(p.y);if(y!==null)svg+=`<circle cx="${X(i)}" cy="${Y(y)}" r="3" fill="${color}"><title>${esc(p.label)}: ${esc(unit==="pace"?time(y):fmt(y,1))} ${esc(unit==="pace"?"/km":unit)}</title></circle>`;});
+  for(const i of [...new Set([0,Math.floor((points.length-1)/2),points.length-1])])svg+=`<text x="${X(i)}" y="${H-10}" text-anchor="${i===0?"start":i===points.length-1?"end":"middle"}">${esc(points[i].label)}</text>`;
+  svg+="</svg>";
+  return `<div class="chart">${svg}</div>`;
+ }
+ function dataTable(points,unit){return `<details class="original"><summary>Tabela wartości</summary>${table(["Data / odcinek","Wartość"],points.map(p=>tr([esc(p.label),esc(num(p.y)===null?"—":unit==="pace"?pace(p.y):fmt(p.y,unit==="h"?1:0)+" "+unit)])).join(""))}</details>`;}
+ function getInsights(){
+  const o=[],d3=daily(3),current=lastDaily(),groups=exerciseGroups(rows),latestDate=day();
+  if(d3.length){const s=mean(d3.map(x=>x.sleep_seconds));if(s!==null&&s<7*3600)o.push({title:"Krótki sen w ostatnich 3 nocach",evidence:`Średnia ${sleep(s)} · ${d3.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów.`,action:"Uwzględnij świeżość i samopoczucie przed intensywną jednostką."});}
+  const latestPain=labels().find(x=>x.s?.pain_report);
+  if(latestPain)o.push({title:"Ostatni raport bólu",evidence:`${renderDate(latestPain.date)} · ${String(latestPain.s.pain_report).split(/[.\n]/)[0]}.`,action:"Sprawdź aktualne objawy; zapis historyczny nie oznacza gotowości.",row:latestPain});
+  const changes=[...groups].map(([n,g])=>({n,c:compareExercise(g),g})).filter(x=>x.c).sort((a,b)=>b.c.latest.localeCompare(a.c.latest));
+  for(const x of changes.slice(0,2)){const c=x.c;const currentRpe=fmt(c.current.rpe,1),prevRpe=fmt(c.previous.rpe,1);o.push({title:x.n+" · większy ciężar",evidence:`${date(c.date)}: ${fmt(c.previous.load_kg,1)} kg × ${c.previous.repetitions} @${prevRpe}; ${date(c.latest)}: ${fmt(c.current.load_kg,1)} kg × ${c.current.repetitions} @${currentRpe}.`,action:"Utrwal ciężar przy podobnej technice i RPE; to porównanie dwóch wykonanych serii.",row:x.g[0].row});}
+  const easy=period(28).filter(r=>r.kind==="easy"&&r.summary?.timeInRange);
+  if(easy.length){const a=easy[0],t=a.summary.timeInRange;if(t.valid)o.push({title:"Kontrola intensywności easy",evidence:`${date(a.date)} · ${Math.round(100*t.inside/t.valid)}% zakwalifikowanych próbek w 130–145 bpm.`,action:"Utrzymuj cel orientacyjny i oceniaj wysiłek; porównuj tylko odcinki biegowe.",row:a});}
+  if(!o.length)o.push({title:"Za mało danych do wniosków",evidence:"Brak porównywalnych serii lub odpowiednich pomiarów.",action:"Uzupełnij raporty treningowe i zsynchronizuj Garmin."});
+  return o.slice(0,3).map(x=>`<article class="insight"><div><strong>${esc(x.title)}</strong><p>${esc(x.evidence)}</p>${x.row?`<p>${link(x.row,"Źródło · "+date(x.row.date))}</p>`:""}</div><div class="next"><div class="eyebrow">Kolejny krok</div><p>${esc(x.action)}</p></div></article>`).join("");
+ }
+ function week(){const names=["Nd","Pn","Wt","Śr","Cz","Pt","So"];const now=day();const wd=(new Date(now+"T12:00:00Z").getUTCDay()+6)%7;return `<div class="week">${Array.from({length:7},(_,i)=>{const d=day(i-wd);const rs=rows.filter(r=>r.date===d);return `<div class="day ${d===now?"today":""}"><small>${names[new Date(d+"T12:00:00Z").getUTCDay()]}</small><div class="day-num">${Number(d.slice(8))}</div>${rs.length?rs.map(r=>`<a href="#session/${encodeURIComponent(r.key)}"><span class="type ${esc(r.group)}">${esc(r.status==="planned"?"Plan":r.status==="completed"?"Wykonano":r.status)}</span><br>${esc(r.name)}</a>`).join(""):`<span class="small">—</span>`}</div>`;}).join("")}</div>`;}
+ function overview(){
+  const p=period(overviewDays),r=daily(3),last=lastDaily();const current=rows.filter(x=>x.date===day()),planned=current.filter(x=>x.status==="planned"),complete=current.filter(x=>x.status==="completed");const freshness=last&&inRange(last.calendar_date,2);
+  const decision=planned.length?planned.map(x=>x.name).join(" · "):complete.length?"Dzisiejszy trening zarejestrowany":"Brak dzisiejszego planu w bazie";
+  const evidence=freshness?"Dane regeneracyjne są dostępne. Dobór obciążeń zależy także od samopoczucia i planu.":"Brak świeżych pomiarów regeneracji — nie wyznaczamy automatycznej gotowości.";
+  return titleText("Przegląd","Bieżący mikrocykl, wykonanie oraz zmiany wyników.",range("overview",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"]],overviewDays))
+   +`<div class="focus"><div><div class="eyebrow">Dzisiaj · ${esc(renderDate(day()))}</div><h2>${esc(decision)}</h2><p>${esc(evidence)}</p>${planned.length||complete.length?current.map(x=>`<p>${link(x)}</p>`).join(""):"<p>Plan mikrocyklu nie jest jeszcze połączony z kalendarzem.</p>"}</div><aside><div><small>Ostatni pomiar HRV</small><br><strong>${fmt(last?.hrv_last_night_ms)} ms · ${esc(last?.calendar_date?date(last.calendar_date):"—")}</strong></div><div><small>Ostatnia noc</small><br><strong>${esc(sleep(last?.sleep_seconds))}</strong></div></aside></div>`
+   +section("Stan treningowy",metrics([["Sesje",String(p.length),"",`${overviewDays} dni · bez duplikatów`],["Garmin Load",fmt(sum(p.map(x=>x.load)),1),"",`${p.filter(x=>x.load!==null).length}/${p.length} sesji z pomiarem`],["Sen · 3 noce",esc(sleep(mean(r.map(x=>x.sleep_seconds)))),"",`${r.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów`],["HRV · 7 nocy",fmt(mean(daily(7).map(x=>x.hrv_last_night_ms))),"ms","Trend krótkoterminowy"]]))
+   +section("Tydzień treningowy",week(),`<a class="small" href="#training">Dziennik →</a>`)
+   +`<div class="section layout"><section><div class="section-title"><h2>Co się zmieniło</h2><span class="small">Obserwacja / dowód / działanie</span></div>${box(getInsights())}</section><section><div class="section-title"><h2>Ostatnie sesje</h2><a href="#training" class="small">Wszystkie →</a></div>${box(list(labels().slice(0,6)))}</section></div>`;
+ }
+ function training(){const opts=[["all","Wszystkie"],["endurance","Biegi"],["speed","Szybkość"],["strength","Siła"],["match","Mecze"],["other","Inne"]];const rs=rows.filter(r=>inRange(r.date,overviewDays)&&(trainingFilter==="all"||r.group===trainingFilter));return titleText("Trening","Wspólny dziennik Garmina i raportów zawodnika.",range("overview",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"]],overviewDays))+week()+section("Historia sesji",box(`<div class="filters"><label for="trainingFilter">Rodzaj treningu</label><select id="trainingFilter">${opts.map(([v,t])=>`<option value="${v}" ${v===trainingFilter?"selected":""}>${esc(t)}</option>`).join("")}</select><span class="small">${rs.length} sesji</span></div>${list(rs)}`));}
+ function running(){
+  const rs=period(runDays).filter(x=>x.group==="endurance");
+  const e=rs.filter(x=>x.kind==="easy");const s=e.filter(x=>x.summary?.lap).map(x=>({r:x,s:x.summary})).sort((a,b)=>a.r.date.localeCompare(b.r.date));
+  const p=s.map(x=>{const b=x.s.bands?.find(b=>b.lo===band);return {label:date(x.r.date),y:b?.pace??null,n:b?.n??0,hr:b?.hr,cadence:b?.cadence,r:x.r};});
+  const qualified=p.filter(x=>x.y!==null);
+  const newest=s[s.length-1];const t=newest?.s.timeInRange;const last=newest?.s.lap;
+  const comp=p.length?table(["Data","Tempo przy HR","HR","Kadencja","Próbki"],p.slice().reverse().map(x=>tr([link(x.r,date(x.r.date)),esc(pace(x.y)),fmt(x.hr,1),fmt(x.cadence,0),fmt(x.n)])).join("")):empty("Potrzebne sklasyfikowane biegi easy z FIT.");
+  return titleText("Bieganie i wydolność","Baza tlenowa i porównania przy podobnym HR. Sprinty i mecze analizowane osobno.",range("running",[[28,"28 dni"],[90,"90 dni"],[180,"6 mies."]],runDays))
+   +metrics([["Biegi easy",String(e.length),"","Tylko sklasyfikowane sesje"],["Część biegowa",last?time(last.seconds):"—","",last?date(newest.r.date):"Brak FIT"],["Ostatnie HR",fmt(last?.hr),"bpm","Z wybranego okrążenia"],["Czas w zakresie",t?.valid?fmt(t.inside/t.valid*100)+"%":"—","","130–145 bpm · próbki biegowe"]])
+   +section("Tempo przy porównywalnym tętnie",box(`<div class="filters"><label for="hrBand">Zakres HR</label><select id="hrBand">${[120,125,130,135,140,145,150,155,160].map(n=>`<option value="${n}" ${band===n?"selected":""}>${n}–${n+4} bpm</option>`).join("")}</select><span class="small">${qualified.length} kwalifikujących się sesji</span></div>${qualified.length>=2?plot(p,{title:"Tempo przy porównywalnym HR",unit:"pace",reverse:true}):empty("Trend wymaga co najmniej dwóch sesji z ≥60 próbkami w wybranym zakresie.")}${comp}<p class="chart-caption">Metoda v3.1: tylko biegi oznaczone easy; wybrane okrążenie, pominięte pierwsze 5 minut, prędkość 1,5–5,5 m/s i kadencja 120–220 spm. Średnia prędkość przeliczona na tempo. Dopasowanie odcinka może być kandydatem, nie ręcznym potwierdzeniem. Warunki, teren i sensor HR nadal wpływają na wynik.</p>`))
+   +`<div class="section layout"><section><div class="section-title"><h2>Ostatnie easy</h2></div>${box(last?`<div class="readout"><div><small>Tempo</small><strong>${esc(pace(last.seconds/(last.distance/1000)))}</strong></div><div><small>HR</small><strong>${fmt(last.hr)} bpm</strong></div><div><small>Kadencja</small><strong>${fmt(last.cadence)} spm</strong></div></div>${t?.valid?`<div class="barline" aria-label="Rozkład tętna"><span style="width:${t.below/t.valid*100}%;background:#687b8f"></span><span style="width:${t.inside/t.valid*100}%;background:#cce38a"></span><span style="width:${t.above/t.valid*100}%;background:#c9a06e"></span></div><p class="small">Poniżej ${fmt(t.below/t.valid*100)}% · w celu ${fmt(t.inside/t.valid*100)}% · powyżej ${fmt(t.above/t.valid*100)}%</p>`:""}<p class="chart-caption">${newest.s.quality==="reported_segment"?"Okrążenie zgodne z zapisanym odcinkiem.":"Najdłuższe prawdopodobne okrążenie; wymaga potwierdzenia."}</p><p>${link(newest.r,"Otwórz szczegóły FIT →")}</p>`:empty("Brak kwalifikującego się biegu z FIT."))}</section><section><div class="section-title"><h2>Progi i strefy HR</h2></div>${box(`<div class="readout"><div><small>Cel easy (orientacyjny)</small><strong>130–145</strong><small>bpm</small></div><div><small>LT1 / VT1</small><strong>—</strong><small>Brak testu</small></div><div><small>LT2 / VT2</small><strong>—</strong><small>Brak testu</small></div></div><p class="small">Strefa robocza, nie zmierzony próg. Nie wyznaczamy LT1/LT2 automatycznie z biegu easy.</p>`)}</section></div>`
+   +section("Sesje tlenowe",box(list(rs)));
+ }
+ function speed(){const rs=period(90).filter(x=>x.group==="speed"||x.group==="match");
+  return titleText("Szybkość i sędziowanie","Oddzielne metryki sprintów, zmian kierunku oraz meczów.")
+   +metrics([["Szybkość",String(rs.filter(x=>x.group==="speed").length),"","90 dni"],["Mecze",String(rs.filter(x=>x.group==="match").length),"","Bez podwójnych połów"],["FIT",String(rs.filter(x=>x.fit).length),"","Sesje z zapisem"],["Czas 40 m","—","","Brak wiarygodnych czasów"]])
+   +section("Sprinty i technika",box(list(rs.filter(x=>x.group==="speed"),"Brak sklasyfikowanych sprintów.")))
+   +section("Mecze",box(list(rs.filter(x=>x.group==="match"),"Brak zapisanych meczów.")))
+   +section("Testy sędziowskie",box(`<div class="readout"><div><small>Sprint</small><strong>6 × 40 m</strong><small>Wyniki pomiarowe nieuzupełnione</small></div><div><small>Interwały</small><strong>48 × 75 m</strong><small>15 s / 25 m marszu 18 s · protokół roboczy</small></div></div><p class="small">Nie wyliczamy oficjalnych czasów sprintów z chwilowych odczytów GPS. Rejestracja poszczególnych prób i konfiguracja norm zaliczenia należą do kolejnego etapu.</p>`));
+ }
+ function strengthChoices(groups){
+  const fav=meta.favorites||[];const names=[...groups.keys()].sort((a,b)=>Number(fav.includes(b))-Number(fav.includes(a))||a.localeCompare(b,"pl"));
+  return names.filter(n=>n.toLowerCase().includes(search.toLowerCase())).map(n=>`<div class="exercise-choice ${n===exercise?"selected":""}"><button class="select-ex" data-action="exercise" data-name="${esc(n)}" aria-pressed="${n===exercise}">${esc(n)}</button><button class="star ${fav.includes(n)?"on":""}" data-action="favorite" data-name="${esc(n)}" aria-label="${fav.includes(n)?"Odepnij":"Przypnij"} ${esc(n)}" aria-pressed="${fav.includes(n)}">${fav.includes(n)?"★":"☆"}</button></div>`).join("")||empty("Brak pasujących ćwiczeń.");
+ }
+ function strength(){
+  const groups=exerciseGroups(rows);const names=[...groups.keys()].sort((a,b)=>Number((meta.favorites||[]).includes(b))-Number((meta.favorites||[]).includes(a))||a.localeCompare(b,"pl"));if(!groups.has(exercise))exercise=names[0]||"";
+  const gs=(groups.get(exercise)||[]).filter(g=>inRange(g.row.date,strengthDays)),latest=gs[0],best=bestSet(latest),compare=compareExercise(gs);
+  const chartPoints=gs.slice().reverse().map(g=>({label:date(g.row.date),y:bestSet(g)?.load_kg??null}));
+  let hist=gs.length?gs.map(g=>`<details class="original" ${g===latest?"open":""}><summary><strong>${esc(renderDate(g.row.date))}</strong> · ${esc(g.row.name)} · ${g.sets.length} serii</summary>${table(["Seria","Powt.","Ciężar","RPE","Czas"],g.sets.map(s=>tr([esc(s.set_number),fmt(s.repetitions),num(s.load_kg)===null?"—":esc(fmt(s.load_kg,1)+" kg"),fmt(s.rpe,1),num(s.duration_seconds)===null?"—":esc(fmt(s.duration_seconds)+" s")])).join(""))}${g.sets.some(s=>s.reported_notes)?`<div class="note">${g.sets.filter(s=>s.reported_notes).map(s=>`<p><strong>Seria ${esc(s.set_number)}:</strong> ${esc(s.reported_notes)}</p>`).join("")}</div>`:""}<p class="small">${link(g.row,"Pełny trening →")}</p></details>`).join(""):empty("Brak zapisów w wybranym okresie.");
+  return titleText("Siła i moc","Historia wykonanych serii, priorytetowe ćwiczenia i porównania obciążenia.",range("strength",[[28,"28 dni"],[90,"3 mies."],[180,"6 mies."],[365,"Rok"]],strengthDays))
+  +section("Ćwiczenia",`<div class="filters"><label for="exerciseSearch">Szukaj</label><input id="exerciseSearch" type="search" value="${esc(search)}" placeholder="Nazwa ćwiczenia"><span class="small">★ przypnij do konta</span></div><div id="exerciseChoices" class="exercise-grid">${strengthChoices(groups)}</div>`)
+  +section(exercise||"Historia",box(latest?`<div class="readout"><div><small>Ostatni ciężar maks.</small><strong>${best?esc(fmt(best.load_kg,1)+" kg"):"—"}</strong></div><div><small>Powtórzenia / RPE</small><strong>${best?`${fmt(best.repetitions)} / ${fmt(best.rpe,1)}`:"—"}</strong></div><div><small>Ostatnia data</small><strong>${esc(date(latest.row.date))}</strong></div></div>${compare?`<div class="note"><strong>Porównywalna seria: +${fmt(compare.delta,1)} kg</strong><p>${date(compare.date)} → ${date(compare.latest)} · ta sama liczba powtórzeń i RPE z różnicą do 0,5. Zachowaj porównywalny wariant ćwiczenia.</p></div>`:""}${chartPoints.filter(x=>num(x.y)!==null).length>=2?plot(chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"}):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem.")}<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>${hist}`:empty("Brak historii ćwiczenia w wybranym zakresie.")))
+  +section("Sesje siłowe",box(list(period(strengthDays).filter(x=>x.group==="strength"))));
+ }
+ function recovery(){
+  const rs=daily(recDays),r3=daily(3),latest=lastDaily();const days=Array.from({length:recDays},(_,i)=>day(i-recDays+1));const dm=new Map(rs.map(d=>[d.calendar_date,d]));
+  const series=(f,scale=1)=>days.map(d=>({label:date(d),y:num(dm.get(d)?.[f])===null?null:Number(dm.get(d)[f])/scale}));
+  const h=series("hrv_last_night_ms"),s=series("sleep_seconds",3600),r=series("resting_hr_bpm");const b0=num(latest?.hrv_baseline_low_ms),b1=num(latest?.hrv_baseline_high_ms);
+  return titleText("Regeneracja","Ostatnie trzy noce do bieżących decyzji. Dłuższy kontekst HRV, snu i RHR.",range("recovery",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"],[90,"90 dni"]],recDays))
+   +metrics([["Sen · 3 noce",sleep(mean(r3.map(x=>x.sleep_seconds))),"",`${r3.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów`],["HRV ostatnie",fmt(latest?.hrv_last_night_ms),"ms",latest?.hrv_status||"Brak statusu"],["RHR ostatnie",fmt(latest?.resting_hr_bpm),"bpm",latest?.calendar_date?date(latest.calendar_date):"Brak pomiaru"],["HRV · 7 dni",fmt(mean(daily(7).map(x=>x.hrv_last_night_ms))),"ms","Średnia dostępnych pomiarów"]])
+   +section("Ostatnie 72 godziny",box(r3.length?table(["Noc","Sen","HRV","RHR"],r3.slice().reverse().map(x=>tr([esc(renderDate(x.calendar_date)),esc(sleep(x.sleep_seconds)),fmt(x.hrv_last_night_ms)+" ms",fmt(x.resting_hr_bpm)+" bpm"])).join("")):empty("Brak aktualnych pomiarów.")))
+   +`<div class="section layout"><section><div class="section-title"><h2>HRV · ms</h2></div>${box(plot(h,{unit:"ms",title:"HRV nocne",color:"#8eb8d3",bandRange:b0!==null&&b1!==null?[b0,b1]:null})+`<p class="chart-caption">Ostatni baseline Garmin: ${fmt(b0)}–${fmt(b1)} ms. Zielone pasmo przedstawia ostatni dostępny zakres, nie historyczne zakresy każdego dnia.</p>`+dataTable(h,"ms"))}</section><section><div class="section-title"><h2>Sen · godziny</h2></div>${box(plot(s,{unit:"h",title:"Czas snu",color:"#cce38a",lo:0})+dataTable(s,"h"))}</section></div>`
+   +section("Tętno spoczynkowe",box(plot(r,{unit:"bpm",title:"RHR",color:"#8eb8d3"})+dataTable(r,"bpm")))
+   +section("Kompletność danych",box(`<p class="small">Sen: ${rs.filter(x=>num(x.sleep_seconds)!==null).length}/${recDays} nocy. HRV: ${rs.filter(x=>num(x.hrv_last_night_ms)!==null).length}/${recDays}. Brak pomiaru nie oznacza zera. Same HRV i RHR nie rozstrzygają o gotowości ani ryzyku urazu.</p>`));
+ }
+ function analytics(){
+  const rs=period(28),groups=["endurance","speed","strength","match","other"];return titleText("Analityka","Objętość w porównywalnych kategoriach oraz kompletność źródeł.")
+   +section("Objętość · 28 dni",box(table(["Rodzaj","Sesje","Czas zapisu","Garmin Load"],groups.map(g=>{const a=rs.filter(x=>x.group===g);return tr([esc({endurance:"Biegi tlenowe",speed:"Szybkość",strength:"Siła",match:"Mecze",other:"Inne"}[g]),String(a.length),esc(time(sum(a.map(x=>x.duration)))),fmt(sum(a.map(x=>x.load)),1)]);}).join(""))+`<p class="chart-caption">Czas i Garmin Load są podsumowaniem zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i biegu easy jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
+   +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(mode==="live"?"Dane prywatne":"Przykładowe dane")]),tr(["FIT",`${meta.fit?.length??0} zapisów dostępnych`]),tr(["Analiza easy",`${meta.summaries?.length??0} podsumowań · maks. 20`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),tr(["Historia API","Do 300 aktywności, 150 raportów, 1000 serii, 90 dni metryk dziennych"]),tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
+ }
+ function noteView(r){
+  const n=r.s?.user_notes||"",pain=r.s?.pain_report;const fragments=n.split(/\n+/).filter(Boolean);
+  return `<div class="note"><p><strong>Samopoczucie:</strong> ${r.rpe!==null?"Session-RPE "+fmt(r.rpe,1)+"/10":"Brak raportu RPE."}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(r.status)}${r.sets.length?` · ${r.sets.length} zapisanych serii`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p></div>${n?`<details class="original"><summary>Oryginalny raport i analiza trenera (${fragments.length} akapitów)</summary><pre>${esc(n)}</pre></details>`:empty("Brak dodatkowych notatek.")}`;
+ }
+ function detail(r){
+  const a=r.a,s=r.summary?.lap;
+  const classOptions=Object.entries(types).map(([v,t])=>`<option value="${v}" ${v===r.kind?"selected":""}>${esc(t[0])}</option>`).join("");
+  const gs=new Map();for(const x of r.sets.slice().sort((a,b)=>a.exercise_order-b.exercise_order||a.set_number-b.set_number)){const k=x.exercise_name;if(!gs.has(k))gs.set(k,[]);gs.get(k).push(x);}
+  let html=`<div class="detail-head"><div><a href="#training" class="small">← Dziennik</a><div class="eyebrow" style="margin-top:12px">${esc(renderDate(r.date))} · ${esc(r.source)}</div><h1>${esc(r.name)}</h1><p class="small">${esc(a?.activity_name||"Raport treningowy")} · klasyfikacja: ${esc(r.classification)}</p></div><div class="detail-actions"><label class="small" for="classification">Cel sesji</label><select id="classification">${classOptions}</select><button data-action="classification" class="primary">Zapisz</button></div></div>`;
+  html+=metrics([["Czas zapisu",time(r.duration),"","Cała aktywność"],["Dystans zapisu",r.distance===null?"—":fmt(r.distance/1000,2),"km","Nie zawsze część główna"],["HR zapisu",fmt(a?.average_hr_bpm),"bpm","Nie uśredniaj z odpoczynkiem"],["RPE",fmt(r.rpe,1),"/10","Raport zawodnika"]]);
+  if(s)html+=section("Część biegowa",box(`<div class="readout"><div><small>Okrążenie ${s.index+1}</small><strong>${esc(time(s.seconds))}</strong></div><div><small>Tempo</small><strong>${esc(pace(s.seconds/(s.distance/1000)))}</strong></div><div><small>HR</small><strong>${fmt(s.hr)} bpm</strong></div></div><p class="small">${r.summary.quality==="reported_segment"?"Zgodne z zapisanym odcinkiem.":"Kandydat na część główną."} Nie łączymy ze schłodzeniem.</p>`));
+  if(a?.segments?.length)html+=section("Zapis meczu · połowy",box(table(["Połowa","Czas","Dystans","HR","Load"],a.segments.map((x,i)=>tr([String(i+1),esc(time(x.duration_s)),num(x.distance_m)===null?"—":fmt(x.distance_m/1000,2)+" km",fmt(x.average_hr_bpm),fmt(x.training_load,1)])).join(""))));
+  if(r.fit)html+=section("Analiza FIT",box(`<div id="fitContent">${empty("Pobieranie szczegółowego zapisu…")}</div>`));
+  else if(r.group==="endurance"||r.group==="speed")html+=section("Analiza FIT",box(empty("Brak pliku FIT w bieżącym imporcie. Nie wyznaczamy metryk odcinków z całej aktywności.")));
+  if(gs.size)html+=section("Wykonanie treningu siłowego",box([...gs].map(([n,ss])=>`<div class="section-title" style="margin-top:15px"><h3>${esc(n)}</h3><span class="small">${ss.length} serii</span></div>${table(["Seria","Powt.","Ciężar","RPE","Czas"],ss.map(x=>tr([esc(x.set_number),fmt(x.repetitions),num(x.load_kg)===null?"—":fmt(x.load_kg,1)+" kg",fmt(x.rpe,1),num(x.duration_seconds)===null?"—":fmt(x.duration_seconds)+" s"])).join(""))}${ss.some(x=>x.reported_notes)?`<details class="original"><summary>Notatki do ćwiczenia</summary><div class="note">${ss.filter(x=>x.reported_notes).map(x=>`<p><strong>${esc(x.set_number)}.</strong> ${esc(x.reported_notes)}</p>`).join("")}</div></details>`:""}`).join("")));
+  html+=section("Raport zawodnika",box(noteView(r)));
+  return html;
+ }
+ function fitSelection(){
+  const el=$("fitContent");if(!el||!fitState||!activeSession)return;
+  const f=fitState.fit,lap=f.laps[fitState.lap];if(!lap){el.innerHTML=empty("Brak okrążeń w FIT.");return;}
+  const rec=f.records.filter(x=>x.t>=lap.start&&x.t<lap.end);const max=Math.max(0,Math.floor((lap.end-lap.start)/1000));
+  const from=Math.min(fitState.from,max),to=Math.min(fitState.to,max);
+  const selected=rec.filter(x=>x.t>=lap.start+from*1000&&x.t<lap.start+to*1000);
+  const running=activeSession.group==="endurance"?selected.filter(x=>num(x.v)!==null&&x.v>=1.5&&x.v<=5.5&&num(x.c)!==null&&x.c>=120&&x.c<=220):selected.filter(x=>num(x.v)!==null&&x.v>=1.5&&x.v<=12&&num(x.c)!==null&&x.c>=100&&x.c<=300);
+  const step=Math.max(1,Math.ceil(selected.length/120)),points=Array.from({length:Math.ceil(selected.length/step)},(_,i)=>{const batch=selected.slice(i*step,(i+1)*step);return{label:time((batch[0].t-lap.start)/1000),hr:mean(batch.map(x=>x.h)),speed:mean(batch.map(x=>x.v)),cadence:mean(batch.map(x=>x.c)),power:mean(batch.map(x=>x.p))}});
+  const hr=running.filter(x=>num(x.h)!==null),inside=hr.filter(x=>x.h>=130&&x.h<=145).length;
+  const lapLabel=(l,i)=>activeSession.summary?.lap?.index===i?"Część biegowa":l.invalid?"Podejrzany zapis":"Okrążenie "+(i+1);
+  const stats=`<div class="readout"><div><small>Śr. HR · próbki biegu</small><strong>${fmt(mean(hr.map(x=>x.h)),1)} bpm</strong></div><div><small>Tempo · próbki biegu</small><strong>${running.length?esc(pace(1000/mean(running.map(x=>x.v)))):"—"}</strong></div><div><small>Kadencja · próbki biegu</small><strong>${fmt(mean(running.map(x=>x.c)))} spm</strong></div></div>`;
+  el.innerHTML=`<div class="small">${f.recordCount} rekordów · ${f.laps.length} okrążeń · bez GPS pozycji</div>${table(["Etap","Czas","Dystans","HR","Jakość"],f.laps.map((l,i)=>tr([esc(lapLabel(l,i)),esc(time(l.seconds)),num(l.distance)===null?"—":fmt(l.distance/1000,2)+" km",fmt(l.hr),l.invalid?"⚠ Wykluczone":"FIT"])).join(""))}<div class="lapbuttons">${f.laps.map((l,i)=>`<button data-action="lap" data-value="${i}" aria-pressed="${fitState.lap===i}">${esc(lapLabel(l,i))}</button>`).join("")}</div>${lap.invalid?`<div class="notice">Prędkość maksymalna przekracza 43,2 km/h. Okrążenie wykluczone z metryk jakości biegu; możliwy błąd lub transport.</div>`:`<div class="selection"><label>Od ${time(from)}<input type="range" id="fitFrom" min="0" max="${max}" step="1" value="${from}"></label><label>Do ${time(to)}<input type="range" id="fitTo" min="0" max="${max}" step="1" value="${to}"></label></div><p class="chart-caption">Zaznacz zakres suwakiem. Wyniki liczone z ${running.length} zakwalifikowanych próbek biegu; ${selected.length} wszystkich próbek w zakresie. Przy sprintach te metryki nie zastępują czasu 40 m.</p>${stats}${activeSession.kind==="easy"&&hr.length?`<p class="small">HR 130–145 bpm: ${fmt(inside/hr.length*100)}% próbek biegowych.</p>`:""}<h3>Tętno · bpm</h3>${plot(points.map(p=>({label:p.label,y:p.hr})),{title:"HR w zaznaczonym odcinku",unit:"bpm",color:"#8eb8d3",bandRange:activeSession.kind==="easy"?[130,145]:null})}<h3>Prędkość · km/h</h3>${plot(points.map(p=>({label:p.label,y:p.speed===null?null:p.speed*3.6})),{title:"Prędkość",unit:"km/h",lo:0})}<h3>Kadencja · spm</h3>${plot(points.map(p=>({label:p.label,y:p.cadence})),{title:"Kadencja",unit:"spm",color:"#8eb8d3",lo:0})}<h3>Moc · W (jeśli dostępna)</h3>${plot(points.map(p=>({label:p.label,y:p.power})),{title:"Moc",unit:"W",lo:0})}<details class="original"><summary>Tabela zagregowanych próbek</summary>${table(["Czas","HR","km/h","spm","W"],points.map(p=>tr([esc(p.label),fmt(p.hr,1),p.speed===null?"—":fmt(p.speed*3.6,1),fmt(p.cadence),fmt(p.power)])).join(""))}</details>`}`;
+ }
+ async function api(endpoint,options={}){if(!auth?.access_token)throw Error("Brak sesji.");const r=await fetch(base+endpoint,{...options,cache:"no-store",headers:{Authorization:"Bearer "+auth.access_token,apikey:key,...options.headers}});if(!r.ok)throw Error("API "+r.status);return r.json();}
+ async function loadFit(r){
+  if(mode!=="live"||!r?.fit||!r.a)return;
+  const id=String(r.a.garmin_activity_id),token=auth?.access_token;
+  try{const fit=fitCache.get(id)||await api("fitness-dashboard-v3/api?activity="+encodeURIComponent(id));
+   if(auth?.access_token!==token||mode!=="live"||activeSession?.key!==r.key)return;
+   fitCache.set(id,fit);
+   const index=r.summary?.lap?.index??(fit.laps||[]).findIndex(l=>!l.invalid);const i=Math.max(0,index);
+   if(!fitState||fitState.id!==id){const l=fit.laps[i];fitState={id,fit,lap:i,from:0,to:l?Math.floor((l.end-l.start)/1000):0};}
+   fitSelection();
+  }catch(e){if(activeSession?.key===r.key&&$("fitContent"))$("fitContent").innerHTML=empty("Nie udało się pobrać FIT. Odśwież dane lub sprawdź synchronizację.");}
+ }
+ function route(){let h=location.hash.replace(/^#\/?/,"");if(h.startsWith("session/")){try{return{page:"detail",id:decodeURIComponent(h.slice(8))}}catch{return{page:"training"}}}return{page:knownPages.has(h)?h:"overview"};}
+ function render(){
+  rows=sessions(data,meta);const rt=route();page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;
+  $("nav").innerHTML=nav.map(([k,n],i)=>`<a href="#${k}" class="${k===page||(page==="detail"&&k==="training")?"active":""}" ${k===page?'aria-current="page"':""}><span class="number">${String(i+1).padStart(2,"0")}</span>${esc(n)}</a>`).join("");
+  $("status").className="status "+(mode==="live"?"live":"");$("status").textContent=loading?"Pobieranie…":mode==="live"?"Prywatne dane":"DEMO · przykłady";$("account").textContent=auth?"Konto":"Zaloguj";
+  $("banner").hidden=mode==="live"&&!warning;$("banner").textContent=warning||"Tryb demonstracyjny — wszystkie wyniki są przykładowe. Zaloguj się, aby zobaczyć własne dane.";
+  $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Zaloguj się lub sprawdź, czy sesja jest w aktualnym zakresie API.")+`<a href="#training">Wróć do dziennika</a>`):({overview,training,running,speed,strength,recovery,analytics}[page]||overview)();
+  $("footer").textContent="Athlete Performance Hub 3.0 · "+(mode==="live"?"Prywatne dane · ":"Tryb demonstracyjny · ")+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
+  if(activeSession?.fit)loadFit(activeSession);
+ }
+ function toast(msg){$("toast").textContent=msg;$("toast").hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").hidden=true,4200);}
+ async function load(){
+  const n=++requestCounter;loading=true;warning="";render();
+  try{
+   const {data:sessionData,error}=await client.auth.getSession();if(error)throw error;
+   if(n!==requestCounter)return;auth=sessionData?.session||null;
+   if(!auth){({data,meta}=demoData());mode="demo";lastUser=null;fitCache.clear();fitState=null;return;}
+   if(lastUser!==auth.user.id){fitCache.clear();fitState=null;lastUser=auth.user.id;({data,meta}=demoData());mode="demo";}
+   const [old,newer]=await Promise.allSettled([api("fitness-dashboard/api"),api("fitness-dashboard-v3/api")]);if(n!==requestCounter)return;
+   if(old.status==="rejected"){({data,meta}=demoData());mode="demo";warning="Nie udało się odczytać prywatnych danych. Sprawdź logowanie i zatwierdzenie dostępu. Wyświetlam wyłącznie przykłady.";return;}
+   data=old.value;mode="live";meta=newer.status==="fulfilled"?newer.value:{metadata:[],fit:[],summaries:[],favorites:[],classifications:{}};
+   if(newer.status==="rejected")warning="Dane podstawowe dostępne; nowa analityka FIT i preferencje są chwilowo niedostępne.";
+   else if(meta.summaryError)warning="Odczyt szczegółowych podsumowań easy niepełny.";
+   if($("accountDialog").open)$("accountDialog").close();
+  }catch(e){if(n!==requestCounter)return;({data,meta}=demoData());mode="demo";warning="Błąd połączenia lub sesji. Dane DEMO nie są Twoimi wynikami.";fitCache.clear();fitState=null;}
+  finally{if(n===requestCounter){loading=false;render();}}
+ }
+ async function savePref(body){
+  if(mode!=="live"){if(body.action==="favorite"){let a=meta.favorites||[];meta.favorites=body.value?[...new Set([...a,body.name])]:a.filter(x=>x!==body.name);}else meta.classifications={...meta.classifications,[body.key]:body.value};render();toast("Tryb demonstracyjny · zmiana tylko w tej sesji.");return;}
+  const token=auth?.access_token;
+  try{const result=await api("fitness-dashboard-v3/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(auth?.access_token!==token)return;meta.favorites=result.favorites;meta.classifications=result.classifications;render();toast("Zapisano na koncie.");if(body.action==="classify")await load();}
+  catch(e){toast("Nie zapisano zmiany. Sprawdź połączenie i spróbuj ponownie.");}
+ }
+ $("view").addEventListener("click",async ev=>{
+  const b=ev.target.closest("button[data-action]");if(!b)return;const {action,target,value,name}=b.dataset;
+  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
+  if(action==="exercise"){exercise=name;render();}
+  if(action==="favorite"){b.disabled=true;await savePref({action:"favorite",name,value:!(meta.favorites||[]).includes(name)});b.disabled=false;}
+  if(action==="classification"&&activeSession){b.disabled=true;await savePref({action:"classify",key:activeSession.key,value:$("classification").value});b.disabled=false;}
+  if(action==="lap"&&fitState){const l=fitState.fit.laps[Number(value)];if(l){fitState.lap=Number(value);fitState.from=0;fitState.to=Math.max(0,Math.floor((l.end-l.start)/1000));fitSelection();}}
+ });
+ $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(id==="trainingFilter"){trainingFilter=v;render();}if(id==="fitFrom"&&fitState){fitState.from=Math.min(Number(v),fitState.to);fitSelection();}if(id==="fitTo"&&fitState){fitState.to=Math.max(Number(v),fitState.from);fitSelection();}});
+ $("view").addEventListener("input",ev=>{if(ev.target.id==="exerciseSearch"){search=ev.target.value;$("exerciseChoices").innerHTML=strengthChoices(exerciseGroups(rows));}});
+ window.addEventListener("hashchange",()=>{fitState=null;render();window.scrollTo(0,0);});
+ $("refresh").addEventListener("click",load);
+ const dialog=$("accountDialog");
+ $("account").addEventListener("click",()=>{$("logout").hidden=!auth;$("setPassword").hidden=!auth;dialog.showModal();});
+ $("closeAccount").addEventListener("click",()=>dialog.close());
+ const msg=x=>$("authMessage").textContent=x;
+ $("loginForm").addEventListener("submit",async e=>{e.preventDefault();msg("Logowanie…");const r=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(r.error)msg("Nie udało się zalogować. Sprawdź adres i hasło.");else{$("password").value="";await load();}});
+ $("otpSend").addEventListener("click",async()=>{if(!$("email").value.trim())return msg("Podaj adres e-mail.");const r=await client.auth.signInWithOtp({email:$("email").value.trim(),options:{emailRedirectTo:location.origin+location.pathname}});msg(r.error?"Nie wysłano wiadomości.":"Sprawdź e-mail (link lub kod).");});
+ $("otpVerify").addEventListener("click",async()=>{const r=await client.auth.verifyOtp({email:$("email").value.trim(),token:$("otp").value.trim(),type:"email"});if(r.error)msg("Nieprawidłowy kod.");else await load();});
+ $("setPassword").addEventListener("click",async()=>{if($("password").value.length<10)return msg("Wpisz nowe hasło (min. 10 znaków).");const r=await client.auth.updateUser({password:$("password").value});$("password").value="";msg(r.error?"Nie zmieniono hasła.":"Hasło ustawione.");});
+ $("logout").addEventListener("click",async()=>{requestCounter++;await client.auth.signOut();auth=null;lastUser=null;fitCache.clear();fitState=null;({data,meta}=demoData());mode="demo";warning="";loading=false;dialog.close();render();});
+ client.auth.onAuthStateChange((event,session)=>{if(event==="SIGNED_IN"||event==="TOKEN_REFRESHED"){if(session?.access_token!==auth?.access_token)setTimeout(load,0);}else if(event==="SIGNED_OUT"){requestCounter++;auth=null;lastUser=null;fitCache.clear();fitState=null;({data,meta}=demoData());mode="demo";warning="";loading=false;render();}});
+ render();await load();
+})().catch(err=>{document.getElementById("banner").hidden=false;document.getElementById("banner").textContent="Błąd inicjalizacji. Odśwież stronę.";console.error(err);});
