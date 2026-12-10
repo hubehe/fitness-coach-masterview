@@ -5,7 +5,7 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
  const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
  const base="https://ajleirrusjtxsalisfqq.supabase.co/functions/v1/";
  const key="sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM";
- const nav=[["overview","Przegląd"],["training","Trening"],["running","Bieganie"],["speed","Szybkość i mecze"],["strength","Siła i moc"],["recovery","Regeneracja"],["analytics","Analityka"]];
+ const nav=[["overview","Przegląd"],["planner","Plan treningowy"],["training","Trening"],["running","Bieganie"],["speed","Szybkość i mecze"],["strength","Siła i moc"],["recovery","Regeneracja"],["analytics","Analityka"]];
  const demoData=()=>{
   const daily=Array.from({length:28},(_,i)=>({calendar_date:day(i-27),hrv_last_night_ms:[76,80,74,78,83,84,81][i%7],hrv_weekly_avg_ms:79,hrv_baseline_low_ms:70,hrv_baseline_high_ms:95,hrv_status:"BALANCED",sleep_seconds:[26400,28500,28200,30600,28800,25100,29100][i%7],resting_hr_bpm:[49,48,50,48,47,51,48][i%7]}));
   const activities=[{garmin_activity_id:101,activity_name:"Przykład · bieg",activity_type:"running",started_at_utc:day(-1)+"T16:30:00Z",duration_s:2520,distance_m:5600,average_hr_bpm:142,training_load:30},{garmin_activity_id:102,activity_name:"Przykład · siła",activity_type:"strength_training",started_at_utc:day(-2)+"T16:00:00Z",duration_s:3600,training_load:26},{garmin_activity_id:103,activity_name:"Przykład · sprint",activity_type:"running",started_at_utc:day(-3)+"T16:00:00Z",duration_s:2700,training_load:52},{garmin_activity_id:104,activity_name:"Przykład · siła",activity_type:"strength_training",started_at_utc:day(-9)+"T16:00:00Z",duration_s:3300,training_load:23}];
@@ -13,6 +13,7 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
   const sets=[70,67.5].flatMap((w,i)=>[0,1,2].map(n=>({session_id:i?"demo3":"demo1",exercise_name:"Back squat",exercise_order:1,set_number:n+1,load_kg:w,repetitions:4,rpe:7}))).concat([{session_id:"demo1",exercise_name:"Romanian deadlift",exercise_order:2,set_number:1,load_kg:55,repetitions:6,rpe:7},{session_id:"demo1",exercise_name:"Copenhagen plank long lever",exercise_order:3,set_number:1,duration_seconds:25}]);
   return {data:{daily,activities,sessions,sets,runs:[],imports:[]},meta:{metadata:sessions.map((s,i)=>({...s,kind:["easy","lower","acceleration","lower"][i]})),fit:[],summaries:[],favorites:["Back squat"],classifications:{}}};
  };
+ let planOffset=0,planRolling=false,selectedPlan=null;
  let {data,meta}=demoData(),auth=null,mode="demo",loading=false,warning="",lastUser=null,rows=[],page="overview",activeSession=null,exercise="",search="",trainingFilter="all",strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null,requestCounter=0;
  const knownPages=new Set(nav.map(n=>n[0]));
  const renderDate=d=>d?date(d)+"."+String(d).slice(0,4):"—";
@@ -69,13 +70,53 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
   return o.slice(0,3).map(x=>`<article class="insight"><div><strong>${esc(x.title)}</strong><p>${esc(x.evidence)}</p>${x.row?`<p>${link(x.row,"Źródło · "+date(x.row.date))}</p>`:""}</div><div class="next"><div class="eyebrow">Kolejny krok</div><p>${esc(x.action)}</p></div></article>`).join("");
  }
  function week(){const names=["Nd","Pn","Wt","Śr","Cz","Pt","So"];const now=day();const wd=(new Date(now+"T12:00:00Z").getUTCDay()+6)%7;return `<div class="week">${Array.from({length:7},(_,i)=>{const d=day(i-wd);const rs=rows.filter(r=>r.date===d);return `<div class="day ${d===now?"today":""}"><small>${names[new Date(d+"T12:00:00Z").getUTCDay()]}</small><div class="day-num">${Number(d.slice(8))}</div>${rs.length?rs.map(r=>`<a href="#session/${encodeURIComponent(r.key)}"><span class="type ${esc(r.group)}">${esc(r.status==="planned"?"Plan":r.status==="completed"?"Wykonano":r.status)}</span><br>${esc(r.name)}</a>`).join(""):`<span class="small">—</span>`}</div>`;}).join("")}</div>`;}
+ function planRows(){return Array.isArray(meta.plan)?meta.plan:[];}
+ function planMatch(p){
+  if(p.linked_session_id)return rows.find(r=>String(r.s?.id)===String(p.linked_session_id))||null;
+  if(p.status!=="planned")return null;
+  const same=planRows().filter(x=>x.plan_date===p.plan_date&&x.kind===p.kind&&x.status==="planned");
+  if(same.length!==1)return null;
+  const matches=rows.filter(r=>r.date===p.plan_date&&r.kind===p.kind&&r.status==="completed"&&r.s?.id&&r.s?.source==="user_report"&&!planRows().some(x=>x.linked_session_id===r.s.id));
+  return matches.length===1?matches[0]:null;
+ }
+ function planStatus(p){return p.status==="rest"?"Regeneracja":p.status==="cancelled"?"Odwołany":p.status==="partial"?"Częściowo":p.status==="completed"||planMatch(p)?"Wykonano":p.plan_date<day()?"Brak potwierdzenia":"Zaplanowany";}
+ function planKey(p){return p.plan_date+":"+p.slot;}
+ function planToday(){
+  const p=planRows().filter(x=>x.plan_date===day());
+  if(!p.length)return "";
+  return section("Plan na dziś",box(p.map(x=>'<div class="sessionrow" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>'+esc(x.title)+'</strong><span class="meta">'+esc([x.duration_label,x.intensity,planStatus(x)].filter(Boolean).join(" · "))+'</span></div><a href="#planner" class="small">Plan →</a></div>').join("")),'<a class="small" href="#planner">Pełny tydzień →</a>');
+ }
+ function planner(){
+  const today=day(),wd=(new Date(today+"T12:00:00Z").getUTCDay()+6)%7;
+  const start=day((planRolling?0:-wd)+planOffset*7),end=day(6,start);
+  const names=["Niedziela","Poniedziałek","Wtorek","Środa","Czwartek","Piątek","Sobota"];
+  const ps=planRows().filter(p=>p.plan_date>=start&&p.plan_date<=end);
+  const active=ps.find(p=>planKey(p)===selectedPlan)||ps.find(p=>p.plan_date===today)||ps.find(p=>p.plan_date>=today)||ps[0];
+  const training=ps.filter(p=>p.status!=="rest"&&p.status!=="cancelled");
+  const completed=training.filter(p=>p.status==="completed"||planMatch(p)).length;
+  const controls='<div class="actions"><button data-action="plan-week" data-value="-1" aria-label="Poprzedni tydzień">←</button><button data-action="plan-current">Dzisiaj</button><button data-action="plan-week" data-value="1" aria-label="Następny tydzień">→</button></div>';
+  const switcher='<div class="range" role="group" aria-label="Widok planu"><button data-action="plan-mode" data-value="week" aria-pressed="'+(!planRolling)+'">Tydzień</button><button data-action="plan-mode" data-value="rolling" aria-pressed="'+planRolling+'">Najbliższe 7 dni</button></div>';
+  let html=titleText("Plan treningowy","Zatwierdzony mikrocykl i jego wykonanie. Plan jest niezależny od historii Garmin.",switcher);
+  if(mode!=="live")return html+box(empty("Zaloguj się, aby zobaczyć swój prywatny plan treningowy."));
+  if(meta.planError||!Array.isArray(meta.plan))return html+box(empty("Plan jest chwilowo niedostępny. Odśwież dane."));
+  html+='<div class="section-title"><h2>'+esc(renderDate(start))+' – '+esc(renderDate(end))+'</h2>'+controls+'</div>';
+  html+=metrics([["Zaplanowane",String(training.length),"sesji","W wybranym okresie"],["Wykonane",String(completed),"","Potwierdzone raporty"],["Pozostałe",String(training.length-completed),"","Nie oznaczają zaległości do odrobienia"],["Regeneracja",String(ps.filter(p=>p.status==="rest").length),"dni","Dni oznaczone w planie"]]);
+  html+='<div class="section layout"><section><div class="section-title"><h2>Rozkład tygodnia</h2></div>'+box(Array.from({length:7},(_,i)=>{
+   const d=day(i,start),items=ps.filter(p=>p.plan_date===d),name=names[new Date(d+"T12:00:00Z").getUTCDay()];
+   return '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><div class="eyebrow">'+esc(name+" · "+date(d))+(d===today?' · DZIŚ':'')+'</div>'+
+    (items.length?items.map(p=>'<button data-action="plan-select" data-value="'+esc(planKey(p))+'" aria-pressed="'+(active&&planKey(p)===planKey(active))+'" style="width:100%;text-align:left;margin-top:8px;display:block;'+(active&&planKey(p)===planKey(active)?'border-color:var(--accent);':'')+'"><strong>'+esc(p.title)+'</strong><span class="meta" style="display:block;color:var(--muted);font-size:12px">'+esc([p.duration_label,planStatus(p)].filter(Boolean).join(" · "))+'</span></button>').join(""):'<p class="small" style="margin-top:5px">Brak ustalonego planu</p>')+'</div>';
+  }).join(""))+'</section><section><div class="section-title"><h2>Szczegóły jednostki</h2></div>'+box(active?'<div class="eyebrow">'+esc(renderDate(active.plan_date)+" · "+planStatus(active))+'</div><h2 style="margin:10px 0">'+esc(active.title)+'</h2><p class="small">'+esc([active.location,active.duration_label,active.intensity].filter(Boolean).join(" · "))+'</p><div class="original"><h3>Plan wykonania</h3><div style="white-space:pre-wrap;line-height:1.75;margin-top:12px;overflow-wrap:anywhere">'+esc(active.instructions)+'</div></div>'+(planMatch(active)?'<div class="original"><h3>Rzeczywiste wykonanie</h3><p style="margin-top:8px">'+link(planMatch(active),"Otwórz raport i dane Garmin →")+'</p></div>':"")+'<p class="chart-caption">Aktualizacja: '+esc(stamp(active.updated_at))+'</p>':empty("W tym tygodniu nie zapisano jeszcze planu. Nie generujemy sesji automatycznie."))+'</section></div>';
+  return html+'<p class="small section">Brak planu nie oznacza odpoczynku. Zaplanowane jednostki nie są doliczane do statystyk wykonanych treningów. Powiązanie automatyczne wymaga jednoznacznego raportu o tym samym typie i dacie.</p>';
+ }
+ 
  function overview(){
   const p=period(overviewDays),r=daily(3),last=lastDaily();const current=rows.filter(x=>x.date===day()),planned=current.filter(x=>x.status==="planned"),complete=current.filter(x=>x.status==="completed");const freshness=last&&inRange(last.calendar_date,2);
-  const decision=planned.length?planned.map(x=>x.name).join(" · "):complete.length?"Dzisiejszy trening zarejestrowany":"Brak dzisiejszego planu w bazie";
+  const todayPlan=planRows().filter(p=>p.plan_date===day());
+  const decision=todayPlan.length?todayPlan.map(p=>p.title).join(" · "):planned.length?planned.map(x=>x.name).join(" · "):complete.length?"Dzisiejszy trening zarejestrowany":"Brak dzisiejszego planu w bazie";
   const evidence=freshness?"Dane regeneracyjne są dostępne. Dobór obciążeń zależy także od samopoczucia i planu.":"Brak świeżych pomiarów regeneracji — nie wyznaczamy automatycznej gotowości.";
   return titleText("Przegląd","Bieżący mikrocykl, wykonanie oraz zmiany wyników.",range("overview",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"]],overviewDays))
-   +`<div class="focus"><div><div class="eyebrow">Dzisiaj · ${esc(renderDate(day()))}</div><h2>${esc(decision)}</h2><p>${esc(evidence)}</p>${planned.length||complete.length?current.map(x=>`<p>${link(x)}</p>`).join(""):"<p>Plan mikrocyklu nie jest jeszcze połączony z kalendarzem.</p>"}</div><aside><div><small>Ostatni pomiar HRV</small><br><strong>${fmt(last?.hrv_last_night_ms)} ms · ${esc(last?.calendar_date?date(last.calendar_date):"—")}</strong></div><div><small>Ostatnia noc</small><br><strong>${esc(sleep(last?.sleep_seconds))}</strong></div></aside></div>`
-   +section("Stan treningowy",metrics([["Sesje",String(p.length),"",`${overviewDays} dni · bez duplikatów`],["Garmin Load",fmt(sum(p.map(x=>x.load)),1),"",`${p.filter(x=>x.load!==null).length}/${p.length} sesji z pomiarem`],["Sen · 3 noce",esc(sleep(mean(r.map(x=>x.sleep_seconds)))),"",`${r.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów`],["HRV · 7 nocy",fmt(mean(daily(7).map(x=>x.hrv_last_night_ms))),"ms","Trend krótkoterminowy"]]))
+   +`<div class="focus"><div><div class="eyebrow">Dzisiaj · ${esc(renderDate(day()))}</div><h2>${esc(decision)}</h2><p>${esc(evidence)}</p>${planned.length||complete.length?current.map(x=>`<p>${link(x)}</p>`).join(""):todayPlan.length?'<p><a href="#planner">Otwórz dzisiejszy plan →</a></p>':"<p>Brak zapisanej jednostki na dziś.</p>"}</div><aside><div><small>Ostatni pomiar HRV</small><br><strong>${fmt(last?.hrv_last_night_ms)} ms · ${esc(last?.calendar_date?date(last.calendar_date):"—")}</strong></div><div><small>Ostatnia noc</small><br><strong>${esc(sleep(last?.sleep_seconds))}</strong></div></aside></div>`
+   +planToday()+section("Stan treningowy",metrics([["Sesje",String(p.length),"",`${overviewDays} dni · bez duplikatów`],["Garmin Load",fmt(sum(p.map(x=>x.load)),1),"",`${p.filter(x=>x.load!==null).length}/${p.length} sesji z pomiarem`],["Sen · 3 noce",esc(sleep(mean(r.map(x=>x.sleep_seconds)))),"",`${r.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów`],["HRV · 7 nocy",fmt(mean(daily(7).map(x=>x.hrv_last_night_ms))),"ms","Trend krótkoterminowy"]]))
    +section("Tydzień treningowy",week(),`<a class="small" href="#training">Dziennik →</a>`)
    +`<div class="section layout"><section><div class="section-title"><h2>Co się zmieniło</h2><span class="small">Obserwacja / dowód / działanie</span></div>${box(getInsights())}</section><section><div class="section-title"><h2>Ostatnie sesje</h2><a href="#training" class="small">Wszystkie →</a></div>${box(list(labels().slice(0,6)))}</section></div>`;
  }
@@ -194,7 +235,7 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
   $("nav").innerHTML=nav.map(([k,n],i)=>`<a href="#${k}" class="${k===page||(page==="detail"&&k==="training")?"active":""}" ${k===page?'aria-current="page"':""}><span class="number">${String(i+1).padStart(2,"0")}</span>${esc(n)}</a>`).join("");
   $("status").className="status "+(mode==="live"?"live":"");$("status").textContent=loading?"Pobieranie…":mode==="live"?"Prywatne dane":"DEMO · przykłady";$("account").textContent=auth?"Konto":"Zaloguj";
   $("banner").hidden=mode==="live"&&!warning;$("banner").textContent=warning||"Tryb demonstracyjny — wszystkie wyniki są przykładowe. Zaloguj się, aby zobaczyć własne dane.";
-  $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Zaloguj się lub sprawdź, czy sesja jest w aktualnym zakresie API.")+`<a href="#training">Wróć do dziennika</a>`):({overview,training,running,speed,strength,recovery,analytics}[page]||overview)();
+  $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Zaloguj się lub sprawdź, czy sesja jest w aktualnym zakresie API.")+`<a href="#training">Wróć do dziennika</a>`):({overview,planner,training,running,speed,strength,recovery,analytics}[page]||overview)();
   $("footer").textContent="Athlete Performance Hub 3.0 · "+(mode==="live"?"Prywatne dane · ":"Tryb demonstracyjny · ")+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
   if(activeSession?.fit)loadFit(activeSession);
  }
@@ -223,6 +264,10 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
  }
  $("view").addEventListener("click",async ev=>{
   const b=ev.target.closest("button[data-action]");if(!b)return;const {action,target,value,name}=b.dataset;
+  if(action==="plan-week"){planOffset=Math.max(-24,Math.min(24,planOffset+Number(value)));selectedPlan=null;render();}
+  if(action==="plan-current"){planOffset=0;selectedPlan=null;render();}
+  if(action==="plan-mode"){planRolling=value==="rolling";planOffset=0;selectedPlan=null;render();}
+  if(action==="plan-select"){selectedPlan=value;render();}
   if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
   if(action==="exercise"){exercise=name;render();}
   if(action==="favorite"){b.disabled=true;await savePref({action:"favorite",name,value:!(meta.favorites||[]).includes(name)});b.disabled=false;}
