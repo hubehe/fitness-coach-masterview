@@ -1,0 +1,65 @@
+const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise}=(function makeModel(){
+ const types={easy:["Baza tlenowa · Easy","endurance"],tempo:["Tempo / próg","endurance"],intervals:["Interwały","endurance"],recovery:["Bieg regeneracyjny","endurance"],acceleration:["Przyspieszenia i technika","speed"],sprints:["Sprinty / 40 m","speed"],cod:["Zmiany kierunku · COD","speed"],test:["Test sędziowski","speed"],lower:["Lower Body + Core","strength"],upper:["Upper Body + Core","strength"],power:["Strength & Power","strength"],strength:["Trening siłowy","strength"],match:["Mecz sędziowski","match"],technical:["Mecz · sędzia techniczny","match"],mobility:["Mobilność / regeneracja","recovery"],other:["Inna aktywność","other"],unknown:["Niesklasyfikowana","other"]};
+ const num=v=>v===null||v===undefined||v===""?null:Number.isFinite(Number(v))?Number(v):null;
+ const fmt=(v,d=0)=>num(v)===null?"—":Number(v).toLocaleString("pl-PL",{minimumFractionDigits:d,maximumFractionDigits:d});
+ const mean=xs=>{const a=xs.map(num).filter(x=>x!==null);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
+ const sum=xs=>{const a=xs.map(num).filter(x=>x!==null);return a.length?a.reduce((x,y)=>x+y,0):null};
+ const time=v=>{if(num(v)===null)return "—";const s=Math.round(v);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+ const pace=v=>num(v)!==null&&v>0?time(v)+"/km":"—";
+ const sleep=v=>num(v)===null?"—":Math.floor(v/3600)+" h "+String(Math.round(v/60)%60).padStart(2,"0")+" min";
+ const date=v=>v?String(v).slice(8,10)+"."+String(v).slice(5,7):"—";
+ const local=v=>v?new Date(v).toLocaleDateString("sv-SE",{timeZone:"Europe/Warsaw"}):null;
+ const day=(offset=0,base=local(Date.now()))=>new Date(Date.parse(base+"T12:00:00Z")+offset*86400000).toISOString().slice(0,10);
+ const inRange=(d,n,base=day())=>d>=day(1-n,base)&&d<=base;
+ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ function canonical(v){const t=String(v||"").trim().toLowerCase().replace(/[-_]/g," ").replace(/\s+/g," ");
+  if(/back squat|przysiad tylny/.test(t))return "Back squat";
+  if(/front squat|przysiad przedni/.test(t))return "Front squat";
+  if(/^(squat|przysiad)$/.test(t))return "Przysiad (wariant nieokreślony)";
+  if(/romanian deadlift|^rdl$/.test(t))return "Romanian deadlift";
+  if(/bulgarian split squat|przysiad bułgarski/.test(t))return "Bulgarian split squat";
+  if(/^(pull ?ups?|podciąganie)$/.test(t))return "Pull-ups";
+  if(/^(dips?|poręcze)$/.test(t))return "Dips";
+  if(/copenhagen.*long lever|copenhagen.*długa/.test(t))return "Copenhagen plank · long lever";
+  if(/landmine.*push press/.test(t))return "Landmine push press";
+  if(/landmine.*strict press/.test(t))return "Landmine strict press";
+  if(/landmine.*press/.test(t))return "Landmine press";
+  return String(v||"Bez nazwy").trim();
+ }
+ function sessions(data,meta={}){
+  const metadata=new Map((meta.metadata||[]).map(s=>[String(s.id),s]));
+  const labels=meta.classifications||{};
+  const runs=new Map((data.runs||[]).map(r=>[String(r.session_id),r]));
+  const sets=new Map();for(const x of data.sets||[]){const k=String(x.session_id);if(!sets.has(k))sets.set(k,[]);sets.get(k).push(x);}
+  const fits=new Set((meta.fit||[]).map(x=>String(x.garmin_activity_id)));
+  const summaries=new Map((meta.summaries||[]).map(x=>[String(x.id),x]));
+  const byGarmin=new Map((data.sessions||[]).filter(s=>s.garmin_activity_id!=null).map(s=>[String(s.garmin_activity_id),s]));
+  const byId=new Map((data.sessions||[]).map(s=>[String(s.id),s]));
+  const used=new Set();
+  function build(a,s){
+   const key=a?"g:"+a.garmin_activity_id:"s:"+s.id;
+   const md=s?metadata.get(String(s.id)):null;
+   const r=s?runs.get(String(s.id)):null;
+   let kind=labels[key]||md?.kind;
+   if(!kind||!types[kind]){
+    if(s?.session_type==="match")kind=s.match_role==="technical"?"technical":"match";
+    else if(s?.session_type==="strength"||a?.activity_type==="strength_training")kind="strength";
+    else if(r?.effort_category&&types[r.effort_category]&&r.effort_category!=="other")kind=r.effort_category;
+    else if(a?.activity_type==="referee_technical")kind="technical";
+    else if(s?.session_type==="mobility")kind="mobility";
+    else if(s?.session_type==="recovery")kind="recovery";else kind="unknown";
+   }
+   const display=types[kind]||types.unknown, fit=a?fits.has(String(a.garmin_activity_id)):false;
+   return {key,kind,name:display[0],group:display[1],a,s,r,fit,summary:a?summaries.get(String(a.garmin_activity_id)):null,sets:s?(sets.get(String(s.id))||[]):[],date:s?.session_date||local(a?.started_at_utc),status:s?.status||"completed",source:a?(s?"Garmin + raport":"Garmin"):"Raport",rpe:num(s?.session_rpe),duration:num(a?.duration_s??r?.duration_seconds),distance:num(a?.distance_m??r?.distance_m),load:num(a?.training_load),classification:labels[key]?"użytkownik":md?.kind&&md.kind!=="unknown"?"raport / typ":"typ podstawowy"};
+  }
+  const out=[];
+  for(const a of data.activities||[]){const s=byGarmin.get(String(a.garmin_activity_id))||byId.get(String(a.session_id));if(s)used.add(String(s.id));out.push(build(a,s));}
+  for(const s of data.sessions||[])if(!used.has(String(s.id)))out.push(build(null,s));
+  return out.sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.a?.started_at_utc||b.s?.recorded_at||"").localeCompare(String(a.a?.started_at_utc||a.s?.recorded_at||"")));
+ }
+ function exerciseGroups(rows){const out=new Map();for(const row of rows.filter(x=>x.status==="completed")){for(const s of row.sets){const name=canonical(s.exercise_name);if(!out.has(name))out.set(name,new Map());const group=out.get(name);if(!group.has(row.key))group.set(row.key,{row,sets:[]});group.get(row.key).sets.push(s);}}return new Map([...out].map(([n,g])=>[n,[...g.values()].map(x=>({...x,sets:x.sets.slice().sort((a,b)=>a.set_number-b.set_number)})).sort((a,b)=>b.row.date.localeCompare(a.row.date))]));}
+ function bestSet(g){return g?.sets.filter(s=>num(s.load_kg)!==null&&num(s.repetitions)>0).sort((a,b)=>Number(b.load_kg)-Number(a.load_kg)||Number(b.repetitions)-Number(a.repetitions))[0]||null;}
+ function compareExercise(groups){if(groups.length<2)return null;const latest=groups[0];for(const g of groups.slice(1)){for(const a of latest.sets){const b=g.sets.find(s=>num(s.repetitions)===num(a.repetitions)&&num(a.repetitions)>0&&num(s.load_kg)!==null&&num(a.load_kg)!==null&&num(s.rpe)!==null&&num(a.rpe)!==null&&Math.abs(Number(s.rpe)-Number(a.rpe))<=0.5&&Number(a.load_kg)>Number(s.load_kg)&&s.set_number===a.set_number);if(b)return {current:a,previous:b,date:g.row.date,latest:latest.row.date,delta:Number(a.load_kg)-Number(b.load_kg)};}}return null;}
+ return {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise};
+})();
+export {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise};
