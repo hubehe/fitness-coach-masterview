@@ -11,7 +11,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Hosting: GitHub Pages. Repozytorium jest publiczne, a zmiana na `main` trafia na produkcję.
 - Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
 - Kod funkcji, schemat bazy, reguły RLS i synchronizacja z Garminem nie są w tym repozytorium.
-- Testów automatycznych brak.
+- Testy porównania ciężaru na danych syntetycznych: `node --test tests/compareExercise.test.mjs`.
 
 Jeżeli kod mówi co innego niż ten plik, wierz kodowi i popraw ten plik w tej samej zmianie.
 
@@ -71,7 +71,7 @@ Podaj też: zmienione pliki, wynik testów, czego nie sprawdzono, znane ogranicz
 ## Znane problemy
 
 - [ ] Backend poza kontrolą wersji.
-- [ ] `compareExercise` w `v3-model.js` pomija regres: po serii 80 kg i spadku do 70 kg potrafi pokazać „+2,5 kg”, porównując ze starszą sesją 67,5 kg.
+- [x] `compareExercise` uwzględnia spadek, wzrost i brak zmiany względem najbliższej wcześniejszej porównywalnej sesji.
 - [ ] `canonical` rozdziela historię tego samego ćwiczenia („Romanian deadlift” i „Rumuński martwy ciąg”, „Hip thrust” i „hip thrust”).
 - [ ] Filtr „Rok” w sile przy limicie API 150 raportów i 1000 serii może pokazywać niepełny okres bez ostrzeżenia.
 - [ ] Strefa easy 130–145 bpm wpisana na stałe w kilku miejscach kodu.
