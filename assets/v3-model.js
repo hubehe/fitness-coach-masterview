@@ -59,7 +59,31 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
  }
  function exerciseGroups(rows){const out=new Map();for(const row of rows.filter(x=>x.status==="completed")){for(const s of row.sets){const name=canonical(s.exercise_name);if(!out.has(name))out.set(name,new Map());const group=out.get(name);if(!group.has(row.key))group.set(row.key,{row,sets:[]});group.get(row.key).sets.push(s);}}return new Map([...out].map(([n,g])=>[n,[...g.values()].map(x=>({...x,sets:x.sets.slice().sort((a,b)=>a.set_number-b.set_number)})).sort((a,b)=>b.row.date.localeCompare(a.row.date))]));}
  function bestSet(g){return g?.sets.filter(s=>num(s.load_kg)!==null&&num(s.repetitions)>0).sort((a,b)=>Number(b.load_kg)-Number(a.load_kg)||Number(b.repetitions)-Number(a.repetitions))[0]||null;}
- function compareExercise(groups){if(groups.length<2)return null;const latest=groups[0];for(const g of groups.slice(1)){for(const a of latest.sets){const b=g.sets.find(s=>num(s.repetitions)===num(a.repetitions)&&num(a.repetitions)>0&&num(s.load_kg)!==null&&num(a.load_kg)!==null&&num(s.rpe)!==null&&num(a.rpe)!==null&&Math.abs(Number(s.rpe)-Number(a.rpe))<=0.5&&Number(a.load_kg)>Number(s.load_kg)&&s.set_number===a.set_number);if(b)return {current:a,previous:b,date:g.row.date,latest:latest.row.date,delta:Number(a.load_kg)-Number(b.load_kg)};}}return null;}
+ function compareExercise(groups){
+  const [latest,...earlier]=groups;
+  for(const group of earlier){
+   let best=null, bestLoad=-Infinity;
+   for(const current of latest.sets){
+    const load=num(current.load_kg), reps=num(current.repetitions), rpe=num(current.rpe);
+    if(load===null||!(reps>0)||rpe===null)continue;
+    for(const previous of group.sets){
+     if(previous.set_number!==current.set_number||num(previous.repetitions)!==reps)continue;
+     const priorLoad=num(previous.load_kg), priorRpe=num(previous.rpe);
+     if(priorLoad===null||priorRpe===null||Math.abs(rpe-priorRpe)>0.5)continue;
+
+     const peak=Math.max(load,priorLoad), delta=load-priorLoad;
+     if(peak>bestLoad ||
+        (peak===bestLoad && Math.abs(delta)>Math.abs(best.delta)) ||
+        (peak===bestLoad && Math.abs(delta)===Math.abs(best.delta) && Number(current.set_number)<Number(best.current.set_number))){
+      best={current,previous,date:group.row.date,latest:latest.row.date,delta};
+      bestLoad=peak;
+     }
+    }
+   }
+   if(best)return best;
+  }
+  return null;
+ }
  return {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise};
 })();
 export {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise};
