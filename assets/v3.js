@@ -1,5 +1,6 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.58.0';
 import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise} from './v3-model.js';
+import {createDashboard} from './v3-state.js';
 (async function app(){
  const $=id=>document.getElementById(id);
  const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
@@ -14,8 +15,17 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
   return {data:{daily,activities,sessions,sets,runs:[],imports:[]},meta:{metadata:sessions.map((s,i)=>({...s,kind:["easy","lower","acceleration","lower"][i]})),fit:[],summaries:[],favorites:["Back squat"],classifications:{}}};
  };
  let planOffset=0,planRolling=false,selectedPlan=null;
- let {data,meta}=demoData(),auth=null,mode="demo",loading=false,warning="",lastUser=null,rows=[],page="overview",activeSession=null,exercise="",search="",trainingFilter="all",strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null,requestCounter=0;
+ const dialog=$("accountDialog");
+ const dashboard=createDashboard({
+  auth:client.auth,demoData,reset:resetAccount,render,
+  request:(endpoint,token,options)=>fetch(base+endpoint,{
+   ...options,cache:"no-store",signal:AbortSignal.any ? AbortSignal.any([options.signal,AbortSignal.timeout(30000)]) : options.signal,
+   headers:{Authorization:"Bearer "+token,apikey:key,...options.headers}
+  })
+ });
+ const {state}=dashboard;
  const knownPages=new Set(nav.map(n=>n[0]));
+ let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",trainingFilter="all",strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null;
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
@@ -39,7 +49,6 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
  const period=n=>labels().filter(r=>inRange(r.date,n));
  const daily=n=>(data.daily||[]).filter(r=>inRange(r.calendar_date,n)).slice().sort((a,b)=>a.calendar_date.localeCompare(b.calendar_date));
  const lastDaily=(data0=data)=> (data0.daily||[]).slice().sort((a,b)=>b.calendar_date.localeCompare(a.calendar_date))[0];
- const sync=(data.imports||[]).find(x=>x.status==="succeeded"||x.status==="success");
  const stamp=x=>x?new Date(x).toLocaleString("pl-PL",{timeZone:"Europe/Warsaw",dateStyle:"short",timeStyle:"short"}):"—";
  function plot(points,{unit="",title="",color="#cce38a",lo=null,hi=null,reverse=false,bandRange=null}={}){
   const valid=points.map(p=>num(p.y)).filter(v=>v!==null);
@@ -105,7 +114,7 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
   const controls='<div class="actions"><button data-action="plan-week" data-value="-1" aria-label="Poprzedni tydzień">←</button><button data-action="plan-current">Dzisiaj</button><button data-action="plan-week" data-value="1" aria-label="Następny tydzień">→</button></div>';
   const switcher='<div class="range" role="group" aria-label="Widok planu"><button data-action="plan-mode" data-value="week" aria-pressed="'+(!planRolling)+'">Tydzień</button><button data-action="plan-mode" data-value="rolling" aria-pressed="'+planRolling+'">Najbliższe 7 dni</button></div>';
   let html=titleText("Plan treningowy","Zatwierdzony mikrocykl i jego wykonanie. Plan jest niezależny od historii Garmin.",switcher);
-  if(mode!=="live")return html+box(empty("Zaloguj się, aby zobaczyć swój prywatny plan treningowy."));
+  if(state.phase==="demo")return html+box(empty("Zaloguj się, aby zobaczyć swój prywatny plan treningowy."));
   if(meta.planError||!Array.isArray(meta.plan))return html+box(empty("Plan jest chwilowo niedostępny. Odśwież dane."));
   html+='<div class="section-title"><h2>'+esc(renderDate(start))+' – '+esc(renderDate(end))+'</h2>'+controls+'</div>';
   html+=metrics([["Zaplanowane",String(training.length),"sesji","W wybranym okresie"],["Wykonane",String(completed),"","Potwierdzone raporty"],["Pozostałe",String(training.length-completed),"","Nie oznaczają zaległości do odrobienia"],["Regeneracja",String(ps.filter(p=>p.status==="rest").length),"dni","Dni oznaczone w planie"]]);
@@ -118,6 +127,7 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
  }
  
  function overview(){
+  if(!rows.length&&!data.daily?.length)return titleText("Przegląd","Brak zapisanych treningów i pomiarów regeneracji.")+planToday();
   const p=period(overviewDays),r=daily(3),last=lastDaily();const current=rows.filter(x=>x.date===day()),planned=current.filter(x=>x.status==="planned"),complete=current.filter(x=>x.status==="completed");const freshness=last&&inRange(last.calendar_date,2);
   const todayPlan=planRows().filter(p=>p.plan_date===day());
   const decision=todayPlan.length?todayPlan.map(p=>p.title).join(" · "):planned.length?planned.map(x=>x.name).join(" · "):complete.length?"Dzisiejszy trening zarejestrowany":"Brak dzisiejszego planu w bazie";
@@ -177,7 +187,7 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
  function analytics(){
   const rs=period(28),groups=["endurance","speed","strength","match","other"];return titleText("Analityka","Objętość w porównywalnych kategoriach oraz kompletność źródeł.")
    +section("Objętość · 28 dni",box(table(["Rodzaj","Sesje","Czas zapisu","Garmin Load"],groups.map(g=>{const a=rs.filter(x=>x.group===g);return tr([esc({endurance:"Biegi tlenowe",speed:"Szybkość",strength:"Siła",match:"Mecze",other:"Inne"}[g]),String(a.length),esc(time(sum(a.map(x=>x.duration)))),fmt(sum(a.map(x=>x.load)),1)]);}).join(""))+`<p class="chart-caption">Czas i Garmin Load są podsumowaniem zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i biegu easy jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
-   +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(mode==="live"?"Dane prywatne":"Przykładowe dane")]),tr(["FIT",`${meta.fit?.length??0} zapisów dostępnych`]),tr(["Analiza easy",`${meta.summaries?.length??0} podsumowań · maks. 20`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),tr(["Historia API","Do 300 aktywności, 150 raportów, 1000 serii, 90 dni metryk dziennych"]),tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
+   +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",`${meta.fit?.length??0} zapisów dostępnych`]),tr(["Analiza easy",`${meta.summaries?.length??0} podsumowań · maks. 20`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),tr(["Historia API","Do 300 aktywności, 150 raportów, 1000 serii, 90 dni metryk dziennych"]),tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
  }
  function noteView(r){
   const n=r.s?.user_notes||"",pain=r.s?.pain_report;const fragments=n.split(/\n+/).filter(Boolean);
@@ -225,53 +235,104 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
   const stats=`<div class="readout"><div><small>Śr. HR · próbki biegu</small><strong>${fmt(mean(hr.map(x=>x.h)),1)} bpm</strong></div><div><small>Tempo · próbki biegu</small><strong>${running.length?esc(pace(1000/mean(running.map(x=>x.v)))):"—"}</strong></div><div><small>Kadencja · próbki biegu</small><strong>${fmt(mean(running.map(x=>x.c)))} spm</strong></div></div>`;
   el.innerHTML=`<div class="small">${f.recordCount} rekordów · ${f.laps.length} okrążeń · bez GPS pozycji</div>${table(["Etap","Czas","Dystans","HR","Jakość"],f.laps.map((l,i)=>tr([esc(lapLabel(l,i)),esc(time(l.seconds)),num(l.distance)===null?"—":fmt(l.distance/1000,2)+" km",fmt(l.hr),l.invalid?"⚠ Wykluczone":"FIT"])).join(""))}<div class="lapbuttons">${f.laps.map((l,i)=>`<button data-action="lap" data-value="${i}" aria-pressed="${fitState.lap===i}">${esc(lapLabel(l,i))}</button>`).join("")}</div>${lap.invalid?`<div class="notice">Prędkość maksymalna przekracza 43,2 km/h. Okrążenie wykluczone z metryk jakości biegu; możliwy błąd lub transport.</div>`:`<div class="selection"><label>Od ${time(from)}<input type="range" id="fitFrom" min="0" max="${max}" step="1" value="${from}"></label><label>Do ${time(to)}<input type="range" id="fitTo" min="0" max="${max}" step="1" value="${to}"></label></div><p class="chart-caption">Zaznacz zakres suwakiem. Wyniki liczone z ${running.length} zakwalifikowanych próbek biegu; ${selected.length} wszystkich próbek w zakresie. Przy sprintach te metryki nie zastępują czasu 40 m.</p>${stats}${sprintHtml}${activeSession.kind==="easy"&&hr.length?`<p class="small">HR 130–145 bpm: ${fmt(inside/hr.length*100)}% próbek biegowych.</p>`:""}<h3>Tętno · bpm</h3>${plot(points.map(p=>({label:p.label,y:p.hr})),{title:"HR w zaznaczonym odcinku",unit:"bpm",color:"#8eb8d3",bandRange:activeSession.kind==="easy"?[130,145]:null})}<h3>Prędkość · km/h</h3>${plot(points.map(p=>({label:p.label,y:p.speed===null?null:p.speed*3.6})),{title:"Prędkość",unit:"km/h",lo:0})}<h3>Kadencja · spm</h3>${plot(points.map(p=>({label:p.label,y:p.cadence})),{title:"Kadencja",unit:"spm",color:"#8eb8d3",lo:0})}<h3>Moc · W (jeśli dostępna)</h3>${plot(points.map(p=>({label:p.label,y:p.power})),{title:"Moc",unit:"W",lo:0})}<details class="original"><summary>Tabela zagregowanych próbek</summary>${table(["Czas","HR","km/h","spm","W"],points.map(p=>tr([esc(p.label),fmt(p.hr,1),p.speed===null?"—":fmt(p.speed*3.6,1),fmt(p.cadence),fmt(p.power)])).join(""))}</details>`}`;
  }
- async function api(endpoint,options={}){if(!auth?.access_token)throw Error("Brak sesji.");const r=await fetch(base+endpoint,{...options,cache:"no-store",headers:{Authorization:"Bearer "+auth.access_token,apikey:key,...options.headers}});if(!r.ok)throw Error("API "+r.status);return r.json();}
  async function loadFit(r){
-  if(mode!=="live"||!r?.fit||!r.a)return;
-  const id=String(r.a.garmin_activity_id),token=auth?.access_token;
-  try{const fit=fitCache.get(id)||await api("fitness-dashboard-v3/api?activity="+encodeURIComponent(id));
-   if(auth?.access_token!==token||mode!=="live"||activeSession?.key!==r.key)return;
+  if(!state.signedIn||!r?.fit||!r.a)return;
+  const id=String(r.a.garmin_activity_id),signal=dashboard.signal;
+  try{
+   const fit=fitCache.get(id)||await dashboard.api("fitness-dashboard-v3/api?activity="+encodeURIComponent(id));
+   if(!dashboard.current(signal)||activeSession!==r)return;
    fitCache.set(id,fit);
    const index=r.summary?.lap?.index??(fit.laps||[]).findIndex(l=>!l.invalid);const i=Math.max(0,index);
    if(!fitState||fitState.id!==id){const l=fit.laps[i];fitState={id,fit,lap:i,from:0,to:l?Math.floor((l.end-l.start)/1000):0};}
    fitSelection();
-  }catch(e){if(activeSession?.key===r.key&&$("fitContent"))$("fitContent").innerHTML=empty("Nie udało się pobrać FIT. Odśwież dane lub sprawdź synchronizację.");}
+  }catch(e){if(dashboard.current(signal)&&activeSession===r&&$("fitContent"))$("fitContent").innerHTML=empty("Nie udało się pobrać FIT. Odśwież dane lub sprawdź synchronizację.");}
  }
  function route(){let h=location.hash.replace(/^#\/?/,"");if(h.startsWith("session/")){try{return{page:"detail",id:decodeURIComponent(h.slice(8))}}catch{return{page:"training"}}}return{page:knownPages.has(h)?h:"overview"};}
+ function resetAccount(){
+  if((data||meta)&&route().page==="detail")history.replaceState(null,"",location.pathname+location.search+"#overview");
+  data=null;meta=null;rows=[];activeSession=null;
+  fitCache.clear();fitState=null;
+  planOffset=0;planRolling=false;selectedPlan=null;
+  exercise="";search="";trainingFilter="all";strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;
+  clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
+  if(dialog.open)dialog.close();
+  $("loginForm").reset();$("otp").value="";$("authMessage").textContent="";
+ }
+ function entry(phase){
+  const login='<button class="primary" data-action="login">Zaloguj się</button>';
+  const demo='<button data-action="demo">Wypróbuj demo</button>';
+  const retry='<button class="primary" data-action="retry">Spróbuj ponownie</button>';
+  const [title,description,actions]={
+   checking:["Sprawdzanie sesji…"],
+   signedOut:["Twoje treningi i regeneracja","Zaloguj się, aby zobaczyć swoje wyniki. W demo znajdziesz wyłącznie przykładowe dane.",login+demo],
+   loading:["Pobieranie Twoich danych…"],
+   signingOut:["Wylogowywanie…"],
+   authError:["Nie udało się potwierdzić sesji.","Sprawdź połączenie i spróbuj ponownie.",retry],
+   logoutError:["Nie udało się zakończyć sesji.","Dane są ukryte. Ponów wylogowanie.",'<button class="primary" data-action="logout">Spróbuj ponownie</button>'],
+   error:["Nie udało się pobrać Twoich danych.","Sprawdź połączenie i upewnij się, że masz dostęp do konta.",retry],
+  }[phase];
+  const failed=phase.toLowerCase().endsWith("error");
+  return `<section class="entry${failed?" error":""}"${failed?' role="alert"':""}><div class="eyebrow">Athlete Performance Hub</div><h1>${title}</h1>${description?`<p>${description}</p>`:""}${actions?`<div class="actions">${actions}</div>`:""}</section>`;
+ }
  function render(){
+  const {phase,signedIn,fetchedAt,partial}=state;
+  const demo=phase==="demo",busy=["checking","loading","signingOut"].includes(phase);
+  const status={
+   checking:"Sprawdzanie sesji…",signedOut:"Brak aktywnej sesji",demo:"DEMO · przykłady",
+   loading:"Pobieranie…",ready:"Prywatne dane",refreshing:"Odświeżanie…",stale:"Dane nieaktualne",
+   error:"Dane niedostępne",authError:"Sesja niepotwierdzona",signingOut:"Wylogowywanie…",logoutError:"Błąd wylogowania",
+  };
+  if(data!==state.data){fitCache.clear();fitState=null;}
+  ({data,meta}=state);
+  $("status").className="status "+(phase==="ready"?"live":"");
+  $("status").textContent=status[phase];
+  $("refresh").hidden=!signedIn||!data;
+  $("refresh").disabled=phase==="refreshing";
+  $("account").hidden=!signedIn&&!demo;
+  $("account").textContent=signedIn?"Konto":"Zaloguj się";
+  $("view").setAttribute("aria-busy",String(busy));
+  const banner=$("banner");
+  if(!data){
+   $("nav").replaceChildren();$("footer").textContent="";
+   banner.hidden=true;banner.replaceChildren();
+   $("view").innerHTML=entry(phase);
+   return;
+  }
+  const warnings=[];
+  if(demo)warnings.push("Tryb demonstracyjny. Wszystkie wyniki są przykładowe. Zmiany pozostaną tylko w demo.");
+  if(state.stale)warnings.push("Nie udało się odświeżyć danych. Wyświetlam ostatnie dostępne wyniki.","Ostatnie udane pobranie (Warszawa) · "+stamp(fetchedAt));
+  if(partial)warnings.push("Dane rozszerzone, w tym plan, analiza FIT i preferencje, są chwilowo niedostępne.");
+  else if(meta.summaryError)warnings.push("Odczyt szczegółowych podsumowań easy niepełny.");
+  banner.hidden=!warnings.length;
+  banner.innerHTML=warnings.map(w=>`<p>${esc(w)}</p>`).join("")+(phase==="stale"?'<button data-action="retry">Spróbuj ponownie</button>':"");
   rows=sessions(data,meta);const rt=route();page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;
   $("nav").innerHTML=nav.map(([k,n],i)=>`<a href="#${k}" class="${k===page||(page==="detail"&&k==="training")?"active":""}" ${k===page?'aria-current="page"':""}><span class="number">${String(i+1).padStart(2,"0")}</span>${esc(n)}</a>`).join("");
-  $("status").className="status "+(mode==="live"?"live":"");$("status").textContent=loading?"Pobieranie…":mode==="live"?"Prywatne dane":"DEMO · przykłady";$("account").textContent=auth?"Konto":"Zaloguj";
-  $("banner").hidden=mode==="live"&&!warning;$("banner").textContent=warning||"Tryb demonstracyjny — wszystkie wyniki są przykładowe. Zaloguj się, aby zobaczyć własne dane.";
-  $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Zaloguj się lub sprawdź, czy sesja jest w aktualnym zakresie API.")+`<a href="#training">Wróć do dziennika</a>`):({overview,planner,training,running,speed,strength,recovery,analytics}[page]||overview)();
-  $("footer").textContent="Athlete Performance Hub 3.0 · "+(mode==="live"?"Prywatne dane · ":"Tryb demonstracyjny · ")+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
-  if(activeSession?.fit)loadFit(activeSession);
+  $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Nie znaleziono sesji w dostępnej historii.")+`<a href="#training">Wróć do dziennika</a>`):({overview,planner,training,running,speed,strength,recovery,analytics}[page]||overview)();
+  $("footer").textContent="Athlete Performance Hub 3.0 · "+(demo?"Tryb demonstracyjny":"Prywatne dane · Pobrano (Warszawa) "+stamp(fetchedAt))+" · "+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
+  if(activeSession?.fit&&(phase!=="refreshing"||fitCache.has(String(activeSession.a?.garmin_activity_id))))loadFit(activeSession);
  }
  function toast(msg){$("toast").textContent=msg;$("toast").hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").hidden=true,4200);}
- async function load(){
-  const n=++requestCounter;loading=true;warning="";render();
-  try{
-   const {data:sessionData,error}=await client.auth.getSession();if(error)throw error;
-   if(n!==requestCounter)return;auth=sessionData?.session||null;
-   if(!auth){({data,meta}=demoData());mode="demo";lastUser=null;fitCache.clear();fitState=null;return;}
-   if(lastUser!==auth.user.id){fitCache.clear();fitState=null;lastUser=auth.user.id;({data,meta}=demoData());mode="demo";}
-   const [old,newer]=await Promise.allSettled([api("fitness-dashboard/api"),api("fitness-dashboard-v3/api")]);if(n!==requestCounter)return;
-   if(old.status==="rejected"){({data,meta}=demoData());mode="demo";warning="Nie udało się odczytać prywatnych danych. Sprawdź logowanie i zatwierdzenie dostępu. Wyświetlam wyłącznie przykłady.";return;}
-   data=old.value;mode="live";meta=newer.status==="fulfilled"?newer.value:{metadata:[],fit:[],summaries:[],favorites:[],classifications:{}};
-   if(newer.status==="rejected")warning="Dane podstawowe dostępne; nowa analityka FIT i preferencje są chwilowo niedostępne.";
-   else if(meta.summaryError)warning="Odczyt szczegółowych podsumowań easy niepełny.";
-   if($("accountDialog").open)$("accountDialog").close();
-  }catch(e){if(n!==requestCounter)return;({data,meta}=demoData());mode="demo";warning="Błąd połączenia lub sesji. Dane DEMO nie są Twoimi wynikami.";fitCache.clear();fitState=null;}
-  finally{if(n===requestCounter){loading=false;render();}}
- }
  async function savePref(body){
-  if(mode!=="live"){if(body.action==="favorite"){let a=meta.favorites||[];meta.favorites=body.value?[...new Set([...a,body.name])]:a.filter(x=>x!==body.name);}else meta.classifications={...meta.classifications,[body.key]:body.value};render();toast("Tryb demonstracyjny · zmiana tylko w tej sesji.");return;}
-  const token=auth?.access_token;
-  try{const result=await api("fitness-dashboard-v3/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(auth?.access_token!==token)return;meta.favorites=result.favorites;meta.classifications=result.classifications;render();toast("Zapisano na koncie.");if(body.action==="classify")await load();}
-  catch(e){toast("Nie zapisano zmiany. Sprawdź połączenie i spróbuj ponownie.");}
+  if(state.phase==="demo"){if(body.action==="favorite"){let a=meta.favorites||[];meta.favorites=body.value?[...new Set([...a,body.name])]:a.filter(x=>x!==body.name);}else meta.classifications={...meta.classifications,[body.key]:body.value};render();toast("Tryb demonstracyjny · zmiana tylko w tej sesji.");return;}
+  if(!state.signedIn||!data)return;
+  const signal=dashboard.signal;
+  try{
+   const result=await dashboard.api("fitness-dashboard-v3/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+   if(!dashboard.current(signal))return;
+   meta.favorites=result.favorites;meta.classifications=result.classifications;
+   render();toast("Zapisano na koncie.");
+   if(body.action==="classify")await dashboard.load();
+  }catch{
+   if(dashboard.current(signal))toast("Nie zapisano zmiany. Sprawdź połączenie i spróbuj ponownie.");
+  }
  }
  $("view").addEventListener("click",async ev=>{
   const b=ev.target.closest("button[data-action]");if(!b)return;const {action,target,value,name}=b.dataset;
+  if(action==="login")return openAccount();
+  if(action==="demo")return dashboard.demo();
+  if(action==="retry")return dashboard.load();
+  if(action==="logout")return dashboard.logout();
+  if(!data)return;
   if(action==="plan-week"){planOffset=Math.max(-24,Math.min(24,planOffset+Number(value)));selectedPlan=null;render();}
   if(action==="plan-current"){planOffset=0;selectedPlan=null;render();}
   if(action==="plan-mode"){planRolling=value==="rolling";planOffset=0;selectedPlan=null;render();}
@@ -285,16 +346,48 @@ import {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canoni
  $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(id==="trainingFilter"){trainingFilter=v;render();}if(id==="fitFrom"&&fitState){fitState.from=Math.min(Number(v),fitState.to);fitSelection();}if(id==="fitTo"&&fitState){fitState.to=Math.max(Number(v),fitState.from);fitSelection();}});
  $("view").addEventListener("input",ev=>{if(ev.target.id==="exerciseSearch"){search=ev.target.value;$("exerciseChoices").innerHTML=strengthChoices(exerciseGroups(rows));}});
  window.addEventListener("hashchange",()=>{fitState=null;render();window.scrollTo(0,0);});
- $("refresh").addEventListener("click",load);
- const dialog=$("accountDialog");
- $("account").addEventListener("click",()=>{$("logout").hidden=!auth;$("setPassword").hidden=!auth;dialog.showModal();});
+ $("refresh").addEventListener("click",()=>dashboard.load());
+ $("banner").addEventListener("click",ev=>{
+  if(ev.target.closest('[data-action="retry"]'))dashboard.load();
+ });
+ function openAccount(){
+  $("logout").hidden=!state.signedIn;$("setPassword").hidden=!state.signedIn;
+  dialog.showModal();
+ }
+ $("account").addEventListener("click",openAccount);
  $("closeAccount").addEventListener("click",()=>dialog.close());
  const msg=x=>$("authMessage").textContent=x;
- $("loginForm").addEventListener("submit",async e=>{e.preventDefault();msg("Logowanie…");const r=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(r.error)msg("Nie udało się zalogować. Sprawdź adres i hasło.");else{$("password").value="";await load();}});
- $("otpSend").addEventListener("click",async()=>{if(!$("email").value.trim())return msg("Podaj adres e-mail.");const r=await client.auth.signInWithOtp({email:$("email").value.trim(),options:{emailRedirectTo:location.origin+location.pathname}});msg(r.error?"Nie wysłano wiadomości.":"Sprawdź e-mail (link lub kod).");});
- $("otpVerify").addEventListener("click",async()=>{const r=await client.auth.verifyOtp({email:$("email").value.trim(),token:$("otp").value.trim(),type:"email"});if(r.error)msg("Nieprawidłowy kod.");else await load();});
- $("setPassword").addEventListener("click",async()=>{if($("password").value.length<10)return msg("Wpisz nowe hasło (min. 10 znaków).");const r=await client.auth.updateUser({password:$("password").value});$("password").value="";msg(r.error?"Nie zmieniono hasła.":"Hasło ustawione.");});
- $("logout").addEventListener("click",async()=>{requestCounter++;await client.auth.signOut();auth=null;lastUser=null;fitCache.clear();fitState=null;({data,meta}=demoData());mode="demo";warning="";loading=false;dialog.close();render();});
- client.auth.onAuthStateChange((event,session)=>{if(event==="SIGNED_IN"||event==="TOKEN_REFRESHED"){if(session?.access_token!==auth?.access_token)setTimeout(load,0);}else if(event==="SIGNED_OUT"){requestCounter++;auth=null;lastUser=null;fitCache.clear();fitState=null;({data,meta}=demoData());mode="demo";warning="";loading=false;render();}});
- render();await load();
+ async function signIn(attempt,failure){
+  const signal=dashboard.signal;
+  msg("Logowanie…");
+  try{
+   const result=await attempt();
+   if(signal.aborted)return;
+   if(result.error)return msg(failure);
+   $("password").value="";$("otp").value="";
+   await dashboard.load();
+  }catch{if(!signal.aborted)msg(failure);}
+ }
+ $("loginForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  signIn(()=>client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value}),"Nie udało się zalogować. Sprawdź adres i hasło.");
+ });
+ $("otpSend").addEventListener("click",async()=>{
+  if(!$("email").value.trim())return msg("Podaj adres e-mail.");
+  const signal=dashboard.signal;
+  const r=await client.auth.signInWithOtp({email:$("email").value.trim(),options:{emailRedirectTo:location.origin+location.pathname}}).catch(()=>({error:true}));
+  if(!signal.aborted)msg(r.error?"Nie wysłano wiadomości.":"Sprawdź e-mail (link lub kod).");
+ });
+ $("otpVerify").addEventListener("click",()=>{
+  signIn(()=>client.auth.verifyOtp({email:$("email").value.trim(),token:$("otp").value.trim(),type:"email"}),"Nieprawidłowy kod.");
+ });
+ $("setPassword").addEventListener("click",async()=>{
+  if($("password").value.length<10)return msg("Wpisz nowe hasło (min. 10 znaków).");
+  const signal=dashboard.signal;
+  const r=await client.auth.updateUser({password:$("password").value}).catch(()=>({error:true}));
+  if(signal.aborted)return;
+  $("password").value="";msg(r.error?"Nie zmieniono hasła.":"Hasło ustawione.");
+ });
+ $("logout").addEventListener("click",()=>dashboard.logout());
+ await dashboard.start();
 })().catch(err=>{document.getElementById("banner").hidden=false;document.getElementById("banner").textContent="Błąd inicjalizacji. Odśwież stronę.";console.error(err);});

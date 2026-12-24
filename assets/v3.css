@@ -2,3 +2,15 @@
 @media(max-width:1100px){:root{--sidebar:190px}.layout{grid-template-columns:1fr}.exercise-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.shell{display:block}aside{height:auto;position:static;overflow:visible;display:block;padding:12px 14px;border-right:0;border-bottom:1px solid var(--line)}.brand{margin:0 0 12px}.brand .mark{width:31px;height:31px}.nav{display:flex;gap:3px;overflow-x:auto;max-width:100%;scrollbar-width:thin;padding-bottom:3px}.nav a{flex:none;font-size:13px;min-height:44px;padding:9px 10px}.nav a.active{border:0;padding:9px 10px}.nav .number{display:none}.sidefoot{display:none}main{padding:17px 16px 36px}.topbar{margin-bottom:20px;padding-bottom:12px}.topbar .actions button{font-size:12px;padding:8px 9px}.topbar .status{font-size:11px}.page-head{align-items:flex-start;margin-bottom:18px}.page-head h1{font-size:31px}.focus{grid-template-columns:1fr;gap:14px;padding:18px 0}.focus aside{border:0;border-top:1px solid var(--line);padding:12px 0 0;display:flex;gap:22px;flex-wrap:wrap}.focus aside div+div{margin-top:0}.metrics{grid-template-columns:1fr 1fr}.metric{padding:14px}.metric+.metric{border:0}.metric:nth-child(even){border-left:1px solid var(--line)}.metric:nth-child(n+3){border-top:1px solid var(--line)}.block{padding:15px}.week{display:flex;overflow-x:auto}.day{min-width:105px;flex:1}.sessionrow{grid-template-columns:57px minmax(0,1fr) auto;gap:8px}.sessionrow .data{font-size:12px}.sessionrow strong{font-size:14px}.insight{grid-template-columns:1fr;gap:7px}.insight .next{border:0;padding-left:0}.exercise-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.readout{grid-template-columns:1fr 1fr}.readout strong{font-size:20px}.filters input,.filters select{min-width:0;flex:1}.chart svg text{font-size:14px}.only-mobile{display:block}.section{margin-top:23px}.table td{font-size:13px}.selection{gap:8px}}
 @media(max-width:360px){main{padding-left:11px;padding-right:11px}.exercise-grid{grid-template-columns:1fr}.topbar .actions{gap:4px}.topbar .actions button{padding:7px}.metric .value{font-size:23px}.sessionrow .data{white-space:normal;max-width:68px}}
+.topbar{min-height:62px;flex-wrap:wrap}
+.nav:empty,.footer:empty{display:none}
+.entry{max-width:640px;margin:clamp(36px,12vh,140px) auto 0;padding:clamp(20px,4vw,40px);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.entry .eyebrow{display:flex;align-items:center;gap:10px;color:var(--accent)}
+.entry .eyebrow:before{content:"";width:24px;height:2px;background:currentColor}
+.entry h1{margin-top:20px;font-size:clamp(26px,3vw,36px);text-wrap:balance}
+.entry p{margin-top:14px;color:var(--muted)}
+.entry .actions{margin-top:24px;gap:12px}
+.entry.error .eyebrow{color:var(--warning)}
+#banner p+p{margin-top:5px}
+#banner button{margin-top:12px;color:var(--text)}
+@media(max-width:480px){.entry .actions button{width:100%}.entry{margin-top:32px}}

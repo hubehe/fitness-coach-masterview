@@ -1,0 +1,270 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDashboard } from '../assets/v3-state.js';
+
+const session = id => ({ user: { id }, access_token: `synthetic-${id}` });
+const basic = { sessions: [{ id: 'synthetic-session' }] };
+const extra = { favorites: ['Synthetic exercise'] };
+const response = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
+const offline = () => { throw new TypeError('network'); };
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+function setup(initial = session('A')) {
+  const calls = [], views = [];
+  let onAuth;
+  const auth = {
+    getSession: async () => ({ data: { session: initial } }),
+    onAuthStateChange: fn => { onAuth = fn; },
+    signOut: async () => ({}),
+  };
+  const ctx = {
+    auth, calls, views, time: Date.UTC(2026, 11, 25, 16, 0), resets: 0, demos: 0,
+    emit: (event, next) => onAuth(event, next),
+    basic: () => response(basic), extra: () => response(extra),
+  };
+  const app = createDashboard({
+    auth, now: () => ctx.time,
+    request: async (endpoint, token, options) => {
+      calls.push({ endpoint, token, signal: options.signal });
+      // Celowo nie przerywaj odpowiedzi po abort(). Sprawdzamy też spóźnione wyniki.
+      return endpoint.includes('-v3/') ? ctx.extra() : ctx.basic();
+    },
+    reset: () => ctx.resets++,
+    demoData: () => { ctx.demos++; return { data: { demo: true }, meta: {} }; },
+    render: () => views.push({ ...app.state }),
+  });
+  return Object.assign(ctx, { app, state: app.state });
+}
+
+function assertCleared(state) {
+  assert.equal(state.data, null);
+  assert.equal(state.meta, null);
+  assert.equal(state.fetchedAt, null);
+  assert.equal(state.partial, false);
+}
+
+test('bez sesji nie pobiera danych ani nie tworzy demo', async () => {
+  const c = setup(null);
+  await c.app.start();
+  assert.equal(c.state.phase, 'signedOut');
+  assertCleared(c.state);
+  assert.equal(c.calls.length, 0);
+  assert.equal(c.demos, 0);
+});
+
+test('późna odpowiedź sesji i wolne API nie pokazują danych przed potwierdzeniem', async () => {
+  const c = setup(), login = Promise.withResolvers(), slow = Promise.withResolvers();
+  c.auth.getSession = () => login.promise;
+  c.basic = () => slow.promise;
+  const run = c.app.start();
+  assert.equal(c.state.phase, 'checking');
+  login.resolve({ data: { session: session('A') } });
+  await tick();
+  assert.equal(c.state.phase, 'loading');
+  c.app.demo();
+  assert.ok(c.views.every(v => v.data === null));
+  slow.resolve(response(basic));
+  await run;
+  assert.equal(c.state.phase, 'ready');
+  assert.equal(c.state.data, basic);
+  assert.equal(c.demos, 0);
+});
+
+test('pierwsza awaria i ponowienie z prawidłową pustą historią', async () => {
+  const c = setup();
+  c.basic = offline;
+  await c.app.start();
+  assert.equal(c.state.phase, 'error');
+  assertCleared(c.state);
+  c.basic = () => response({ sessions: [], activities: [], daily: [] });
+  await c.app.load();
+  assert.equal(c.state.phase, 'ready');
+  assert.deepEqual(c.state.data.sessions, []);
+  assert.equal(c.demos, 0);
+});
+
+test('błędna odpowiedź HTTP 200 nie zastępuje historii pustym zestawem', async () => {
+  const c = setup();
+  c.basic = () => response({ error: 'synthetic' });
+  await c.app.start();
+  assertCleared(c.state);
+  assert.equal(c.state.phase, 'error');
+});
+
+test('po awarii sieci lub serwera zachowuje ostatni zestaw i czas, sukces aktualizuje oba', async () => {
+  const c = setup();
+  await c.app.start();
+  const last = c.time;
+  c.time += 120000;
+  for (const fail of [offline, () => response(null, 503)]) {
+    c.basic = fail;
+    const run = c.app.load();
+    assert.equal(c.state.phase, 'refreshing');
+    await run;
+    assert.equal(c.state.phase, 'stale');
+    assert.equal(c.state.data, basic);
+    assert.equal(c.state.meta, extra);
+    assert.equal(c.state.fetchedAt, last);
+  }
+  c.basic = () => response({ sessions: [] });
+  await c.app.load();
+  assert.equal(c.state.phase, 'ready');
+  assert.equal(c.state.fetchedAt, c.time);
+  assert.deepEqual(c.state.data.sessions, []);
+});
+
+for (const status of [401, 403]) {
+  for (const source of ['basic', 'extra']) {
+    test(`${status} z ${source} natychmiast usuwa dane, nawet gdy drugie API nie odpowiedziało`, async () => {
+      const c = setup(), slow = Promise.withResolvers();
+      await c.app.start();
+      c[source] = () => response(null, status);
+      c[source === 'basic' ? 'extra' : 'basic'] = () => slow.promise;
+      const run = c.app.load();
+      await tick();
+      assert.equal(c.state.phase, 'error');
+      assertCleared(c.state);
+      slow.resolve(response(basic));
+      await run;
+      assertCleared(c.state);
+    });
+  }
+}
+
+test('awaria v3 pozostawia świeże dane podstawowe bez wcześniejszych preferencji', async () => {
+  const c = setup();
+  await c.app.start();
+  c.extra = offline;
+  await c.app.load();
+  assert.equal(c.state.phase, 'ready');
+  assert.equal(c.state.data, basic);
+  assert.equal(c.state.partial, true);
+  assert.deepEqual(c.state.meta, {});
+});
+
+test('wylogowanie czyści widok przed odpowiedzią signOut i blokuje spóźnione dane', async () => {
+  const c = setup(), slow = Promise.withResolvers(), out = Promise.withResolvers();
+  await c.app.start();
+  c.basic = () => slow.promise;
+  c.auth.signOut = () => out.promise;
+  const run = c.app.load();
+  await tick();
+  const logout = c.app.logout();
+  assertCleared(c.state);
+  assert.ok(c.calls.at(-1).signal.aborted);
+  slow.resolve(response(basic));
+  await run;
+  out.resolve({});
+  await logout;
+  assert.equal(c.state.phase, 'signedOut');
+  assertCleared(c.state);
+});
+
+test('zmiana konta usuwa poprzedni zestaw i ignoruje opóźnioną odmowę dostępu', async () => {
+  const c = setup(), slow = Promise.withResolvers();
+  await c.app.start();
+  c.basic = () => slow.promise;
+  const run = c.app.load();
+  await tick();
+  c.basic = () => response({ sessions: [{ id: 'B' }] });
+  c.emit('SIGNED_IN', session('B'));
+  assertCleared(c.state);
+  await tick();
+  slow.resolve(response(null, 403));
+  await run;
+  assert.equal(c.state.data.sessions[0].id, 'B');
+  assert.equal(c.state.phase, 'ready');
+});
+
+test('starsze pobranie nie zastępuje nowszego dla tego samego konta', async () => {
+  const c = setup(), slow = Promise.withResolvers();
+  c.basic = () => slow.promise;
+  const old = c.app.start();
+  await tick();
+  c.basic = () => response({ sessions: [] });
+  await c.app.load();
+  slow.resolve(response(basic));
+  await old;
+  assert.deepEqual(c.state.data.sessions, []);
+});
+
+test('demo tylko na żądanie, po zalogowaniu znika przed pobraniem i nie wraca po błędzie', async () => {
+  const c = setup(null);
+  await c.app.start();
+  c.app.demo();
+  assert.equal(c.state.phase, 'demo');
+  assert.equal(c.calls.length, 0);
+  c.basic = offline;
+  c.emit('SIGNED_IN', session('A'));
+  assert.equal(c.state.phase, 'loading');
+  assertCleared(c.state);
+  await tick();
+  assert.equal(c.state.phase, 'error');
+  assertCleared(c.state);
+  c.app.demo();
+  assert.equal(c.demos, 1);
+});
+
+test('zdarzenie SIGNED_OUT wygrywa z trwającym getSession', async () => {
+  const c = setup(), slow = Promise.withResolvers();
+  c.auth.getSession = () => slow.promise;
+  const start = c.app.start();
+  c.emit('SIGNED_OUT', null);
+  slow.resolve({ data: { session: session('A') } });
+  await start;
+  assert.equal(c.state.phase, 'signedOut');
+  assert.equal(c.calls.length, 0);
+});
+
+test('utrata dostępu przy odczycie FIT lub zapisie preferencji czyści widok', async () => {
+  for (const method of ['GET', 'POST']) {
+    const c = setup();
+    await c.app.start();
+    c.extra = () => response(null, 403);
+    await assert.rejects(c.app.api('fitness-dashboard-v3/api', { method }));
+    assertCleared(c.state);
+    assert.equal(c.state.phase, 'error');
+  }
+});
+
+test('odświeżenie tokenu tego samego konta zachowuje dane, wygaśnięcie sesji je usuwa', async () => {
+  const c = setup();
+  await c.app.start();
+  c.basic = offline;
+  c.emit('TOKEN_REFRESHED', { ...session('A'), access_token: 'synthetic-new' });
+  await tick();
+  assert.equal(c.calls.at(-1).token, 'synthetic-new');
+  assert.equal(c.state.phase, 'stale');
+  assert.equal(c.state.data, basic);
+  c.emit('TOKEN_REFRESHED', { ...session('A'), expires_at: c.time / 1000 - 1 });
+  assert.equal(c.state.phase, 'authError');
+  assertCleared(c.state);
+});
+
+test('ostrzeżenie pozostaje podczas ponowienia, znika dopiero po sukcesie', async () => {
+  const c = setup(), slow = Promise.withResolvers();
+  await c.app.start();
+  c.basic = offline;
+  await c.app.load();
+  c.basic = () => slow.promise;
+  const retry = c.app.load();
+  await tick();
+  assert.equal(c.state.phase, 'refreshing');
+  assert.equal(c.state.stale, true);
+  slow.resolve(response(basic));
+  await retry;
+  assert.equal(c.state.stale, false);
+});
+
+test('nieudane wylogowanie nie przywraca danych ani nie udaje zakończenia sesji', async () => {
+  const c = setup();
+  await c.app.start();
+  c.auth.signOut = offline;
+  await c.app.logout();
+  assert.equal(c.state.phase, 'logoutError');
+  c.emit('SIGNED_IN', session('A'));
+  assertCleared(c.state);
+  c.auth.signOut = async () => ({});
+  await c.app.logout();
+  assert.equal(c.state.phase, 'signedOut');
+});
