@@ -1,0 +1,78 @@
+# Athlete Performance Hub (APH)
+
+Prywatna aplikacja sędziego piłkarskiego do prowadzenia treningu i rozwoju. Jeden użytkownik.
+Wspiera decyzje w pętli: PLAN → EXECUTE → ANALYZE → COMPARE → ADAPT.
+
+Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: co się zmieni, jakie jest ryzyko, jak to sprawdzić na ekranie.
+
+## Stan systemu (sprawdzony 24.12.2026)
+
+- Frontend: `index.html`, `assets/v3.js` (widoki, API, logowanie), `assets/v3-model.js` (logika i obliczenia), `assets/v3.css`. Bez frameworka i bez kroku budowania.
+- Hosting: GitHub Pages. Repozytorium jest publiczne, a zmiana na `main` trafia na produkcję.
+- Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
+- Kod funkcji, schemat bazy, reguły RLS i synchronizacja z Garminem nie są w tym repozytorium.
+- Testów automatycznych brak.
+
+Jeżeli kod mówi co innego niż ten plik, wierz kodowi i popraw ten plik w tej samej zmianie.
+
+## Zasady nienaruszalne
+
+1. Żadnych danych zdrowotnych, adresów e-mail, identyfikatorów użytkownika, sekretów ani prawdziwych plików FIT w repozytorium. W testach tylko dane syntetyczne.
+2. Nie kasuj i nie nadpisuj danych historycznych. Migracje tylko dodają. Usunięcie kolumny, tabeli lub rekordów wymaga kopii zapasowej i zgody właściciela.
+3. Nie osłabiaj RLS, listy dostępu ani weryfikacji logowania.
+4. Brak pomiaru to `null`, nigdy zero.
+5. Jedna aktywność Garmin to jedna sesja, także gdy istnieje do niej raport ręczny.
+6. Każda metryka ma oznaczone pochodzenie: zmierzona, raportowana, wyliczona albo szacowana.
+7. Jeżeli wynik opiera się na niepełnym zakresie danych (limit API, brak pomiarów), pokaż to na ekranie.
+
+## Co wolno samodzielnie, a co wymaga zgody
+
+| Samodzielnie | Po akceptacji właściciela |
+|---|---|
+| Analiza kodu, testy, dokumentacja | Scalenie do `main` |
+| Poprawka błędu bez zmiany metodologii (na gałęzi) | Każda zmiana w produkcyjnej bazie lub funkcjach Supabase |
+| Układ, czytelność, dostępność (na gałęzi) | Nowa zależność, usługa lub koszt |
+| | Metodologia: strefy tętna, progi, definicja postępu, klasyfikacja sesji, reguły gotowości, interpretacja bólu |
+
+Przy decyzji metodologicznej podaj: obecną regułę, propozycję, przykład liczbowy na danych syntetycznych, skutek dla wyników historycznych. Potem czekaj.
+
+## Przebieg zmiany
+
+Jedna zmiana funkcjonalna = jedna gałąź = jeden pull request.
+
+1. **Specyfikacja.** Wypełnij szablon poniżej. Jeżeli nie da się wskazać decyzji, którą funkcja wspiera, powiedz to i zaproponuj rezygnację.
+2. **Inspekcja.** Przeczytaj kod i schemat, których zmiana dotyczy. Bez dostępu do backendu napisz, czego nie widzisz, i nie zgaduj.
+3. **Wdrożenie.** Najmniejsza zmiana spełniająca kryteria. Bez przebudowy przy okazji.
+4. **Sprawdzenie.** Test dla każdej zmienionej reguły obliczeń. Tryb demo i logowanie działają. Widok przy 390 px i na komputerze. Brak błędów w konsoli.
+5. **Akceptacja.** Pokaż, co kliknąć, żeby to zweryfikować. Czekaj na zgodę przed scaleniem.
+6. **Po wdrożeniu.** Sprawdź działającą stronę i podaj sposób wycofania zmiany.
+
+### Szablon specyfikacji
+
+- Decyzja: jaką decyzję treningową lub sędziowską podejmę dzięki temu?
+- Dziś: jak podejmuję ją teraz i czego brakuje?
+- Dane: skąd pochodzą, jak kompletne są, co przy ich braku?
+- Reguła: jak liczony jest wynik (przykład wejście → wynik)?
+- Kryteria akceptacji: 3–5 zdań do sprawdzenia na ekranie.
+- Poza zakresem:
+
+## Raport końcowy
+
+Użyj dokładnie jednego statusu: **Projekt** (nic nie zmieniono) / **Na gałęzi** / **Wdrożone** / **Wdrożone i sprawdzone na produkcji**.
+Podaj też: zmienione pliki, wynik testów, czego nie sprawdzono, znane ograniczenia.
+
+## Interfejs
+
+- Każdy element odpowiada na pytanie „co z tym zrobię?”. Jeżeli nie odpowiada, usuń go.
+- Obserwacja, dowód, działanie: wniosek zawsze z datą i liczbą, na której się opiera.
+- Pokazuj regres tak samo wyraźnie jak postęp.
+- Bez dekoracyjnych gradientów, nadmiaru kart i wskaźników typu „wynik 0–100” bez jawnej reguły.
+
+## Znane problemy
+
+- [ ] Backend poza kontrolą wersji.
+- [ ] `compareExercise` w `v3-model.js` pomija regres: po serii 80 kg i spadku do 70 kg potrafi pokazać „+2,5 kg”, porównując ze starszą sesją 67,5 kg.
+- [ ] `canonical` rozdziela historię tego samego ćwiczenia („Romanian deadlift” i „Rumuński martwy ciąg”, „Hip thrust” i „hip thrust”).
+- [ ] Filtr „Rok” w sile przy limicie API 150 raportów i 1000 serii może pokazywać niepełny okres bez ostrzeżenia.
+- [ ] Strefa easy 130–145 bpm wpisana na stałe w kilku miejscach kodu.
+- [ ] README opisuje wersję 1 (jeden plik HTML, jedna funkcja API).
