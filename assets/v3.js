@@ -28,6 +28,7 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
  const dashboard=createDashboard({
   auth:client.auth,demoData,reset:resetAccount,render,
   setWorkoutAccount:id=>{workoutProgress.setAccount(id);strengthDrafts.setAccount(id);},
+  suspendWorkout:()=>{workoutProgress.suspend();strengthDrafts.suspend();},
   request:(endpoint,token,options)=>fetch(base+endpoint,{
    ...options,cache:"no-store",signal:AbortSignal.any ? AbortSignal.any([options.signal,AbortSignal.timeout(30000)]) : options.signal,
    headers:{Authorization:"Bearer "+token,apikey:key,...options.headers}
