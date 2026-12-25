@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDashboard, planForDate, canEditPreferences } from '../assets/v3-state.js';
+import { createDashboard, planForDate, canEditPreferences, hasClassificationSources, classifiedCount } from '../assets/v3-state.js';
+import { sessions } from '../assets/v3-model.js';
 
 const session = id => ({ user: { id }, access_token: `synthetic-${id}` });
 const emptyHistory = { sessions: [], activities: [], daily: [], sets: [], runs: [], imports: [] };
@@ -458,4 +459,74 @@ test('odmowa dostępu czyści dostępny plan także po częściowej awarii FIT',
   await c.app.load();
   assertCleared(c.state);
   assert.equal(c.state.phase, 'error');
+});
+
+test('pusta mapa klasyfikacji daje wiarygodne zero, brak źródła pozostawia je nieustalone', async () => {
+  const c = setup();
+  const runningActivity = {
+    garmin_activity_id: 42, activity_type: 'running', started_at_utc: '2026-12-25T10:00:00Z',
+  };
+  c.basic = () => response({ ...emptyHistory, activities: [runningActivity] });
+  const easyCount = () => sessions(c.state.data, c.state.meta).filter(r => r.kind === 'easy').length;
+  c.extra = () => response({ ...extra, classifications: { 'g:42': 'easy' } });
+  await c.app.start();
+  assert.equal(classifiedCount(c.state.meta, easyCount()), 1);
+
+  c.extra = () => response(without(extra, 'classifications'));
+  await c.app.load();
+  assert.equal(easyCount(), 0);
+  assert.equal(hasClassificationSources(c.state.meta), false);
+  assert.equal(classifiedCount(c.state.meta, easyCount()), null);
+  assert.equal(c.state.data.activities[0], runningActivity);
+  assert.equal(canEditPreferences(c.state.meta), false);
+
+  c.extra = () => response(extra);
+  await c.app.load();
+  assert.equal(hasClassificationSources(c.state.meta), true);
+  assert.equal(classifiedCount(c.state.meta, easyCount()), 0);
+});
+
+test('niepełna klasyfikacja zachowuje liczniki sesji rozpoznanych przez pozostałe źródła', async () => {
+  const c = setup();
+  c.basic = () => response({ ...basic, sessions: [{ ...basic.sessions[0], session_type: 'strength' }] });
+  c.extra = () => response(without(extra, 'classifications'));
+  await c.app.start();
+  const strength = sessions(c.state.data, c.state.meta).filter(r => r.group === 'strength');
+  assert.equal(hasClassificationSources(c.state.meta), false);
+  assert.equal(classifiedCount(c.state.meta, strength.length), 1);
+  assert.equal(classifiedCount(without(extra, 'metadata'), 0), null);
+  assert.equal(classifiedCount({ ...extra, classifications: null }, 0), null);
+});
+
+test('wadliwy rekord nie oznacza pustego dnia, nawet przy innych poprawnych wpisach', () => {
+  const malformed = [
+    null, {}, { status: 'rest' }, { plan_date: plannedDate },
+    { ...rest, plan_date: '2026-02-30' }, { ...rest, plan_date: '2026-12-2' },
+    { ...rest, status: 'unknown' },
+  ];
+  for (const record of malformed) {
+    assert.deepEqual(planForDate({ plan: [record] }, plannedDate), { status: 'unavailable', items: [] });
+    assert.equal(planForDate({ plan: [rest, record] }, plannedDate).status, 'unavailable');
+  }
+  assert.equal(planForDate({ plan: [] }, plannedDate).status, 'empty');
+  for (const status of ['planned', 'completed', 'partial', 'cancelled', 'rest']) {
+    assert.notEqual(planForDate({ plan: [{ plan_date: plannedDate, status }] }, plannedDate).status, 'unavailable');
+  }
+});
+
+test('wadliwy plan z API zostawia historię, FIT i preferencje, a ponowienie przywraca plan', async () => {
+  const c = setup();
+  c.extra = () => response({ ...extra, plan: [{}] });
+  await c.app.start();
+  assert.equal(c.state.phase, 'ready');
+  assert.equal(c.state.partial, true);
+  assert.equal(c.state.data, basic);
+  assert.deepEqual(c.state.meta.fit, []);
+  assert.equal(canEditPreferences(c.state.meta), true);
+  assert.equal(planForDate(c.state.meta, plannedDate).status, 'unavailable');
+
+  c.extra = () => response({ ...extra, plan: [rest] });
+  await c.app.load();
+  assert.equal(c.state.partial, false);
+  assert.equal(planForDate(c.state.meta, plannedDate).status, 'rest');
 });

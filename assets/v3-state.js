@@ -5,13 +5,32 @@ const isCollection = value => Array.isArray(value) && value.every(isRecord);
 class InvalidResponse extends Error {}
 
 // Plan i podsumowania mogą być niedostępne niezależnie od pozostałych danych v3.
-function validSection(rows, error) {
+function validSection(rows, error, validate = isCollection) {
   if (error != null && typeof error !== 'boolean' && typeof error !== 'string') return false;
-  return isCollection(rows) || (rows == null && Boolean(error));
+  return validate(rows) || (rows == null && Boolean(error));
 }
 
 const validFavorites = value => Array.isArray(value) && value.every(name => typeof name === 'string');
 const validClassifications = value => isRecord(value) && Object.values(value).every(kind => typeof kind === 'string');
+
+const planStatuses = new Set(['planned', 'completed', 'partial', 'cancelled', 'rest']);
+
+function validPlan(rows) {
+  return Array.isArray(rows) && rows.every(item => {
+    if (!isRecord(item) || !planStatuses.has(item.status) ||
+        typeof item.plan_date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.plan_date)) return false;
+    const date = new Date(item.plan_date + 'T00:00:00Z');
+    return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === item.plan_date;
+  });
+}
+
+export function hasClassificationSources(meta) {
+  return isCollection(meta?.metadata) && validClassifications(meta?.classifications);
+}
+
+export function classifiedCount(meta, count) {
+  return count === 0 && !hasClassificationSources(meta) ? null : count;
+}
 
 function readExtensions(meta) {
   const valid = {
@@ -20,7 +39,7 @@ function readExtensions(meta) {
     favorites: validFavorites(meta.favorites),
     classifications: validClassifications(meta.classifications),
     summaries: validSection(meta.summaries, meta.summaryError),
-    plan: validSection(meta.plan, meta.planError),
+    plan: validSection(meta.plan, meta.planError, validPlan),
   };
   if (Object.values(valid).every(Boolean)) return { meta, partial: false };
   const available = { ...meta };
@@ -33,7 +52,7 @@ function readExtensions(meta) {
 }
 
 export function planForDate(meta, date) {
-  if (meta?.planError || !Array.isArray(meta?.plan)) return { status: 'unavailable', items: [] };
+  if (meta?.planError || !validPlan(meta?.plan)) return { status: 'unavailable', items: [] };
   const items = meta.plan.filter(item => item.plan_date === date);
   const status = !items.length ? 'empty' : items.every(item => item.status === 'rest') ? 'rest' : 'planned';
   return { status, items };
