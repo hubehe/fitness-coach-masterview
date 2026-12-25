@@ -3,6 +3,7 @@ import {types,num,fmt,mean,sum,time as formatClock,pace,sleep,date,day,local,inR
 import {createDashboard,canEditPreferences,hasClassificationSources,classifiedCount} from './v3-state.js';
 import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,activityStatusLabel,hrvStatusLabel} from './v3-format.js';
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
+import {parsePrescription} from './v3-prescription.js';
 (async function app(){
  const $=id=>document.getElementById(id);
  const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
@@ -178,14 +179,47 @@ import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanT
   return box(`<dl class="plan-totals" aria-label="Realizacja planu">${measures.map(renderTotal).join("")}</dl>
    ${incomplete}${totals.restDays?`<p class="small">Odpoczynek · ${formatCount(totals.restDays,"day")}</p>`:""}`);
  }
+ function prescriptionText(text,className="prescription-text"){
+  // Unikamy normalizacji CR przez parser HTML również w oryginalnym tekście.
+  return `<div class="${className}">${esc(text).replace(/\r/g,"&#13;")}</div>`;
+ }
+ function prescriptionParameters(blocks){
+  return blocks.map(block=>block.kind==="text"?prescriptionText(block.text):
+   `<dl class="prescription-values">${block.rows.map(({label,value})=>
+    `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`).join("");
+ }
+ function prescriptionView(instructions){
+  const {format,original,sections}=parsePrescription(instructions);
+  if(!original.trim())return {content:"",source:"",hasPriority:false};
+  if(format!=="v1"){
+   const message={
+    unsupported:"Ta wersja formatu jest nierozpoznana. Poniżej znajduje się oryginalna instrukcja.",
+    malformed:"Nie udało się odczytać sekcji. Poniżej znajduje się oryginalna instrukcja.",
+   }[format];
+   const content=`<section class="prescription-section"><h4>Plan wykonania</h4>
+    ${message?`<p class="small">${message}</p>`:""}${prescriptionText(original)}</section>`;
+   return {content,source:"",hasPriority:false};
+  }
+  const content=sections.map(({title,kind,text,blocks})=>`<section class="prescription-section prescription-${kind}"${kind==="priority"?' tabindex="-1" aria-label="Priorytet"':""}>
+   <h4>${esc(title)}</h4>${kind==="parameters"?prescriptionParameters(blocks):prescriptionText(text)}</section>`).join("");
+  const source=`<details class="prescription-source"><summary>Oryginalna instrukcja</summary>${prescriptionText(original,"prescription-text prescription-source-text")}</details>`;
+  return {content,source,hasPriority:sections.some(section=>section.kind==="priority")};
+ }
  function planDetail(entry){
   const {plan,status,session}=entry;
-  const attributes=[plan.location,plan.duration_label,plan.intensity].filter(Boolean).map(esc).join(" · ");
-  return `<article class="plan-detail"><div class="eyebrow">${esc(renderDate(plan.plan_date))} · ${esc(fulfillmentLabels[status])}</div>
+  const attributes=[
+   ["Przewidywany czas",plan.duration_label],["Miejsce",plan.location],["Intensywność",plan.intensity],
+  ].filter(([,value])=>value!=null&&String(value).trim());
+  const metadata=attributes.length?`<dl class="prescription-meta">${attributes.map(([name,value])=>
+   `<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`:"";
+  const prescription=prescriptionView(plan.instructions);
+  return `<article class="plan-detail"><header class="prescription-header">
+   <p class="eyebrow"><time datetime="${esc(plan.plan_date)}">${esc(renderDate(plan.plan_date))}</time> · ${esc(fulfillmentLabels[status])}</p>
    <h3>${esc(plan.title||fulfillmentLabels[status])}</h3>
-   ${attributes?`<p class="small">${attributes}</p>`:""}
-   ${plan.instructions?`<div class="original"><h4>Plan wykonania</h4><p class="plan-instructions">${esc(plan.instructions)}</p></div>`:""}
-   ${session?`<div class="original"><h4>${confirmedReport(session)?"Rzeczywiste wykonanie":"Powiązany zapis"}</h4>${reportLink(entry)}</div>`:""}
+   ${prescription.hasPriority?'<button type="button" class="plain prescription-priority-jump" data-action="plan-priority">Przejdź do priorytetu</button>':""}${metadata}</header>
+   ${prescription.content}
+   ${session?`<section class="prescription-section prescription-report"><h4>${confirmedReport(session)?"Rzeczywiste wykonanie":"Powiązany zapis"}</h4>${reportLink(entry)}</section>`:""}
+   ${prescription.source}
    ${plan.updated_at?`<p class="chart-caption">Aktualizacja · ${esc(stamp(plan.updated_at))}</p>`:""}</article>`;
  }
  function planner(){
@@ -218,8 +252,15 @@ import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanT
   const details=detailEntries.length?detailEntries.map(planDetail).join(""):
    `<p class="small">${esc(renderDate(chosenDate))}</p>${empty(target?.slot!=null?"Nie można wskazać tej jednostki. Wybierz pozycję z planu dnia.":planMessages.empty)}`;
   return heading+rangeHeading+planSummary(totals)+
-   `<div class="section layout"><section><div class="section-title"><h2>Rozkład tygodnia</h2></div>${box(days)}</section>
-    <section id="plan-details" tabindex="-1" aria-labelledby="plan-details-heading"><div class="section-title"><h2 id="plan-details-heading">Szczegóły jednostki</h2></div>${box(details)}</section></div>
+   `<div class="section layout planner-layout">
+    <section id="plan-details" tabindex="-1" aria-labelledby="plan-details-heading">
+     <div class="section-title"><h2 id="plan-details-heading">Szczegóły jednostki</h2><button class="plain planner-calendar-jump" data-action="plan-calendar">Rozkład tygodnia</button></div>
+     ${box(details)}
+    </section>
+    <section id="plan-calendar" tabindex="-1" aria-labelledby="plan-calendar-heading">
+     <div class="section-title"><h2 id="plan-calendar-heading">Rozkład tygodnia</h2></div>${box(days)}
+    </section>
+   </div>
     <p class="small section">Brak potwierdzenia oznacza, że w dostępnych danych nie ma rozliczenia jednostki.</p>`;
  }
 
@@ -421,12 +462,19 @@ import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanT
   if(!rt.target)lastPlanFocus=null;
   else if(planDetails&&lastPlanFocus!==location.hash){
    lastPlanFocus=location.hash;
-   planDetails.focus({preventScroll:true});
-   planDetails.scrollIntoView({block:"start"});
+   focusSection(planDetails);
   }
   if(activeSession&&!canEditPreferences(meta))$("view").querySelector(".detail-actions")?.remove();
   $("footer").textContent="Athlete Performance Hub 3.0 · "+(demo?"Tryb demonstracyjny":"Prywatne dane · Pobrano (Warszawa) "+stamp(fetchedAt))+" · "+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
   if(activeSession?.fit&&(phase!=="refreshing"||fitCache.has(String(activeSession.a?.garmin_activity_id))))loadFit(activeSession);
+ }
+ function focusSection(section){
+  section?.focus({preventScroll:true});
+  section?.scrollIntoView({block:"start"});
+ }
+ function selectPlanLocation(hash){
+  if(location.hash===hash)focusSection($("plan-details"));
+  else location.hash=hash;
  }
  function toast(msg){$("toast").textContent=msg;$("toast").hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").hidden=true,4200);}
  async function savePref(body){
@@ -462,8 +510,10 @@ import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanT
    history.replaceState(null,"","#planner");
    render();
   }
-  if(action==="plan-day")location.hash="#planner/"+value;
-  if(action==="plan-select")location.hash=value;
+  if(action==="plan-calendar")return focusSection($("plan-calendar"));
+  if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
+  if(action==="plan-day")return selectPlanLocation("#planner/"+value);
+  if(action==="plan-select")return selectPlanLocation(value);
   if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
   if(action==="exercise"){exercise=name;render();}
   if(action==="favorite"){b.disabled=true;await savePref({action:"favorite",name,value:!(meta.favorites||[]).includes(name)});b.disabled=false;}

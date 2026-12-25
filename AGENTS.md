@@ -7,10 +7,11 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 
 ## Stan systemu (sprawdzony 24.12.2026)
 
-- Frontend: `index.html`, `assets/v3.js` (widoki, API, logowanie), `assets/v3-state.js` (sesja i stan danych), `assets/v3-model.js` (logika i obliczenia), `assets/v3-plan.js` (plan i rozliczanie realizacji), `assets/v3-format.js` (formatowanie widoków) i `assets/v3.css`. Bez frameworka i bez kroku budowania.
+- Frontend: `index.html`, `assets/v3.js` (widoki, API, logowanie), `assets/v3-state.js` (sesja i stan danych), `assets/v3-model.js` (logika i obliczenia), `assets/v3-plan.js` (plan i rozliczanie realizacji), `assets/v3-prescription.js` (interpretacja instrukcji APH PLAN V1), `assets/v3-format.js` (formatowanie widoków) i `assets/v3.css`. Bez frameworka i bez kroku budowania.
 - Hosting: GitHub Pages. Repozytorium jest publiczne, a zmiana na `main` trafia na produkcję.
 - Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
 - Kod funkcji, schemat bazy, reguły RLS i synchronizacja z Garminem nie są w tym repozytorium.
+- Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.
 
 Jeżeli kod mówi co innego niż ten plik, wierz kodowi i popraw ten plik w tej samej zmianie.
