@@ -17,11 +17,57 @@ To format zwykłego tekstu w istniejącym polu `instructions` jednostki treningo
 | `[PARAMETRY]` | Zalecone zakresy, jednostki, obciążenia, długości odcinków, przerwy albo inne parametry wykonania. Zachowaj jednostki, których użył trener. |
 | `[ROZGRZEWKA]` | Kolejność czynności przygotowawczych. |
 | `[CZĘŚĆ GŁÓWNA]` | Kolejność ćwiczeń lub odcinków i kroki potrzebne do wykonania jednostki. Możesz powtórzyć nagłówek dla kolejnego bloku. |
+| `[ĆWICZENIE]` | Jedno ćwiczenie siłowe z seriami. Powtórz nagłówek dla każdego kolejnego ćwiczenia. Dokładny zapis opisuje rozdział „Ćwiczenia siłowe”. |
 | `[SCHŁODZENIE]` | Czynności kończące trening. |
 | `[DOSTOSOWANIE]` | Warunki i konkretne warianty modyfikacji przekazane przez trenera. Aplikacja niczego tu nie wylicza ani nie podpowiada. |
 | `[WSKAZÓWKI]` | Dodatkowe wskazówki techniczne lub organizacyjne. |
 
 Dodatkowe nagłówki, np. `[SPRZĘT]` lub `[MOBILNOŚĆ]`, wyświetlają się pod wprowadzoną nazwą i w przekazanej kolejności. Ich treść pozostaje zwykłym tekstem. Format pasuje także do prostych jednostek regeneracyjnych. Zakresy typu `165–175 bpm`, zapis tempa `4:15–4:20/km`, przecinek dziesiętny oraz jawne `0` pozostają w podanej postaci. Brak wartości nie tworzy ani zera, ani wartości domyślnej.
+
+## Ćwiczenia siłowe
+
+Sekcja `[ĆWICZENIE]` pozwala prowadzić trening siłowy seria po serii. Działa dla jednostek rodzaju `lower`, `upper`, `strength` i `power`. Kolejność sekcji to kolejność ćwiczeń.
+
+Pierwszy wiersz sekcji to nazwa ćwiczenia. Pod nią wpisz serie, wspólne parametry, a na końcu opisy:
+
+| Wiersz | Znaczenie |
+|---|---|
+| `Serie: 3 × 6` | Trzy jednakowe serie po 6 powtórzeń. Dopuszczalny jest też sam zapis `3 × 6`. |
+| `Seria 1: 70 kg × 4` | Jedna konkretna seria: ciężar × powtórzenia lub czas. Numeruj kolejno od 1. |
+| `Seria 1: 70 kg × 4; RPE 6; przerwa 2 min` | Seria z własnym docelowym RPE lub przerwą. Oddziel je średnikiem. |
+| `Seria rozgrzewkowa 1: 40 kg × 5` | Seria rozgrzewkowa. Ma osobną numerację od 1. |
+| `Seria robocza 1: 70 kg × 4` lub `Serie robocze: 3 × 6` | Seria wyraźnie oznaczona jako robocza. |
+| `Ciężar: 50–55 kg` | Wspólny ciężar. |
+| `Docelowe RPE: 6–7` | Wspólne docelowe RPE serii. |
+| `Przerwa: 3 min` | Wspólna przerwa między seriami. |
+| `Technika: …` | Wskazówki techniczne. Mogą zająć kilka wierszy. |
+| `Dostosowanie: …` | Warunki zmiany obciążenia ustalone przez trenera. Mogą zająć kilka wierszy. |
+
+Zasady:
+
+1. Wybierz jeden sposób zapisu serii: `Serie:` dla jednakowych albo osobne wiersze `Seria 1:`, `Seria 2:` dla różnych. Serie rozgrzewkowe możesz dodać do obu.
+2. Parametr w wierszu serii ma pierwszeństwo przed wspólnym. Wspólne parametry nie obejmują serii rozgrzewkowych.
+3. `Technika:` i `Dostosowanie:` umieść na końcu. Żaden wiersz pod nimi nie może zaczynać się od `Seria`, `Serie:`, `Ciężar:`, `Docelowe RPE:` ani `Przerwa:`.
+4. Pomiń parametr, którego nie ustalasz. Aplikacja go nie uzupełni.
+5. Pozostałe wiersze pojawią się jako „Uwagi do ćwiczenia”.
+
+Powtórzenia i czas zapisuj jako `6`, `6–8`, `max`, `20 s`, `20–30 s` lub `1 min`. Dla ćwiczeń jednostronnych dodaj stronę: `6 na nogę`, `20 s na stronę`.
+
+Ciężar zapisuj w jednej z tych postaci:
+
+| Zapis | Znaczenie |
+|---|---|
+| `72,5 kg` | Ciężar całkowity. |
+| `50–55 kg` | Zakres. Użytkownik sam wpisuje użyty ciężar. |
+| `2 hantle po 14 kg`, `2 × 14 kg` | Ciężar jednego hantla. Aplikacja nie sumuje hantli. |
+| `14 kg na rękę`, `14 kg na stronę` | Ciężar na rękę lub stronę. |
+| `masa własna` | Bez dodatkowego ciężaru. |
+| `masa własna + 10 kg`, `+10 kg` | Dodatkowe obciążenie. |
+| `pomoc 15 kg`, `odciążenie 15 kg` | Pomoc lub odciążenie. |
+
+Zawsze podawaj jednostkę `kg` albo `lb`. Inny opis słowny, np. `ok. 70 kg` lub `czerwona guma`, pojawi się bez zmian, ale nie da się go potwierdzić jednym dotknięciem jako dokładnego wyniku.
+
+Jeżeli zapis serii jest niejednoznaczny, aplikacja pokazuje całe ćwiczenie jako opis trenera i nie odczytuje z niego liczb. Dotyczy to m.in. braku serii, przerwanej numeracji, powtórzonego parametru, ciężaru bez jednostki oraz pracy podanej w metrach. Ćwiczenie można wtedy odhaczyć lub pominąć w całości.
 
 ## Kompatybilność i błędy
 
@@ -40,6 +86,14 @@ Lista etapów pokazuje pierwszy niepusty wiersz instrukcji każdego etapu. Dłu�
 Pojedyncza sekcja pojawia się pod „Parametry całej jednostki”. Przy kilku sekcjach „Parametry w kontekście planu” pokazują je wraz z pozostałymi sekcjami w kolejności autora. V1 nie określa automatycznego powiązania parametrów z etapem. Jeżeli wartość dotyczy konkretnego etapu, warto wskazać to w etykiecie, np. „HR odcinków”. Tryb udostępnia też priorytet oraz wskazówki i dodatkowe sekcje z instrukcji.
 
 Użytkownik może przechodzić między etapami, odhaczać je i cofać oznaczenia. Lokalny postęp pomaga wrócić do właściwego miejsca w tej samej karcie przeglądarki. Oficjalny status jednostki i statystyki nadal wynikają z planu i raportów.
+
+### Trening siłowy
+
+Dla rodzajów `lower`, `upper`, `strength` i `power` przycisk „Tryb treningowy” pojawia się, gdy instrukcja V1 zawiera co najmniej jedno ćwiczenie albo etap. Sekcje `[ROZGRZEWKA]`, `[CZĘŚĆ GŁÓWNA]` i `[SCHŁODZENIE]` są wtedy blokami opisowymi do odhaczenia. Starsze plany siłowe w formacie V1 działają w ten sposób bez zmian w treści. Aplikacja nie odczytuje z nich serii ani ciężarów.
+
+Każdą serię można odhaczyć bez wyniku, potwierdzić zgodnie z planem, zapisać z własnymi wartościami, pominąć lub cofnąć. Potwierdzenie zgodnie z planem jest dostępne tylko przy dokładnych wartościach. Docelowe RPE nigdy nie staje się RPE wykonania. Czas wykonania zapisuje się w sekundach.
+
+Szkic wykonania istnieje tylko w bieżącej karcie przeglądarki. Nie trafia do bazy, nie zmienia statusu jednostki ani statystyk. Podsumowanie można skopiować do czatu 02. Po zmianie instrukcji odhaczone serie nie przechodzą na nową wersję, ale tekst wcześniejszego wykonania pozostaje do skopiowania.
 
 ## Przykłady syntetyczne
 
@@ -83,42 +137,64 @@ Wybierz płaski odcinek. Zaczynaj wszystkie powtórzenia z podobnego tempa.
 
 ### Siła
 
+Kompletny wzór dla asystenta przygotowującego plany. Rodzaj jednostki: `lower`.
+
 ```text
 [APH PLAN V1]
 
 [CEL]
-Przećwiczenie stabilnej pozycji w przysiadzie i ruchu zawiasowym.
+Utrzymanie siły dolnej części ciała i stabilizacji.
 
 [PRIORYTET]
 Zachowaj kontrolę zejścia w każdej serii.
 
-[PARAMETRY]
-Przysiad goblet: 3 × 8, 18–22 kg
-Martwy ciąg z hantlami: 3 × 8, 2 × 12,5 kg
-RPE serii: 6–7/10
-Przerwa: 90 s pomiędzy seriami
-
 [ROZGRZEWKA]
 5 min spokojnego ruchu
-Dwie lekkie serie przygotowawcze
+Mobilizacja bioder i skoków
 
-[CZĘŚĆ GŁÓWNA]
-Przysiad goblet
-Wykonaj zaplanowane serie i przerwy.
+[ĆWICZENIE]
+Back Squat
+Seria rozgrzewkowa 1: 40 kg × 5
+Seria 1: 70 kg × 4
+Seria 2: 72,5 kg × 4
+Seria 3: 75 kg × 4
+Docelowe RPE: 6–7
+Przerwa: 3 min
+Technika: Kolana prowadź w linii stóp.
+Utrzymaj tę samą głębokość.
+Dostosowanie: Gdy RPE przekroczy 8, wróć do ciężaru z pierwszej serii.
 
-[CZĘŚĆ GŁÓWNA]
-Martwy ciąg z hantlami
-Wykonaj zaplanowane serie i przerwy.
+[ĆWICZENIE]
+Romanian Deadlift
+Serie: 3 × 6
+Ciężar: 50–55 kg
+Docelowe RPE: 7
+Przerwa: 2 min
+
+[ĆWICZENIE]
+Bulgarian split squat
+Serie: 3 × 6 na nogę
+Ciężar: 2 hantle po 14 kg
+Przerwa: 90 s
+
+[ĆWICZENIE]
+Pull-up
+Serie: 4 × 5
+Ciężar: masa własna
+Docelowe RPE: 7–8
+
+[ĆWICZENIE]
+Copenhagen plank
+Serie: 3 × 20 s na stronę
+Przerwa: 60 s
+Dostosowanie: Przy bólu przywodziciela przerwij ćwiczenie.
 
 [SCHŁODZENIE]
 3 min spokojnego marszu
 Łagodna mobilizacja bioder
 
-[DOSTOSOWANIE]
-Jeśli tracisz ustawienie, wybierz lżejszy ciężar w zakresie uzgodnionym przez trenera.
-
 [WSKAZÓWKI]
-Odkładaj hantle spokojnie po każdej serii.
+Między seriami odkładaj hantle spokojnie.
 ```
 
 ### Szybkość

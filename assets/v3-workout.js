@@ -1,5 +1,4 @@
 const workoutKinds = new Set(['easy', 'tempo', 'intervals', 'recovery', 'acceleration', 'sprints', 'cod', 'test']);
-const storageKey = 'aph-workout-progress-v1';
 
 export function workoutStages(entry, prescription) {
   if (entry?.status !== 'pending' || !workoutKinds.has(entry.plan.kind) || prescription?.format !== 'v1') return [];
@@ -51,8 +50,12 @@ async function fingerprint(value) {
   }
 }
 
-export function createWorkoutProgress(getStorage = () => globalThis.sessionStorage) {
+// Lokalny zapis przypisany do konta, jednostki i wersji instrukcji.
+export function createUnitStore({
+  storageKey, initial, restore, update, started, derive = () => ({}), revise = () => ({}),
+}, getStorage = () => globalThis.sessionStorage) {
   let account = null;
+  let persisted = true;
   function read() {
     try { return JSON.parse(getStorage().getItem(storageKey)); }
     catch { return null; }
@@ -61,7 +64,11 @@ export function createWorkoutProgress(getStorage = () => globalThis.sessionStora
     try {
       if (value) getStorage().setItem(storageKey, JSON.stringify(value));
       else getStorage().removeItem(storageKey);
-    } catch { /* Postęp pozostaje dostępny w pamięci aplikacji. */ }
+      persisted = true;
+    } catch {
+      // Postęp pozostaje dostępny w pamięci aplikacji.
+      persisted = false;
+    }
   }
 
   function setAccount(id) {
@@ -82,12 +89,14 @@ export function createWorkoutProgress(getStorage = () => globalThis.sessionStora
     });
   }
 
-  async function open(plan, total, isCurrent = () => true) {
+  const unitKey = plan => fingerprint(JSON.stringify(['unit', plan.plan_date, String(plan.slot)]));
+
+  async function open(plan, shape, isCurrent = () => true) {
     const current = account;
-    if (!current || total < 1) return null;
+    if (!current) return null;
     const [owner, unit, version] = await Promise.all([
       current.ready,
-      fingerprint(JSON.stringify(['unit', plan.plan_date, String(plan.slot)])),
+      unitKey(plan),
       fingerprint(JSON.stringify(['instructions', plan.instructions])),
     ]);
     if (account !== current || !isCurrent()) return null;
@@ -98,28 +107,46 @@ export function createWorkoutProgress(getStorage = () => globalThis.sessionStora
     const key = durable ? unit : plan;
     let record = units.get(key);
     if (!record || record.version !== version) {
-      record = { version, ...initialProgress() };
+      record = { version, ...initial(), ...revise(record) };
       units.set(key, record);
       save();
     }
 
     function save() {
       if (!durable) return;
-      const progress = [...units].filter(([, value]) => value?.active || value?.done?.length);
+      const progress = [...units].filter(([, value]) => started(value));
       write(progress.length ? { owner, units: Object.fromEntries(progress) } : null);
     }
 
     return {
       get state() {
-        return account === current && units.get(key) === record ? restoreProgress(record, total) : initialProgress();
+        return account === current && units.get(key) === record ? restore(record, shape) : initial();
       },
-      update(action, index) {
+      get persisted() { return Boolean(durable) && persisted; },
+      update(action, value) {
         if (account !== current || units.get(key) !== record) return;
-        Object.assign(record, updateWorkout(restoreProgress(record, total), total, action, index));
+        const state = update(restore(record, shape), shape, action, value);
+        Object.assign(record, state, derive(plan, shape, state));
         save();
       },
     };
   }
 
-  return { setAccount, open };
+  // Odczyt zapisu bez planu, np. gdy jednostka nie jest już dostępna.
+  async function find(plan) {
+    const current = account;
+    if (!current) return null;
+    const [, unit] = await Promise.all([current.ready, unitKey(plan)]);
+    return account === current ? current.units.get(unit) ?? null : null;
+  }
+
+  return { setAccount, open, find };
 }
+
+export const createWorkoutProgress = getStorage => createUnitStore({
+  storageKey: 'aph-workout-progress-v1',
+  initial: initialProgress,
+  restore: restoreProgress,
+  update: updateWorkout,
+  started: record => record?.active || record?.done?.length,
+}, getStorage);
