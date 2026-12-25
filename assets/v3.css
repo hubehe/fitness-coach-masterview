@@ -14,3 +14,9 @@
 #banner p+p{margin-top:5px}
 #banner button{margin-top:12px;color:var(--text)}
 @media(max-width:480px){.entry .actions button{width:100%}.entry{margin-top:32px}}
+
+@media(max-width:760px){
+ .sessionrow{grid-template-columns:64px minmax(0,1fr) auto}
+ .sessionrow .data{max-width:35vw;white-space:normal}
+ .type{overflow-wrap:anywhere}
+}
