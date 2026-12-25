@@ -1,3 +1,23 @@
+const basicCollections = ['sessions', 'activities', 'daily', 'sets', 'runs', 'imports'];
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isCollection = value => Array.isArray(value) && value.every(isRecord);
+
+class InvalidResponse extends Error {}
+
+// Plan i podsumowania mogą być niedostępne niezależnie od pozostałych danych v3.
+function validSection(rows, error) {
+  if (error != null && typeof error !== 'boolean' && typeof error !== 'string') return false;
+  return isCollection(rows) || (rows == null && Boolean(error));
+}
+
+function validExtensions(meta) {
+  return isCollection(meta.metadata) && isCollection(meta.fit) &&
+    Array.isArray(meta.favorites) && meta.favorites.every(name => typeof name === 'string') &&
+    isRecord(meta.classifications) && Object.values(meta.classifications).every(kind => typeof kind === 'string') &&
+    validSection(meta.summaries, meta.summaryError) &&
+    validSection(meta.plan, meta.planError);
+}
+
 // Dane żyją tylko w tej instancji aplikacji. Każde pobranie ma własny zakres
 // ważności, wspólny dla obu źródeł, szczegółów FIT i zapisów preferencji.
 export function createDashboard({ auth, request, demoData, reset, render, now = Date.now }) {
@@ -63,10 +83,15 @@ export function createDashboard({ auth, request, demoData, reset, render, now = 
     }
     if (!response.ok) throw Object.assign(new Error(), { status: response.status });
     const body = await response.json();
-    if (!current(signal) || !body || typeof body !== 'object' || Array.isArray(body) || body.error) {
-      throw new Error();
-    }
+    if (!current(signal)) throw new Error();
+    if (!isRecord(body) || body.error) throw new InvalidResponse();
     return body;
+  }
+
+  async function loadHistory() {
+    const history = await api('fitness-dashboard/api');
+    if (!basicCollections.every(key => isCollection(history[key]))) throw new InvalidResponse();
+    return history;
   }
 
   async function load(confirmedSession) {
@@ -102,28 +127,23 @@ export function createDashboard({ auth, request, demoData, reset, render, now = 
 
     if (changed || !checkSession) show(state.data ? 'refreshing' : 'loading');
     const [basic, extra] = await Promise.allSettled([
-      api('fitness-dashboard/api'), api('fitness-dashboard-v3/api'),
+      loadHistory(), api('fitness-dashboard-v3/api'),
     ]);
     if (!current(signal)) return;
     if (basic.status === 'rejected') {
       const error = basic.reason;
+      const invalid = error instanceof InvalidResponse || error instanceof SyntaxError;
       const transient = error instanceof TypeError || error.name === 'TimeoutError' ||
         error.status === 408 || error.status === 429 || error.status >= 500;
-      if (transient && state.fetchedAt !== null) {
+      if ((invalid || transient) && state.fetchedAt !== null) {
         state.stale = true;
         return show('stale');
       }
       return unavailable();
     }
-    const fields = ['sessions', 'activities', 'daily', 'sets', 'runs', 'imports'];
-    if (!fields.some(k => Array.isArray(basic.value[k])) ||
-        fields.some(k => basic.value[k] != null && !Array.isArray(basic.value[k]))) {
-      return unavailable();
-    }
     state.data = basic.value;
     state.stale = false;
-    state.partial = extra.status === 'rejected' ||
-      ['metadata', 'fit', 'summaries', 'favorites'].some(k => extra.value[k] != null && !Array.isArray(extra.value[k]));
+    state.partial = extra.status === 'rejected' || !validExtensions(extra.value);
     state.meta = state.partial ? {} : extra.value;
     state.fetchedAt = now();
     show('ready');

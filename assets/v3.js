@@ -130,7 +130,7 @@ import {createDashboard} from './v3-state.js';
   if(!rows.length&&!data.daily?.length)return titleText("Przegląd","Brak zapisanych treningów i pomiarów regeneracji.")+planToday();
   const p=period(overviewDays),r=daily(3),last=lastDaily();const current=rows.filter(x=>x.date===day()),planned=current.filter(x=>x.status==="planned"),complete=current.filter(x=>x.status==="completed");const freshness=last&&inRange(last.calendar_date,2);
   const todayPlan=planRows().filter(p=>p.plan_date===day());
-  const decision=todayPlan.length?todayPlan.map(p=>p.title).join(" · "):planned.length?planned.map(x=>x.name).join(" · "):complete.length?"Dzisiejszy trening zarejestrowany":"Brak dzisiejszego planu w bazie";
+  const decision=todayPlan.length?todayPlan.map(p=>p.title).join(" · "):planned.length?planned.map(x=>x.name).join(" · "):complete.length?"Dzisiejszy trening zarejestrowany":state.partial||meta.planError?"Plan jest chwilowo niedostępny":"Brak dzisiejszego planu w bazie";
   const evidence=freshness?"Dane regeneracyjne są dostępne. Dobór obciążeń zależy także od samopoczucia i planu.":"Brak świeżych pomiarów regeneracji — nie wyznaczamy automatycznej gotowości.";
   return titleText("Przegląd","Bieżący mikrocykl, wykonanie oraz zmiany wyników.",range("overview",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"]],overviewDays))
    +`<div class="focus"><div><div class="eyebrow">Dzisiaj · ${esc(renderDate(day()))}</div><h2>${esc(decision)}</h2><p>${esc(evidence)}</p>${planned.length||complete.length?current.map(x=>`<p>${link(x)}</p>`).join(""):todayPlan.length?'<p><a href="#planner">Otwórz dzisiejszy plan →</a></p>':"<p>Brak zapisanej jednostki na dziś.</p>"}</div><aside><div><small>Ostatni pomiar HRV</small><br><strong>${fmt(last?.hrv_last_night_ms)} ms · ${esc(last?.calendar_date?date(last.calendar_date):"—")}</strong></div><div><small>Ostatnia noc</small><br><strong>${esc(sleep(last?.sleep_seconds))}</strong></div></aside></div>`
@@ -302,7 +302,10 @@ import {createDashboard} from './v3-state.js';
   if(demo)warnings.push("Tryb demonstracyjny. Wszystkie wyniki są przykładowe. Zmiany pozostaną tylko w demo.");
   if(state.stale)warnings.push("Nie udało się odświeżyć danych. Wyświetlam ostatnie dostępne wyniki.","Ostatnie udane pobranie (Warszawa) · "+stamp(fetchedAt));
   if(partial)warnings.push("Dane rozszerzone, w tym plan, analiza FIT i preferencje, są chwilowo niedostępne.");
-  else if(meta.summaryError)warnings.push("Odczyt szczegółowych podsumowań easy niepełny.");
+  else {
+   if(meta.planError)warnings.push("Plan treningowy jest chwilowo niedostępny.");
+   if(meta.summaryError)warnings.push("Odczyt szczegółowych podsumowań easy niepełny.");
+  }
   banner.hidden=!warnings.length;
   banner.innerHTML=warnings.map(w=>`<p>${esc(w)}</p>`).join("")+(phase==="stale"?'<button data-action="retry">Spróbuj ponownie</button>':"");
   rows=sessions(data,meta);const rt=route();page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;

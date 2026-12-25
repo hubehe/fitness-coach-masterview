@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import { createDashboard } from '../assets/v3-state.js';
 
 const session = id => ({ user: { id }, access_token: `synthetic-${id}` });
-const basic = { sessions: [{ id: 'synthetic-session' }] };
-const extra = { favorites: ['Synthetic exercise'] };
+const emptyHistory = { sessions: [], activities: [], daily: [], sets: [], runs: [], imports: [] };
+const basic = { ...emptyHistory, sessions: [{ id: 'synthetic-session', session_date: '2026-12-25', status: 'completed' }] };
+const extra = {
+  metadata: [], fit: [], summaries: [], favorites: ['Synthetic exercise'],
+  classifications: {}, plan: [], summaryError: false, planError: false,
+};
 const response = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
 const offline = () => { throw new TypeError('network'); };
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -76,7 +80,7 @@ test('pierwsza awaria i ponowienie z prawidłową pustą historią', async () =>
   await c.app.start();
   assert.equal(c.state.phase, 'error');
   assertCleared(c.state);
-  c.basic = () => response({ sessions: [], activities: [], daily: [] });
+  c.basic = () => response(emptyHistory);
   await c.app.load();
   assert.equal(c.state.phase, 'ready');
   assert.deepEqual(c.state.data.sessions, []);
@@ -106,7 +110,7 @@ test('po awarii sieci lub serwera zachowuje ostatni zestaw i czas, sukces aktual
     assert.equal(c.state.meta, extra);
     assert.equal(c.state.fetchedAt, last);
   }
-  c.basic = () => response({ sessions: [] });
+  c.basic = () => response(emptyHistory);
   await c.app.load();
   assert.equal(c.state.phase, 'ready');
   assert.equal(c.state.fetchedAt, c.time);
@@ -124,7 +128,7 @@ for (const status of [401, 403]) {
       await tick();
       assert.equal(c.state.phase, 'error');
       assertCleared(c.state);
-      slow.resolve(response(basic));
+      slow.resolve(response(source === 'basic' ? extra : basic));
       await run;
       assertCleared(c.state);
     });
@@ -166,7 +170,7 @@ test('zmiana konta usuwa poprzedni zestaw i ignoruje opóźnioną odmowę dostę
   c.basic = () => slow.promise;
   const run = c.app.load();
   await tick();
-  c.basic = () => response({ sessions: [{ id: 'B' }] });
+  c.basic = () => response({ ...emptyHistory, sessions: [{ ...basic.sessions[0], id: 'B' }] });
   c.emit('SIGNED_IN', session('B'));
   assertCleared(c.state);
   await tick();
@@ -181,7 +185,7 @@ test('starsze pobranie nie zastępuje nowszego dla tego samego konta', async () 
   c.basic = () => slow.promise;
   const old = c.app.start();
   await tick();
-  c.basic = () => response({ sessions: [] });
+  c.basic = () => response(emptyHistory);
   await c.app.load();
   slow.resolve(response(basic));
   await old;
@@ -267,4 +271,130 @@ test('nieudane wylogowanie nie przywraca danych ani nie udaje zakończenia sesji
   c.auth.signOut = async () => ({});
   await c.app.logout();
   assert.equal(c.state.phase, 'signedOut');
+});
+
+function without(body, key) {
+  const copy = { ...body };
+  delete copy[key];
+  return copy;
+}
+
+for (const [label, body] of [
+  ['tylko imports', { imports: [] }],
+  ['tylko daily', { daily: [] }],
+  ['sessions null i puste activities', { sessions: null, activities: [] }],
+  ...Object.keys(emptyHistory).map(key => [`brak ${key}`, without(basic, key)]),
+  ['null zamiast tablicy', { ...basic, sessions: null }],
+  ['obiekt zamiast tablicy', { ...basic, runs: {} }],
+  ['niepoprawny element tablicy', { ...basic, activities: [null] }],
+  ['null zamiast odpowiedzi', null],
+  ['tablica zamiast obiektu', []],
+]) {
+  test(`podstawowe API, ${label} — pierwsze pobranie i odświeżenie`, async () => {
+    const c = setup();
+    c.basic = () => response(body);
+    await c.app.start();
+    assert.equal(c.state.phase, 'error');
+    assertCleared(c.state);
+
+    c.basic = () => response(basic);
+    await c.app.load();
+    assert.equal(c.state.phase, 'ready');
+    const originalTime = c.state.fetchedAt;
+    assert.equal(originalTime, c.time);
+    c.time += 60000;
+    c.basic = () => response(body);
+    c.extra = () => response({ ...extra, favorites: [] });
+    await c.app.load();
+    assert.equal(c.state.phase, 'stale');
+    assert.equal(c.state.stale, true);
+    assert.equal(c.state.data, basic);
+    assert.equal(c.state.data.sessions.length, 1);
+    assert.equal(c.state.meta, extra);
+    assert.equal(c.state.fetchedAt, originalTime);
+    assert.equal(c.demos, 0);
+  });
+}
+
+test('komplet pustych tablic zastępuje wcześniejszą historię i aktualizuje czas', async () => {
+  const c = setup();
+  await c.app.start();
+  c.time += 60000;
+  c.basic = () => response(emptyHistory);
+  await c.app.load();
+  assert.equal(c.state.phase, 'ready');
+  assert.equal(c.state.stale, false);
+  assert.deepEqual(c.state.data, emptyHistory);
+  assert.equal(c.state.fetchedAt, c.time);
+});
+
+test('nieczytelny JSON nie usuwa ostatniej poprawnej historii', async () => {
+  const c = setup();
+  await c.app.start();
+  const last = c.time;
+  c.time += 60000;
+  c.basic = () => new Response('{');
+  await c.app.load();
+  assert.equal(c.state.phase, 'stale');
+  assert.equal(c.state.data, basic);
+  assert.equal(c.state.fetchedAt, last);
+});
+
+for (const [label, body] of [
+  ['pusty obiekt', {}],
+  ['tylko ulubione', { favorites: [] }],
+  ...['metadata', 'fit', 'favorites', 'classifications', 'summaries', 'plan'].map(key =>
+    [`brak ${key}`, without(extra, key)]),
+  ['null zamiast fit', { ...extra, fit: null }],
+  ['tablica zamiast mapy klasyfikacji', { ...extra, classifications: [] }],
+  ['nieprawidłowa klasyfikacja', { ...extra, classifications: { 's:synthetic-session': [] } }],
+  ['nieprawidłowy typ ulubionego ćwiczenia', { ...extra, favorites: [null] }],
+  ['null zamiast planu bez sygnału awarii', { ...extra, plan: null }],
+  ['brak podsumowań przy awarii wyłącznie planu', without({ ...extra, planError: true }, 'summaries')],
+  ['nieprawidłowy typ planu mimo sygnału awarii', { ...extra, plan: {}, planError: true }],
+  ['nieprawidłowy typ sygnału błędu', { ...extra, summaryError: [] }],
+]) {
+  test(`v3, ${label} — ostrzeżenie i świeża historia podstawowa`, async () => {
+    const c = setup();
+    await c.app.start();
+    c.time += 60000;
+    c.basic = () => response(emptyHistory);
+    c.extra = () => response(body);
+    await c.app.load();
+    assert.equal(c.state.phase, 'ready');
+    assert.equal(c.state.partial, true);
+    assert.deepEqual(c.state.meta, {});
+    assert.equal(c.state.data, emptyHistory);
+    assert.equal(c.state.stale, false);
+    assert.equal(c.state.fetchedAt, c.time);
+  });
+}
+
+for (const [label, body] of [
+  ['bez opcjonalnych oznaczeń błędów', without(without(extra, 'planError'), 'summaryError')],
+  ['puste kolekcje i brak sygnału awarii', { ...extra, favorites: [], planError: null, summaryError: null }],
+  ['awaria planu', { ...extra, planError: true, plan: null }],
+  ['awaria podsumowań', without({ ...extra, summaryError: true }, 'summaries')],
+  ['częściowe podsumowania i błąd planu', { ...extra, summaryError: 'synthetic', planError: true }],
+]) {
+  test(`v3, ${label} — zachowuje dostępne rozszerzenia i sygnały błędów`, async () => {
+    const c = setup();
+    c.extra = () => response(body);
+    await c.app.start();
+    assert.equal(c.state.phase, 'ready');
+    assert.equal(c.state.partial, false);
+    assert.equal(c.state.data, basic);
+    assert.equal(c.state.meta, body);
+  });
+}
+
+test('403 z v3 usuwa dane nawet przy niepełnej odpowiedzi podstawowej', async () => {
+  const c = setup();
+  await c.app.start();
+  c.basic = () => response({ imports: [] });
+  c.extra = () => response(null, 403);
+  await c.app.load();
+  assert.equal(c.state.phase, 'error');
+  assertCleared(c.state);
+  assert.equal(c.state.stale, false);
 });
