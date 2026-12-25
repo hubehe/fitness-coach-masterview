@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pace, time, sessions } from '../assets/v3-model.js';
 import {
-  countedUnit, formatCount, formatDuration, formatSegmentDuration, hrvStatusLabel, sessionStatusLabel,
+  activityStatusLabel, countedUnit, formatCount, formatDuration, formatSegmentDuration, hrvStatusLabel, sessionStatusLabel,
 } from '../assets/v3-format.js';
 
 test('czas treningu i podsumowania ma polskie jednostki, także na progach', () => {
@@ -87,4 +87,22 @@ test('statusy i rodzaje sesji mają polskie etykiety, a wartości zapisane pozos
   assert.equal(row.a.activity_name, activity.activity_name);
   assert.equal(row.s.user_notes, report.user_notes);
   assert.equal(row.sets[0].exercise_name, set.exercise_name);
+});
+
+test('etykieta wykonania odróżnia status raportu, raport bez statusu i sam zapis Garmin', () => {
+  const activities = [{
+    garmin_activity_id: 7, activity_type: 'running', started_at_utc: '2026-12-25T10:00:00Z',
+  }];
+  const reports = [
+    { id: 'without-status', session_date: '2026-12-25' },
+    { id: 'complete', session_date: '2026-12-25', status: 'completed' },
+    { id: 'partial', session_date: '2026-12-25', status: 'partial' },
+  ];
+  const byKey = new Map(sessions({ activities, sessions: reports }).map(row => [row.key, row]));
+  assert.equal(byKey.get('g:7').status, 'completed');
+  assert.equal(byKey.get('s:without-status').status, 'completed');
+  assert.equal(activityStatusLabel(byKey.get('g:7')), 'Zarejestrowano');
+  assert.equal(activityStatusLabel(byKey.get('s:without-status')), 'Brak statusu wykonania');
+  assert.equal(activityStatusLabel(byKey.get('s:complete')), 'Wykonano');
+  assert.equal(activityStatusLabel(byKey.get('s:partial')), 'Wykonano częściowo');
 });

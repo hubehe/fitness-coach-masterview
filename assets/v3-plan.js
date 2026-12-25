@@ -13,8 +13,8 @@ export function planMatch(plan, plans, rows) {
     item.plan_date === plan.plan_date && item.kind === plan.kind && item.status === 'planned');
   if (same.length !== 1) return null;
   const matches = rows.filter(row =>
-    row.date === plan.plan_date && row.kind === plan.kind && row.status === 'completed' &&
-    row.s?.id && row.s.source === 'user_report' && !plans.some(item => item.linked_session_id === row.s.id));
+    row.date === plan.plan_date && row.kind === plan.kind && row.s?.status === 'completed' &&
+    row.s.id && row.s.source === 'user_report' && !plans.some(item => item.linked_session_id === row.s.id));
   return matches.length === 1 ? matches[0] : null;
 }
 

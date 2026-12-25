@@ -1,7 +1,7 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.58.0';
 import {types,num,fmt,mean,sum,time as formatClock,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise} from './v3-model.js';
 import {createDashboard,canEditPreferences,hasClassificationSources,classifiedCount} from './v3-state.js';
-import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,hrvStatusLabel} from './v3-format.js';
+import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,activityStatusLabel,hrvStatusLabel} from './v3-format.js';
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 (async function app(){
  const $=id=>document.getElementById(id);
@@ -130,7 +130,7 @@ import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanT
    ${info?`<span class="small">${info}</span>`:""}${reportLink(entry)}</li>`;
  }
  function activityEntry(r,showDuration=false){
-  const status=r.s?.status?sessionStatusLabel(r.s.status):"Zarejestrowano";
+  const status=activityStatusLabel(r);
   return `<li class="agenda-item"><span class="agenda-status">${esc(status)}</span>
    <a class="agenda-title" href="#session/${encodeURIComponent(r.key)}">${esc(r.a?.activity_name||r.name)}</a>
    ${showDuration&&r.duration!==null?`<span class="small">${esc(formatDuration(r.duration))}</span>`:""}</li>`;
@@ -289,7 +289,7 @@ import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanT
  }
  function noteView(r){
   const n=r.s?.user_notes||"",pain=r.s?.pain_report;const fragments=n.split(/\n+/).filter(Boolean);
-  return `<div class="note"><p><strong>${rpeSessionLabel}</strong> · ${r.rpe!==null?fmt(r.rpe,1)+"/10":"Brak pomiaru"}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(sessionStatusLabel(r.status))}${r.sets.length?` · ${formatCount(r.sets.length,"recordedSet")}`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p></div>${n?`<details class="original"><summary>Oryginalny raport i analiza trenera (${formatCount(fragments.length,"paragraph")})</summary><pre>${esc(n)}</pre></details>`:empty("Brak dodatkowych notatek.")}`;
+  return `<div class="note"><p><strong>${rpeSessionLabel}</strong> · ${r.rpe!==null?fmt(r.rpe,1)+"/10":"Brak pomiaru"}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(activityStatusLabel(r))}${r.sets.length?` · ${formatCount(r.sets.length,"recordedSet")}`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p></div>${n?`<details class="original"><summary>Oryginalny raport i analiza trenera (${formatCount(fragments.length,"paragraph")})</summary><pre>${esc(n)}</pre></details>`:empty("Brak dodatkowych notatek.")}`;
  }
  function detail(r){
   const a=r.a,s=r.summary?.lap;

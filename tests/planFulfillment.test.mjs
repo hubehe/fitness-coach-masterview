@@ -70,11 +70,22 @@ test('Garmin i domyślne completed modelu nie potwierdzają wykonania planu', ()
   assert.equal(withoutReport.activities[0].status, 'completed');
   assert.equal(withoutReport.entries[0].status, 'pending');
   const implicit = schedule([plan(1)], [report('r', undefined, today, { garmin_activity_id: 7 })], [activity]);
-  assert.equal(implicit.entries[0].session.status, 'completed');
+  assert.equal(implicit.entries[0].session, null);
   assert.equal(implicit.entries[0].status, 'pending');
+  assert.equal(implicit.activities.length, 1);
+  assert.equal(implicit.activities[0].status, 'completed');
+  assert.equal(implicit.activities[0].s.status, undefined);
   const linked = schedule([plan(1, 'planned', today, { linked_session_id: 'r' })],
     [report('r', undefined, today, { garmin_activity_id: 7 })], [activity]);
   assert.equal(linked.entries[0].status, 'pending');
+});
+
+test('raport bez statusu nie blokuje dopasowania jedynego jawnie ukończonego raportu', () => {
+  const result = schedule([plan(1)], [report('missing', undefined), report('confirmed', 'completed')]);
+  assert.equal(result.entries[0].session?.s.id, 'confirmed');
+  assert.equal(result.entries[0].status, 'completed');
+  assert.equal(summarizePeriod(result, weekStart, weekEnd).completed, 1);
+  assert.deepEqual(result.activities.map(row => row.s.id), ['missing']);
 });
 
 test('niejednoznaczne powiązania i różne rodzaje tego samego dnia nie łączą pozycji', () => {
