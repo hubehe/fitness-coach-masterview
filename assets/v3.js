@@ -4,6 +4,8 @@ import {createDashboard,canEditPreferences,hasClassificationSources,classifiedCo
 import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,activityStatusLabel,hrvStatusLabel} from './v3-format.js';
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {parsePrescription} from './v3-prescription.js';
+import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
+import {reportCopy,setActions,strengthView} from './v3-strength-view.js';
 import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
@@ -21,10 +23,11 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
  let planOffset=0,planRolling=false,schedule=null,lastPlanFocus=null;
  let workout=null;
  const workoutProgress=createWorkoutProgress();
+ const strengthDrafts=createStrengthDrafts();
  const dialog=$("accountDialog");
  const dashboard=createDashboard({
   auth:client.auth,demoData,reset:resetAccount,render,
-  setWorkoutAccount:workoutProgress.setAccount,
+  setWorkoutAccount:id=>{workoutProgress.setAccount(id);strengthDrafts.setAccount(id);},
   request:(endpoint,token,options)=>fetch(base+endpoint,{
    ...options,cache:"no-store",signal:AbortSignal.any ? AbortSignal.any([options.signal,AbortSignal.timeout(30000)]) : options.signal,
    headers:{Authorization:"Bearer "+token,apikey:key,...options.headers}
@@ -192,6 +195,11 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
    `<dl class="prescription-values">${block.rows.map(({label,value})=>
     `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`).join("");
  }
+ // Pierwszy wiersz sekcji [ĆWICZENIE] to nazwa. Reszta pozostaje zapisem trenera.
+ function exercisePlan(text){
+  const [name,...rest]=text.split("\n");
+  return `<h4>${esc(name.trim())}</h4>${rest.length?prescriptionText(rest.join("\n")):""}`;
+ }
  function prescriptionView({format,original,sections}){
   if(!original.trim())return {content:"",source:"",hasPriority:false};
   if(format!=="v1"){
@@ -204,7 +212,7 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
    return {content,source:"",hasPriority:false};
   }
   const content=sections.map(({title,kind,text,blocks})=>`<section class="prescription-section prescription-${kind}"${kind==="priority"?' tabindex="-1" aria-label="Priorytet"':""}>
-   <h4>${esc(title)}</h4>${kind==="parameters"?prescriptionParameters(blocks):prescriptionText(text)}</section>`).join("");
+   ${kind==="exercise"?exercisePlan(text):`<h4>${esc(title)}</h4>${kind==="parameters"?prescriptionParameters(blocks):prescriptionText(text)}`}</section>`).join("");
   const source=`<details class="prescription-source"><summary>Oryginalna instrukcja</summary>${prescriptionText(original,"prescription-text prescription-source-text")}</details>`;
   return {content,source,hasPriority:sections.some(section=>section.kind==="priority")};
  }
@@ -218,7 +226,7 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   const parsed=parsePrescription(plan.instructions);
   const prescription=prescriptionView(parsed);
   const href=planHref(plan,schedule.entries);
-  const workoutHref=parsePlanTarget(href.slice(1))?.slot!=null&&workoutStages(entry,parsed).length?
+  const workoutHref=parsePlanTarget(href.slice(1))?.slot!=null&&(workoutStages(entry,parsed).length||strengthItems(entry,parsed).length)?
    href.replace("#planner/","#workout/"):"";
   return `<article class="plan-detail"><header class="prescription-header">
    <p class="eyebrow"><time datetime="${esc(plan.plan_date)}">${esc(renderDate(plan.plan_date))}</time> · ${esc(fulfillmentLabels[status])}</p>
@@ -285,25 +293,126 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   const entry=findPlanEntry(schedule.entries,target);
   const back=target?`#planner/${target.date}${target.slot==null?"":"/"+encodeURIComponent(target.slot)}`:"#planner";
   if(workout&&workout.plan===entry?.plan&&workout.back===back&&entry.status==="pending")return;
+  // Odświeżenie danych bez zmiany planu siłowego nie przerywa wpisywania wyniku.
+  const samePlan=["plan_date","slot","kind","title","instructions"].every(key=>workout?.plan[key]===entry?.plan[key]);
+  if(workout?.items&&workout.back===back&&entry?.status==="pending"&&samePlan)return;
   const parsed=parsePrescription(entry?.plan.instructions);
   const stages=state.signedIn?workoutStages(entry,parsed):[];
+  const items=state.signedIn?strengthItems(entry,parsed):[];
   workout=null;
-  document.body.classList.toggle("workout-mode",stages.length>0);
-  if(!stages.length){
-   $("view").innerHTML=titleText("Tryb treningowy niedostępny","Otwórz oczekującą jednostkę z instrukcją etapów.")+
-    `<a class="workout-link plain" href="${esc(back)}">Wróć do planu</a>`;
+  document.body.classList.toggle("workout-mode",stages.length+items.length>0);
+  if(!stages.length&&!items.length){
+   $("view").innerHTML=titleText("Tryb treningowy niedostępny",state.signedIn&&!schedule.available?planMessages.unavailable+".":"Otwórz oczekującą jednostkę z instrukcją etapów.")+
+    `<div class="actions"><a class="workout-link plain" href="${esc(back)}">Wróć do planu</a>
+     ${state.signedIn&&!schedule.available&&state.phase!=="refreshing"?retryButton:""}</div><div id="strength-recovery"></div>`;
+   if(state.signedIn&&target?.slot!=null)void recoverStrength(target);
    return;
   }
   const current={plan:entry.plan,stages,sections:parsed.sections,back};
+  if(items.length)Object.assign(current,{items,ui:{summary:false,reordering:false,errors:{},open:new Set()}});
   workout=current;
   const hash=location.hash;
   const isCurrent=()=>workout===current&&location.hash===hash;
   $("view").innerHTML=empty("Odczytuję lokalny postęp…");
-  void workoutProgress.open(current.plan,stages.length,isCurrent).then(progress=>{
+  const opening=items.length?strengthDrafts.open(current.plan,items,isCurrent):workoutProgress.open(current.plan,stages.length,isCurrent);
+  void opening.then(progress=>{
    if(!isCurrent()||!progress)return;
    current.progress=progress;
+   if(items.length){
+    const {sets,previous}=progress.state;
+    return paintStrength(Object.keys(sets).length&&!previous.length?"strength-current":"strength-title");
+   }
    paintWorkout("workout-title");
   });
+ }
+ async function recoverStrength(target){
+  const place=$("strength-recovery"),hash=location.hash;
+  const saved=await strengthDrafts.find({plan_date:target.date,slot:target.slot});
+  const {previous}=savedReports(saved);
+  if(!previous.length||location.hash!==hash||!place.isConnected)return;
+  place.innerHTML=`<section class="section"><h2>Zachowany szkic wykonania</h2>
+   <p class="small">Szkic istnieje tylko w tej karcie przeglądarki. Możesz go skopiować do czatu 02.</p>
+   ${previous.map(text=>`<div class="block">${prescriptionText(text)}${reportCopy(text,"saved","Skopiuj szkic")}</div>`).join("")}</section>`;
+ }
+ function paintStrength(focusId,behavior="start"){
+  const {ui,progress}=workout;
+  $("view").innerHTML=strengthView(workout,progress,ui,{
+   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,
+  });
+  const target=$(focusId);
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:behavior,behavior:"instant"});
+ }
+ let strengthTap=-Infinity;
+ function strengthAction(action,value,event){
+  if(action==="copy")return copyReport(event.target.closest(".strength-copy"));
+  if(!workout?.items||!workout.progress)return;
+  const {progress,ui,items}=workout;
+  // Po odhaczeniu w tym samym miejscu pojawia się przycisk kolejnej serii.
+  if(["confirm","save","skip"].includes(action)){
+   if(event.timeStamp-strengthTap<400)return;
+   strengthTap=event.timeStamp;
+  }
+  if(action==="reset"&&!window.confirm("Usunąć szkic tej jednostki razem z wynikami i notatką?"))return;
+  if(action==="forget"&&!window.confirm("Usunąć poprzedni szkic?"))return;
+  const before=progress.state;
+  const item=items[before.item];
+  ui.errors={};
+  if(action==="summary"){
+   ui.summary=!ui.summary;
+   return paintStrength(ui.summary?"strength-summary":"strength-current");
+  }
+  if(action==="reorder"){
+   ui.reordering=!ui.reordering;
+   return paintStrength("strength-reorder","nearest");
+  }
+  if(action==="move"){
+   const [moved,step]=value.split(":").map(Number);
+   progress.update("move",{item:moved,step});
+   paintStrength(`strength-move-${moved}-${step}`,"nearest");
+   if(document.activeElement===document.body)$(`strength-move-${moved}-${-step}`)?.focus();
+   return;
+  }
+  if((action==="confirm"||action==="save")&&item.type==="sets"){
+   const {errors}=readInput(item.sets[before.set],fieldValues(setRecord(before,before.item,before.set)));
+   const invalid=Object.keys(errors)[0];
+   if(invalid){
+    ui.errors=errors;
+    return paintStrength("strength-"+invalid,"nearest");
+   }
+  }
+  progress.update(action,value==null?undefined:Number(value));
+  const after=progress.state;
+  if(after.item!==before.item)ui.open.clear();
+  if(action==="reset"||action==="forget")return paintStrength("strength-title");
+  const changed=["confirm","save","skip","skip-item"].includes(action);
+  const finished=changed&&!draftProgress(after,items).todo;
+  if(finished)return paintStrength("strength-finished");
+  if(action==="fill")return paintStrength("strength-work","nearest");
+  if(after.item!==before.item||action==="item"||item.type!=="sets")return paintStrength("strength-current");
+  paintStrength("strength-set","nearest");
+ }
+ async function copyReport(container){
+  const area=container.querySelector("textarea");
+  try{
+   await navigator.clipboard.writeText(area.value);
+   toast("Skopiowano. Wklej tekst w czacie 02.");
+  }catch{
+   area.hidden=false;area.focus();area.select();
+   toast("Przeglądarka zablokowała kopiowanie. Skopiuj zaznaczony tekst.");
+  }
+ }
+ function strengthInput(field){
+  if(!workout?.items||!workout.progress)return;
+  const {progress,items}=workout;
+  if(field.id==="strength-note"){
+   progress.update("note",field.value);
+   $("view").querySelector(".strength-copy textarea").value=strengthReport(workout.plan,items,progress.state);
+   return;
+  }
+  progress.update("input",{field:field.dataset.strengthField,value:field.type==="checkbox"?field.checked:field.value});
+  const {item,set,...draft}=progress.state;
+  $("strength-actions").innerHTML=setActions(items[item].sets[set],setRecord(draft,item,set));
  }
  function workoutAction(action,value){
   if(!workout?.progress)return;
@@ -598,6 +707,7 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   if(action==="logout")return dashboard.logout();
   if(!data)return;
   if(action.startsWith("workout-"))return workoutAction(action.slice(8),value);
+  if(action.startsWith("strength-"))return strengthAction(action.slice(9),value,ev);
   if(action==="plan-week"||action==="plan-current"||action==="plan-mode"){
    if(action==="plan-week"){
     const current=planPeriod(day(),planRolling,planOffset,route().target?.date);
@@ -620,7 +730,13 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   if(action==="lap"&&fitState){const l=fitState.fit.laps[Number(value)];if(l){fitState.lap=Number(value);fitState.from=0;fitState.to=Math.max(0,Math.floor((l.end-l.start)/1000));fitSelection();}}
  });
  $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(id==="trainingFilter"){trainingFilter=v;render();}if(id==="fitFrom"&&fitState){fitState.from=Math.min(Number(v),fitState.to);fitSelection();}if(id==="fitTo"&&fitState){fitState.to=Math.max(Number(v),fitState.from);fitSelection();}});
- $("view").addEventListener("input",ev=>{if(ev.target.id==="exerciseSearch"){search=ev.target.value;$("exerciseChoices").innerHTML=strengthChoices(exerciseGroups(rows));}});
+ $("view").addEventListener("toggle",ev=>{
+  const key=ev.target.dataset.detail;
+  if(key&&workout?.items)workout.ui.open[ev.target.open?"add":"delete"](key);
+ },true);
+ $("view").addEventListener("input",ev=>{
+  if(ev.target.dataset.strengthField||ev.target.id==="strength-note")return strengthInput(ev.target);
+  if(ev.target.id==="exerciseSearch"){search=ev.target.value;$("exerciseChoices").innerHTML=strengthChoices(exerciseGroups(rows));}});
  window.addEventListener("hashchange",()=>{fitState=null;window.scrollTo(0,0);render();});
  $("refresh").addEventListener("click",()=>dashboard.load());
  $("banner").addEventListener("click",ev=>{

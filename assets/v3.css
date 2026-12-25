@@ -114,3 +114,53 @@
 .workout-step-preview{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .workout-step[aria-current="step"]{border-color:var(--accent)}
 @media(max-width:760px){.workout-current button{width:100%}}
+
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:10px;width:100%;resize:vertical}
+textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.strength-goal{border-color:var(--line)}
+.strength-goal h2{color:var(--muted)}
+.strength-layout,.strength-side,.strength-list,.strength-copy{display:grid;gap:16px;min-width:0}
+.strength-layout>*,.strength-side>*{min-width:0}
+.strength-list,.strength-copy{gap:8px}
+.strength-list .section-title{margin:0;align-items:center}
+.strength-side>button{justify-self:start}
+.workout #strength-current{scroll-margin-top:48px}
+.strength-set{display:grid;gap:10px}
+.strength-set h3{display:grid;gap:2px}
+.strength-set h3 strong{font-size:clamp(25px,7vw,32px);line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere}
+.strength-targets{font-weight:600}
+.strength-result{color:var(--accent);font-weight:600}
+.strength-fields{border:0;padding:0;margin:0;min-width:0;display:grid;gap:6px}
+.strength-fields legend{padding:0;margin-bottom:6px;font-size:14px}
+.strength-inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end}
+.strength-field label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;overflow-wrap:anywhere}
+/* Mniejszy tekst w polu powoduje powiększenie strony na iPhonie. */
+.strength-field input,.strength textarea{font-size:17px}
+.strength-field input{min-height:48px}
+.strength-field input[aria-invalid=true]{border-color:var(--danger)}
+.strength-check{display:flex;align-items:center;gap:10px;min-height:44px}
+.strength-check input{width:22px;height:22px;min-height:0;accent-color:var(--accent)}
+.strength-actions{display:grid;gap:8px}
+.strength-actions .primary{min-height:54px}
+.strength-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.workout-current .strength-actions button{width:100%}
+.strength-steps{margin:0}
+.strength-steps button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;text-align:left;overflow-wrap:anywhere}
+.strength-steps button[aria-current=step]{border-color:var(--accent)}
+.strength-steps button[data-status=done]{border-left:3px solid var(--accent)}
+.strength-steps button[data-status=skipped]{border-left:3px solid var(--warning)}
+/* Status pod nazwą nie ściska długich nazw ćwiczeń na telefonie. */
+.strength-list .strength-steps button[data-action=strength-item]{grid-template-columns:minmax(0,1fr)}
+.strength .notice{display:grid;gap:8px;justify-items:start}
+.strength .notice button{color:var(--text)}
+.strength-reorder{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;gap:6px}
+.strength-reorder button[data-action=strength-move]{display:block;text-align:center;padding:0}
+.strength-summary ul{list-style:none;padding:0;margin:6px 0 0}
+.strength-summary li{display:grid;gap:2px;padding:8px 0 8px 10px;border-left:3px solid var(--line);margin-top:6px;overflow-wrap:anywhere}
+.strength-summary li[data-status=done]{border-color:var(--accent)}
+.strength-summary li[data-status=skipped]{border-color:var(--warning)}
+@media(min-width:1050px){
+ .workout-mode main:has(.strength){max-width:1180px}
+ .strength-layout{grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);gap:24px;align-items:start}
+}

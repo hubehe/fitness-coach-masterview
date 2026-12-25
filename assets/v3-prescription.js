@@ -5,6 +5,7 @@ const sectionsByName = new Map([
   ['PRIORYTET', { title: 'Priorytet', kind: 'priority' }],
   ['PARAMETRY', { title: 'Parametry treningu', kind: 'parameters' }],
   ['ROZGRZEWKA', { title: 'Rozgrzewka', kind: 'stage' }],
+  ['ĆWICZENIE', { title: 'Ćwiczenie', kind: 'exercise' }],
   ['CZĘŚĆ GŁÓWNA', { title: 'Część główna', kind: 'stage' }],
   ['SCHŁODZENIE', { title: 'Schłodzenie', kind: 'stage' }],
   ['DOSTOSOWANIE', { title: 'Dostosowanie', kind: 'adjustment' }],
