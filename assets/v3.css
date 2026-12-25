@@ -49,3 +49,34 @@
  .schedule-week .day{min-width:0;border-bottom:1px solid var(--line)}
  .schedule-week .day:nth-child(odd){border-left:0}
 }
+
+.prescription-header h3{font-size:clamp(23px,3vw,34px);line-height:1.16;overflow-wrap:anywhere}
+.prescription-meta{margin:12px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px}
+.prescription-meta div{min-width:0}
+.prescription-meta dt{color:var(--muted)}
+.prescription-meta dd{margin:0;overflow-wrap:anywhere}
+.prescription-section{margin-top:20px;max-width:70ch;overflow-wrap:anywhere}
+.prescription-section h4{margin:0 0 6px;font-size:15px}
+.prescription-section>.small{margin-bottom:6px}
+.prescription-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.prescription-priority,.prescription-adjustment{border-left:3px solid var(--accent);padding-left:12px}
+.prescription-adjustment{border-color:var(--warning)}
+.prescription-priority h4{color:var(--accent)}
+.prescription-adjustment h4{color:var(--warning)}
+.prescription-values{margin:0}
+.prescription-values>div{display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr);gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.prescription-values dt{color:var(--muted)}
+.prescription-values dd{margin:0;font-weight:600;white-space:pre-wrap}
+.prescription-values+.prescription-text,.prescription-text+.prescription-values{margin-top:8px}
+.prescription-report a{display:inline-flex;align-items:center;min-height:44px}
+.prescription-source{margin-top:16px;border-top:1px solid var(--line)}
+.prescription-source summary{display:list-item;padding:10px 0;min-height:44px;cursor:pointer}
+.prescription-source-text{max-width:70ch;color:var(--muted)}
+#plan-details,#plan-calendar{min-width:0;scroll-margin-top:12px}
+.planner-calendar-jump{font-size:13px}
+@media(min-width:1050px){
+ .planner-layout{grid-template-columns:minmax(210px,0.75fr) minmax(0,1.25fr)}
+ #plan-details{grid-column:2;grid-row:1}
+ #plan-calendar{grid-column:1;grid-row:1}
+ .planner-calendar-jump{display:none}
+}
