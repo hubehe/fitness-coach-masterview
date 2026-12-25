@@ -15,13 +15,15 @@ const validClassifications = value => isRecord(value) && Object.values(value).ev
 
 const planStatuses = new Set(['planned', 'completed', 'partial', 'cancelled', 'rest']);
 
+export function isPlanDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
 function validPlan(rows) {
-  return Array.isArray(rows) && rows.every(item => {
-    if (!isRecord(item) || !planStatuses.has(item.status) ||
-        typeof item.plan_date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.plan_date)) return false;
-    const date = new Date(item.plan_date + 'T00:00:00Z');
-    return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === item.plan_date;
-  });
+  return Array.isArray(rows) && rows.every(item =>
+    isRecord(item) && planStatuses.has(item.status) && isPlanDate(item.plan_date));
 }
 
 export function hasClassificationSources(meta) {
@@ -51,9 +53,14 @@ function readExtensions(meta) {
   return { meta: available, partial: true };
 }
 
+export function availablePlan(meta) {
+  return meta?.planError || !validPlan(meta?.plan) ? null : meta.plan;
+}
+
 export function planForDate(meta, date) {
-  if (meta?.planError || !validPlan(meta?.plan)) return { status: 'unavailable', items: [] };
-  const items = meta.plan.filter(item => item.plan_date === date);
+  const plan = availablePlan(meta);
+  if (!plan) return { status: 'unavailable', items: [] };
+  const items = plan.filter(item => item.plan_date === date);
   const status = !items.length ? 'empty' : items.every(item => item.status === 'rest') ? 'rest' : 'planned';
   return { status, items };
 }

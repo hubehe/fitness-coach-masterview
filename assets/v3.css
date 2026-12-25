@@ -20,3 +20,32 @@
  .sessionrow .data{max-width:35vw;white-space:normal}
  .type{overflow-wrap:anywhere}
 }
+
+.agenda{list-style:none;padding:0;margin:0}
+.agenda-item{min-width:0;padding:10px 0;display:grid;gap:3px;overflow-wrap:anywhere}
+.agenda-item+.agenda-item{border-top:1px solid var(--line)}
+.agenda-item a{margin:0;width:fit-content}
+.agenda-title{font-weight:650}
+.agenda-status{font-size:11px;font-weight:650;color:var(--accent)}
+.agenda-item button{text-align:left;overflow-wrap:anywhere}
+.agenda-item button[aria-pressed=true],.planner-day>button[aria-pressed=true]{border-color:var(--accent)}
+.agenda-day{display:grid;gap:2px;margin-bottom:8px;font-size:12px}
+.agenda-day span{color:var(--muted)}
+.schedule-week .day{min-height:84px}
+.focus .agenda{margin:6px 0}
+.focus h3{margin-top:12px}
+.day-plan-status{margin-bottom:6px}
+.plan-totals{display:flex;flex-wrap:wrap;gap:12px 24px;margin:0}
+.plan-totals div{display:grid;gap:2px}
+.plan-totals dt{font-size:12px;color:var(--muted)}
+.plan-totals dd{margin:0;font-size:21px;font-weight:700}
+.plan-totals~p{margin-top:8px}
+.planner-day+.planner-day,.plan-detail+.plan-detail{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.plan-detail h3{margin:8px 0}
+.plan-detail h4{margin:4px 0}
+.plan-instructions{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .schedule-week{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+ .schedule-week .day{min-width:0;border-bottom:1px solid var(--line)}
+ .schedule-week .day:nth-child(odd){border-left:0}
+}
