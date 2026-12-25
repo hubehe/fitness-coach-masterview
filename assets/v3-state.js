@@ -71,7 +71,7 @@ export function canEditPreferences(meta) {
 
 // Dane żyją tylko w tej instancji aplikacji. Każde pobranie ma własny zakres
 // ważności, wspólny dla obu źródeł, szczegółów FIT i zapisów preferencji.
-export function createDashboard({ auth, request, demoData, reset, render, now = Date.now }) {
+export function createDashboard({ auth, request, demoData, reset, render, setWorkoutAccount = () => {}, now = Date.now }) {
   const empty = { data: null, meta: null, fetchedAt: null, partial: false, stale: false };
   const state = { phase: 'checking', signedIn: false, ...empty };
   let session = null;
@@ -105,6 +105,7 @@ export function createDashboard({ auth, request, demoData, reset, render, now = 
     invalidate();
     clearTimeout(expiryTimer);
     session = null;
+    if (phase !== 'checking') setWorkoutAccount(null);
     clear();
     show(phase);
   }
@@ -129,6 +130,7 @@ export function createDashboard({ auth, request, demoData, reset, render, now = 
     const response = await request(endpoint, session.access_token, { ...options, signal });
     if (!current(signal)) throw new Error();
     if (response.status === 401 || response.status === 403) {
+      setWorkoutAccount(null);
       unavailable();
       throw new Error();
     }
@@ -148,8 +150,10 @@ export function createDashboard({ auth, request, demoData, reset, render, now = 
   async function load(confirmedSession) {
     if (signingOut) return;
     const checkSession = confirmedSession === undefined;
-    if (checkSession && (!session || expired())) leave('checking');
-    else invalidate();
+    if (checkSession && (!session || expired())) {
+      if (session) setWorkoutAccount(null);
+      leave('checking');
+    } else invalidate();
     const { signal } = scope;
     if (checkSession) {
       if (session) show(state.data ? 'refreshing' : 'loading');
@@ -170,6 +174,7 @@ export function createDashboard({ auth, request, demoData, reset, render, now = 
     session = confirmedSession;
     clearTimeout(expiryTimer);
     if (!current(signal)) return;
+    setWorkoutAccount(session.user.id);
     if (session.expires_at != null) {
       expiryTimer = setTimeout(() => {
         if (expired()) leave('authError');
