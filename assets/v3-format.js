@@ -77,6 +77,11 @@ export function sessionStatusLabel(status) {
   return status ? sessionStatuses.get(status) ?? 'Nierozpoznany status' : 'Brak statusu';
 }
 
+export function activityStatusLabel({ s: report }) {
+  if (!report) return 'Zarejestrowano';
+  return report.status ? sessionStatusLabel(report.status) : 'Brak statusu wykonania';
+}
+
 export function hrvStatusLabel(status) {
   return status ? hrvStatuses.get(status) ?? 'Nierozpoznany status' : 'Brak statusu';
 }
