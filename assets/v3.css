@@ -109,6 +109,8 @@
 .workout-notes .prescription-values{overflow-wrap:anywhere}
 .workout-note+.workout-note{margin-top:12px}
 .workout-steps{display:grid;gap:6px;margin:8px 0 0;padding:0;list-style:none}
-.workout-step{display:flex;width:100%;justify-content:space-between;align-items:center;gap:4px 12px;flex-wrap:wrap;text-align:left;overflow-wrap:anywhere}
+.workout-step{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;width:100%;gap:4px 12px;text-align:left;overflow-wrap:anywhere}
+.workout-step-label{display:grid;gap:2px;min-width:0}
+.workout-step-preview{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .workout-step[aria-current="step"]{border-color:var(--accent)}
 @media(max-width:760px){.workout-current button{width:100%}}

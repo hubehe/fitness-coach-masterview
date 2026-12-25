@@ -35,7 +35,9 @@ Dodatkowe nagłówki, np. `[SPRZĘT]` lub `[MOBILNOŚĆ]`, wyświetlają się po
 
 Przycisk „Tryb treningowy” pojawia się na karcie jednostki „Do wykonania”, jeśli jej rodzaj to `easy`, `tempo`, `intervals`, `recovery`, `acceleration`, `sprints`, `cod` lub `test`, a instrukcja V1 zawiera co najmniej jeden etap. Każda niepusta rozgrzewka, część główna lub sekcja schłodzenia to osobny etap. Powtórzone bloki mają osobne numery i zachowują kolejność. Zapis „4 × 3 min” pozostaje instrukcją jednego etapu.
 
-„Parametry całej jednostki” pokazują oryginalne etykiety, wartości i jednostki trenera. Jeżeli wartość dotyczy konkretnego etapu, warto wskazać to w etykiecie, np. „HR odcinków”. Tryb udostępnia też priorytet oraz wskazówki i dodatkowe sekcje z instrukcji.
+Lista etapów pokazuje pierwszy niepusty wiersz instrukcji każdego etapu. Dłuższy wiersz może być wizualnie skrócony. Po wybraniu etapu widać jego pełną instrukcję.
+
+Pojedyncza sekcja pojawia się pod „Parametry całej jednostki”. Przy kilku sekcjach „Parametry w kontekście planu” pokazują je wraz z pozostałymi sekcjami w kolejności autora. V1 nie określa automatycznego powiązania parametrów z etapem. Jeżeli wartość dotyczy konkretnego etapu, warto wskazać to w etykiecie, np. „HR odcinków”. Tryb udostępnia też priorytet oraz wskazówki i dodatkowe sekcje z instrukcji.
 
 Użytkownik może przechodzić między etapami, odhaczać je i cofać oznaczenia. Lokalny postęp pomaga wrócić do właściwego miejsca w tej samej karcie przeglądarki. Oficjalny status jednostki i statystyki nadal wynikają z planu i raportów.
 

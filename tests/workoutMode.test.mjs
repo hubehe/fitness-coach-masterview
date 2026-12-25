@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parsePrescription } from '../assets/v3-prescription.js';
 import { buildSchedule, summarizePeriod } from '../assets/v3-plan.js';
 import { createDashboard } from '../assets/v3-state.js';
-import { createWorkoutProgress, updateWorkout, workoutStages } from '../assets/v3-workout.js';
+import { createWorkoutProgress, updateWorkout, workoutParameterView, workoutStagePreview, workoutStages } from '../assets/v3-workout.js';
 
 const date = '2026-12-25';
 const plan = Object.freeze({
@@ -45,6 +45,60 @@ test('etapami są tylko niepuste bloki wykonawcze, w kolejności z planu V1', ()
     { label: 'Dodatkowe powtórzenia', value: '0' },
   ]);
   assert.equal(parsed.sections.find(s => s.kind === 'extra').text, 'Znaczniki.');
+});
+
+test('pierwsze wiersze wyróżniają różne bloki części głównej bez zmiany instrukcji', () => {
+  const prescription = parsePrescription([
+    '[APH PLAN V1]', '[ROZGRZEWKA]', '12 min spokojnego biegu',
+    '[CZĘŚĆ GŁÓWNA]', '', '4 × 3 min biegu', 'Zachowaj rytm.',
+    '[CZĘŚĆ GŁÓWNA]', '4 × 60 m przebieżki', 'Wróć marszem.',
+    '[SCHŁODZENIE]', '10 min spokojnego biegu',
+  ].join('\n'));
+  const stages = workoutStages({ plan, status: 'pending' }, prescription);
+  assert.deepEqual(stages.map(section => [section.title, workoutStagePreview(section.text)]), [
+    ['Rozgrzewka', '12 min spokojnego biegu'],
+    ['Część główna', '4 × 3 min biegu'],
+    ['Część główna', '4 × 60 m przebieżki'],
+    ['Schłodzenie', '10 min spokojnego biegu'],
+  ]);
+  assert.equal(stages[1].text, '4 × 3 min biegu\nZachowaj rytm.');
+});
+
+test('identyczne bloki z takim samym podglądem nadal mają odrębne pozycje', () => {
+  const stages = workoutStages({ plan, status: 'pending' }, parsed);
+  assert.equal(workoutStagePreview(stages[1].text), workoutStagePreview(stages[2].text));
+  const second = updateWorkout(empty, stages.length, 'select', 2);
+  const progress = updateWorkout(second, stages.length, 'toggle');
+  assert.deepEqual(progress.done, [2]);
+});
+
+test('długi podgląd zachowuje cały pierwszy wiersz i pomija kolejne wiersze', () => {
+  const longLine = 'Zażółć gęślą jaźń '.repeat(100).trimEnd();
+  assert.equal(workoutStagePreview(`\n  \n${longLine}\nDalsza instrukcja.`), longLine);
+});
+
+test('kilka sekcji parametrów zachowuje nagłówki, opisy i różne przerwy w kolejności planu', () => {
+  const { sections } = parsePrescription([
+    '[APH PLAN V1]', '[CZĘŚĆ GŁÓWNA]', 'A — 4 × 3 min biegu', 'Zachowaj rytm.',
+    '[PARAMETRY]', 'Przerwa: 2 min', '[CZĘŚĆ GŁÓWNA]', 'B — 4 × 60 m',
+    '[PARAMETRY]', 'Przerwa: 90 s', '[WSKAZÓWKI]', 'Wróć marszem.',
+  ].join('\n'));
+  const view = workoutParameterView(sections);
+  assert.equal(view.contextual, true);
+  assert.deepEqual(view.sections.map(section => [section.title, section.text]), [
+    ['Część główna', 'A — 4 × 3 min biegu\nZachowaj rytm.'],
+    ['Parametry treningu', 'Przerwa: 2 min'],
+    ['Część główna', 'B — 4 × 60 m'],
+    ['Parametry treningu', 'Przerwa: 90 s'],
+    ['Wskazówki', 'Wróć marszem.'],
+  ]);
+  assert.deepEqual(view.sections.filter(s => s.kind === 'parameters').map(s => s.blocks[0].rows[0].value), ['2 min', '90 s']);
+});
+
+test('jedna sekcja parametrów zachowuje widok globalny, a jej brak nie tworzy panelu', () => {
+  const parameter = parsed.sections.find(section => section.kind === 'parameters');
+  assert.deepEqual(workoutParameterView(parsed.sections), { contextual: false, sections: [parameter] });
+  assert.equal(workoutParameterView(parsed.sections.filter(section => section !== parameter)), null);
 });
 
 test('tryb wymaga obsługiwanego typu, statusu oczekiwania i poprawnego etapu V1', () => {

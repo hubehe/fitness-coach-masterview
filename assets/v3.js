@@ -4,7 +4,7 @@ import {createDashboard,canEditPreferences,hasClassificationSources,classifiedCo
 import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,activityStatusLabel,hrvStatusLabel} from './v3-format.js';
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {parsePrescription} from './v3-prescription.js';
-import {createWorkoutProgress,workoutStages} from './v3-workout.js';
+import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
  const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
@@ -236,16 +236,29 @@ import {createWorkoutProgress,workoutStages} from './v3-workout.js';
   return `<details class="workout-notes"><summary>Wskazówki trenera</summary>
    ${notes.map(({title,text})=>`<section class="workout-note"><h3>${esc(title)}</h3>${prescriptionText(text)}</section>`).join("")}</details>`;
  }
+ function workoutParameters(sections){
+  const view=workoutParameterView(sections);
+  if(!view)return "";
+  const content=view.contextual
+   ? view.sections.map(({title,text,kind,blocks})=>`<section class="workout-note">
+      <h3>${esc(title)}</h3>${kind==="parameters"?prescriptionParameters(blocks):prescriptionText(text)}</section>`).join("")
+   : prescriptionParameters(view.sections[0].blocks);
+  return `<details class="workout-notes">
+   <summary>${view.contextual?"Parametry w kontekście planu":"Parametry całej jednostki"}</summary>
+   <p class="small">${view.contextual?"Sekcje w kolejności z instrukcji trenera.":"Zakres stosowania wynika z opisu trenera."}</p>
+   ${content}</details>`;
+ }
  function paintWorkout(focusId){
   const {plan,stages,sections,back,progress}=workout;
   const {active,done}=progress.state;
   const current=stages[active],total=stages.length,finished=done.length===total;
   const priorities=sections.filter(s=>s.kind==="priority");
-  const parameters=sections.filter(s=>s.kind==="parameters");
-  const choices=stages.map(({title},i)=>{
+  const choices=stages.map(({title,text},i)=>{
    const state=[i===active?"Aktualny":"",done.includes(i)?"Wykonano":i===active?"":"Pozostał"].filter(Boolean).join(" · ");
    return `<li><button type="button" class="plain workout-step" data-action="workout-select" data-value="${i}"${i===active?' aria-current="step"':""}>
-    <span>${i+1}. ${esc(title)}</span><span class="small">${state}</span></button></li>`;
+    <span class="workout-step-label"><span>${i+1}. ${esc(title)}</span>
+     <span class="small workout-step-preview">${esc(workoutStagePreview(text))}</span></span>
+    <span class="small">${state}</span></button></li>`;
   }).join("");
   $("view").innerHTML=`<article class="workout">
    <header class="workout-heading"><div class="eyebrow">Tryb treningowy</div>
@@ -258,9 +271,7 @@ import {createWorkoutProgress,workoutStages} from './v3-workout.js';
    ${finished?'<p class="notice" id="workout-finished" tabindex="-1">Wszystkie etapy oznaczone jako wykonane. Pamiętaj o raporcie po treningu.</p>':""}
    <section class="block workout-current" aria-labelledby="workout-current">
     <h2 id="workout-current" tabindex="-1">${active+1}. ${esc(current.title)}</h2>
-    ${parameters.length?`<details class="workout-notes"><summary>Parametry całej jednostki</summary>
-    <p class="small">Zakres stosowania wynika z opisu trenera.</p>
-    ${parameters.map(s=>prescriptionParameters(s.blocks)).join("")}</details>`:""}
+    ${workoutParameters(sections)}
     ${workoutNotes(sections)}
     ${prescriptionText(current.text)}
     <button type="button" class="${done.includes(active)?"plain":"primary"}" data-action="workout-toggle">${done.includes(active)?"Cofnij oznaczenie etapu":"Oznacz etap jako wykonany"}</button>

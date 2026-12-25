@@ -6,6 +6,18 @@ export function workoutStages(entry, prescription) {
   return prescription.sections.filter(section => section.kind === 'stage');
 }
 
+export function workoutStagePreview(text) {
+  return text.split('\n').find(line => line.trim())?.trim() ?? '';
+}
+
+export function workoutParameterView(sections) {
+  const parameters = sections.filter(section => section.kind === 'parameters');
+  if (!parameters.length) return null;
+  return parameters.length === 1
+    ? { contextual: false, sections: parameters }
+    : { contextual: true, sections };
+}
+
 const initialProgress = () => ({ active: 0, done: [] });
 const validIndex = (index, total) => Number.isInteger(index) && index >= 0 && index < total;
 
