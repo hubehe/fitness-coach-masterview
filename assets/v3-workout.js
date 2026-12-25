@@ -55,6 +55,7 @@ export function createUnitStore({
   storageKey, initial, restore, update, started, derive = () => ({}), revise = () => ({}),
 }, getStorage = () => globalThis.sessionStorage) {
   let account = null;
+  let suspended = null;
   let persisted = true;
   function read() {
     try { return JSON.parse(getStorage().getItem(storageKey)); }
@@ -73,7 +74,13 @@ export function createUnitStore({
 
   function setAccount(id) {
     if (id && account?.id === id) return;
-    if (account || !id) write(null);
+    if (id && suspended?.id === id) {
+      account = suspended;
+      suspended = null;
+      return;
+    }
+    if (account || suspended || !id) write(null);
+    suspended = null;
     account = id ? { id, units: new Map(), temporary: new WeakMap() } : null;
     if (!account) return;
     const current = account;
@@ -87,6 +94,14 @@ export function createUnitStore({
       }
       return owner;
     });
+  }
+
+  // Niepotwierdzone logowanie zamyka dostęp do zapisu. Odzyska go tylko to samo konto,
+  // a każde inne konto lub wylogowanie usunie zapis.
+  function suspend() {
+    if (!account) return;
+    suspended = account;
+    account = null;
   }
 
   const unitKey = plan => fingerprint(JSON.stringify(['unit', plan.plan_date, String(plan.slot)]));
@@ -140,7 +155,7 @@ export function createUnitStore({
     return account === current ? current.units.get(unit) ?? null : null;
   }
 
-  return { setAccount, open, find };
+  return { setAccount, suspend, open, find };
 }
 
 export const createWorkoutProgress = getStorage => createUnitStore({

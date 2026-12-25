@@ -71,7 +71,7 @@ export function canEditPreferences(meta) {
 
 // Dane żyją tylko w tej instancji aplikacji. Każde pobranie ma własny zakres
 // ważności, wspólny dla obu źródeł, szczegółów FIT i zapisów preferencji.
-export function createDashboard({ auth, request, demoData, reset, render, setWorkoutAccount = () => {}, now = Date.now }) {
+export function createDashboard({ auth, request, demoData, reset, render, setWorkoutAccount = () => {}, suspendWorkout = () => {}, now = Date.now }) {
   const empty = { data: null, meta: null, fetchedAt: null, partial: false, stale: false };
   const state = { phase: 'checking', signedIn: false, ...empty };
   let session = null;
@@ -105,7 +105,9 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
     invalidate();
     clearTimeout(expiryTimer);
     session = null;
-    if (phase !== 'checking') setWorkoutAccount(null);
+    // Wygaśnięcie lub brak potwierdzenia sesji ukrywa lokalny szkic do ponownego logowania.
+    if (phase === 'checking' || phase === 'authError') suspendWorkout();
+    else setWorkoutAccount(null);
     clear();
     show(phase);
   }
@@ -151,7 +153,6 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
     if (signingOut) return;
     const checkSession = confirmedSession === undefined;
     if (checkSession && (!session || expired())) {
-      if (session) setWorkoutAccount(null);
       leave('checking');
     } else invalidate();
     const { signal } = scope;

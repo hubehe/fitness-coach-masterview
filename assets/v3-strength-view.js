@@ -134,7 +134,7 @@ function previousDrafts(previous) {
 
 function storageNote(persisted) {
   return persisted
-    ? '<p class="small">Szkic istnieje tylko w tej karcie przeglądarki. Zniknie po jej zamknięciu, wylogowaniu lub wygaśnięciu logowania. Skopiuj podsumowanie zaraz po treningu.</p>'
+    ? '<p class="small">Szkic istnieje tylko w tej karcie przeglądarki. Zniknie po jej zamknięciu lub wylogowaniu. Gdy logowanie wygaśnie, wróci po zalogowaniu na to samo konto. Skopiuj podsumowanie zaraz po treningu.</p>'
     : '<p class="notice">Przeglądarka nie pozwala zapisać szkicu. Odświeżenie strony usunie wpisane dane. Skopiuj podsumowanie przed odświeżeniem.</p>';
 }
 
