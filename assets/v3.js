@@ -190,7 +190,7 @@ import {parsePrescription} from './v3-prescription.js';
  }
  function prescriptionView(instructions){
   const {format,original,sections}=parsePrescription(instructions);
-  if(!original.trim())return {content:"",source:""};
+  if(!original.trim())return {content:"",source:"",hasPriority:false};
   if(format!=="v1"){
    const message={
     unsupported:"Ta wersja formatu jest nierozpoznana. Poniżej znajduje się oryginalna instrukcja.",
@@ -198,12 +198,12 @@ import {parsePrescription} from './v3-prescription.js';
    }[format];
    const content=`<section class="prescription-section"><h4>Plan wykonania</h4>
     ${message?`<p class="small">${message}</p>`:""}${prescriptionText(original)}</section>`;
-   return {content,source:""};
+   return {content,source:"",hasPriority:false};
   }
-  const content=sections.map(({title,kind,text,blocks})=>`<section class="prescription-section prescription-${kind}">
+  const content=sections.map(({title,kind,text,blocks})=>`<section class="prescription-section prescription-${kind}"${kind==="priority"?' tabindex="-1" aria-label="Priorytet"':""}>
    <h4>${esc(title)}</h4>${kind==="parameters"?prescriptionParameters(blocks):prescriptionText(text)}</section>`).join("");
   const source=`<details class="prescription-source"><summary>Oryginalna instrukcja</summary>${prescriptionText(original,"prescription-text prescription-source-text")}</details>`;
-  return {content,source};
+  return {content,source,hasPriority:sections.some(section=>section.kind==="priority")};
  }
  function planDetail(entry){
   const {plan,status,session}=entry;
@@ -215,7 +215,8 @@ import {parsePrescription} from './v3-prescription.js';
   const prescription=prescriptionView(plan.instructions);
   return `<article class="plan-detail"><header class="prescription-header">
    <p class="eyebrow"><time datetime="${esc(plan.plan_date)}">${esc(renderDate(plan.plan_date))}</time> · ${esc(fulfillmentLabels[status])}</p>
-   <h3>${esc(plan.title||fulfillmentLabels[status])}</h3>${metadata}</header>
+   <h3>${esc(plan.title||fulfillmentLabels[status])}</h3>
+   ${prescription.hasPriority?'<button type="button" class="plain prescription-priority-jump" data-action="plan-priority">Przejdź do priorytetu</button>':""}${metadata}</header>
    ${prescription.content}
    ${session?`<section class="prescription-section prescription-report"><h4>${confirmedReport(session)?"Rzeczywiste wykonanie":"Powiązany zapis"}</h4>${reportLink(entry)}</section>`:""}
    ${prescription.source}
@@ -461,12 +462,19 @@ import {parsePrescription} from './v3-prescription.js';
   if(!rt.target)lastPlanFocus=null;
   else if(planDetails&&lastPlanFocus!==location.hash){
    lastPlanFocus=location.hash;
-   planDetails.focus({preventScroll:true});
-   planDetails.scrollIntoView({block:"start"});
+   focusSection(planDetails);
   }
   if(activeSession&&!canEditPreferences(meta))$("view").querySelector(".detail-actions")?.remove();
   $("footer").textContent="Athlete Performance Hub 3.0 · "+(demo?"Tryb demonstracyjny":"Prywatne dane · Pobrano (Warszawa) "+stamp(fetchedAt))+" · "+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
   if(activeSession?.fit&&(phase!=="refreshing"||fitCache.has(String(activeSession.a?.garmin_activity_id))))loadFit(activeSession);
+ }
+ function focusSection(section){
+  section?.focus({preventScroll:true});
+  section?.scrollIntoView({block:"start"});
+ }
+ function selectPlanLocation(hash){
+  if(location.hash===hash)focusSection($("plan-details"));
+  else location.hash=hash;
  }
  function toast(msg){$("toast").textContent=msg;$("toast").hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").hidden=true,4200);}
  async function savePref(body){
@@ -502,13 +510,10 @@ import {parsePrescription} from './v3-prescription.js';
    history.replaceState(null,"","#planner");
    render();
   }
-  if(action==="plan-calendar"){
-   const calendar=$("plan-calendar");
-   calendar?.focus({preventScroll:true});
-   calendar?.scrollIntoView({block:"start"});
-  }
-  if(action==="plan-day")location.hash="#planner/"+value;
-  if(action==="plan-select")location.hash=value;
+  if(action==="plan-calendar")return focusSection($("plan-calendar"));
+  if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
+  if(action==="plan-day")return selectPlanLocation("#planner/"+value);
+  if(action==="plan-select")return selectPlanLocation(value);
   if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
   if(action==="exercise"){exercise=name;render();}
   if(action==="favorite"){b.disabled=true;await savePref({action:"favorite",name,value:!(meta.favorites||[]).includes(name)});b.disabled=false;}

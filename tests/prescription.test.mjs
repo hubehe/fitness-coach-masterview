@@ -69,6 +69,18 @@ test('powtarzające się bloki i wielowierszowa treść pozostają w kolejności
   assert.equal(sections.filter(s => s.name === 'CZĘŚĆ GŁÓWNA').length, 2);
 });
 
+test('długi wstęp i kilka priorytetów pozostają w oryginalnym miejscu instrukcji', () => {
+  const warmup = Array.from({ length: 40 }, (_, i) => `Krok przygotowania ${i + 1}`);
+  const source = instruction('[ROZGRZEWKA]', ...warmup, '[PRIORYTET]', 'Kontrola tętna',
+    '[CZĘŚĆ GŁÓWNA]', '4 × 3 min biegu', '[PRIORYTET]', 'Równe zakończenie odcinków');
+  const result = parsePrescription(source);
+  assert.equal(result.original, source);
+  assert.deepEqual(result.sections.map(({name, text}) => [name, text]), [
+    ['ROZGRZEWKA', warmup.join('\n')], ['PRIORYTET', 'Kontrola tętna'],
+    ['CZĘŚĆ GŁÓWNA', '4 × 3 min biegu'], ['PRIORYTET', 'Równe zakończenie odcinków'],
+  ]);
+});
+
 test('polskie znaki i warianty końca wiersza pozostają czytelne, źródło pozostaje identyczne', () => {
   for (const newline of ['\n', '\r\n', '\r']) {
     const source = ['\uFEFF', '  [APH PLAN V1]  ', '[CZĘŚĆ GŁÓWNA]', '  Żółć, ćwiczenie  ', '', ' Łączność', ''].join(newline);
