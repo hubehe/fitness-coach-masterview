@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDashboard } from '../assets/v3-state.js';
+import { createDashboard, planForDate, canEditPreferences } from '../assets/v3-state.js';
 
 const session = id => ({ user: { id }, access_token: `synthetic-${id}` });
 const emptyHistory = { sessions: [], activities: [], daily: [], sets: [], runs: [], imports: [] };
@@ -340,21 +340,28 @@ test('nieczytelny JSON nie usuwa ostatniej poprawnej historii', async () => {
   assert.equal(c.state.fetchedAt, last);
 });
 
-for (const [label, body] of [
-  ['pusty obiekt', {}],
-  ['tylko ulubione', { favorites: [] }],
+function withoutSection(body, key) {
+  const section = without(body, key);
+  if (key === 'plan') delete section.planError;
+  if (key === 'summaries') delete section.summaryError;
+  return section;
+}
+
+for (const [label, body, expectedMeta] of [
+  ['pusty obiekt', {}, {}],
+  ['tylko ulubione', { favorites: [] }, { favorites: [] }],
   ...['metadata', 'fit', 'favorites', 'classifications', 'summaries', 'plan'].map(key =>
-    [`brak ${key}`, without(extra, key)]),
-  ['null zamiast fit', { ...extra, fit: null }],
-  ['tablica zamiast mapy klasyfikacji', { ...extra, classifications: [] }],
-  ['nieprawidłowa klasyfikacja', { ...extra, classifications: { 's:synthetic-session': [] } }],
-  ['nieprawidłowy typ ulubionego ćwiczenia', { ...extra, favorites: [null] }],
-  ['null zamiast planu bez sygnału awarii', { ...extra, plan: null }],
-  ['brak podsumowań przy awarii wyłącznie planu', without({ ...extra, planError: true }, 'summaries')],
-  ['nieprawidłowy typ planu mimo sygnału awarii', { ...extra, plan: {}, planError: true }],
-  ['nieprawidłowy typ sygnału błędu', { ...extra, summaryError: [] }],
+    [`brak ${key}`, without(extra, key), withoutSection(extra, key)]),
+  ['null zamiast fit', { ...extra, fit: null }, without(extra, 'fit')],
+  ['tablica zamiast mapy klasyfikacji', { ...extra, classifications: [] }, without(extra, 'classifications')],
+  ['nieprawidłowa klasyfikacja', { ...extra, classifications: { 's:synthetic-session': [] } }, without(extra, 'classifications')],
+  ['nieprawidłowy typ ulubionego ćwiczenia', { ...extra, favorites: [null] }, without(extra, 'favorites')],
+  ['null zamiast planu bez sygnału awarii', { ...extra, plan: null }, withoutSection(extra, 'plan')],
+  ['brak podsumowań przy awarii wyłącznie planu', without({ ...extra, planError: true }, 'summaries'), withoutSection({ ...extra, planError: true }, 'summaries')],
+  ['nieprawidłowy typ planu mimo sygnału awarii', { ...extra, plan: {}, planError: true }, withoutSection(extra, 'plan')],
+  ['nieprawidłowy typ sygnału błędu', { ...extra, summaryError: [] }, withoutSection(extra, 'summaries')],
 ]) {
-  test(`v3, ${label} — ostrzeżenie i świeża historia podstawowa`, async () => {
+  test(`v3, ${label} — ostrzeżenie i dostępne sekcje`, async () => {
     const c = setup();
     await c.app.start();
     c.time += 60000;
@@ -363,7 +370,7 @@ for (const [label, body] of [
     await c.app.load();
     assert.equal(c.state.phase, 'ready');
     assert.equal(c.state.partial, true);
-    assert.deepEqual(c.state.meta, {});
+    assert.deepEqual(c.state.meta, expectedMeta);
     assert.equal(c.state.data, emptyHistory);
     assert.equal(c.state.stale, false);
     assert.equal(c.state.fetchedAt, c.time);
@@ -397,4 +404,58 @@ test('403 z v3 usuwa dane nawet przy niepełnej odpowiedzi podstawowej', async (
   assert.equal(c.state.phase, 'error');
   assertCleared(c.state);
   assert.equal(c.state.stale, false);
+});
+
+const plannedDate = '2026-12-25';
+const rest = { plan_date: plannedDate, slot: 1, title: 'Dzień wolny', status: 'rest' };
+const workout = { plan_date: plannedDate, slot: 2, title: 'Trening', status: 'planned' };
+
+test('plan rozróżnia pusty dzień, niedostępność, odpoczynek i dzień treningowy', () => {
+  assert.deepEqual(planForDate({ plan: [] }, plannedDate), { status: 'empty', items: [] });
+  assert.equal(planForDate({ plan: [workout] }, '2026-12-26').status, 'empty');
+  assert.equal(planForDate({}, plannedDate).status, 'unavailable');
+  assert.equal(planForDate({ plan: [], planError: true }, plannedDate).status, 'unavailable');
+  assert.deepEqual(planForDate({ plan: [rest] }, plannedDate), { status: 'rest', items: [rest] });
+  assert.deepEqual(planForDate({ plan: [rest, workout] }, plannedDate), { status: 'planned', items: [rest, workout] });
+});
+
+test('niepoprawny FIT i podsumowania pozostawiają dostępny plan oraz preferencje', async () => {
+  const c = setup();
+  c.extra = () => response({ ...extra, fit: null, summaries: null, plan: [rest] });
+  await c.app.start();
+  assert.equal(c.state.partial, true);
+  assert.equal(c.state.meta.fit, undefined);
+  assert.equal(c.state.meta.summaries, undefined);
+  assert.equal(planForDate(c.state.meta, plannedDate).status, 'rest');
+  assert.equal(canEditPreferences(c.state.meta), true);
+});
+
+test('zapis preferencji wymaga poprawnych ulubionych i klasyfikacji', () => {
+  assert.equal(canEditPreferences({ favorites: [], classifications: {} }), true);
+  assert.equal(canEditPreferences({ favorites: [] }), false);
+  assert.equal(canEditPreferences({ classifications: {} }), false);
+  assert.equal(canEditPreferences({ favorites: [null], classifications: {} }), false);
+});
+
+test('ponowienie pobrania planu przywraca dane bez czyszczenia wyboru użytkownika', async () => {
+  const c = setup();
+  await c.app.start();
+  const resets = c.resets;
+  c.extra = () => response({ ...extra, planError: true, plan: null });
+  await c.app.load();
+  assert.equal(planForDate(c.state.meta, plannedDate).status, 'unavailable');
+  c.extra = () => response({ ...extra, plan: [workout] });
+  await c.app.load();
+  assert.equal(planForDate(c.state.meta, plannedDate).status, 'planned');
+  assert.equal(c.resets, resets);
+});
+
+test('odmowa dostępu czyści dostępny plan także po częściowej awarii FIT', async () => {
+  const c = setup();
+  c.extra = () => response({ ...extra, fit: null, plan: [rest] });
+  await c.app.start();
+  c.extra = () => response(null, 403);
+  await c.app.load();
+  assertCleared(c.state);
+  assert.equal(c.state.phase, 'error');
 });

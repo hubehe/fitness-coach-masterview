@@ -10,12 +10,37 @@ function validSection(rows, error) {
   return isCollection(rows) || (rows == null && Boolean(error));
 }
 
-function validExtensions(meta) {
-  return isCollection(meta.metadata) && isCollection(meta.fit) &&
-    Array.isArray(meta.favorites) && meta.favorites.every(name => typeof name === 'string') &&
-    isRecord(meta.classifications) && Object.values(meta.classifications).every(kind => typeof kind === 'string') &&
-    validSection(meta.summaries, meta.summaryError) &&
-    validSection(meta.plan, meta.planError);
+const validFavorites = value => Array.isArray(value) && value.every(name => typeof name === 'string');
+const validClassifications = value => isRecord(value) && Object.values(value).every(kind => typeof kind === 'string');
+
+function readExtensions(meta) {
+  const valid = {
+    metadata: isCollection(meta.metadata),
+    fit: isCollection(meta.fit),
+    favorites: validFavorites(meta.favorites),
+    classifications: validClassifications(meta.classifications),
+    summaries: validSection(meta.summaries, meta.summaryError),
+    plan: validSection(meta.plan, meta.planError),
+  };
+  if (Object.values(valid).every(Boolean)) return { meta, partial: false };
+  const available = { ...meta };
+  for (const [field, ok] of Object.entries(valid)) {
+    if (!ok) delete available[field];
+  }
+  if (!valid.plan) delete available.planError;
+  if (!valid.summaries) delete available.summaryError;
+  return { meta: available, partial: true };
+}
+
+export function planForDate(meta, date) {
+  if (meta?.planError || !Array.isArray(meta?.plan)) return { status: 'unavailable', items: [] };
+  const items = meta.plan.filter(item => item.plan_date === date);
+  const status = !items.length ? 'empty' : items.every(item => item.status === 'rest') ? 'rest' : 'planned';
+  return { status, items };
+}
+
+export function canEditPreferences(meta) {
+  return validFavorites(meta?.favorites) && validClassifications(meta?.classifications);
 }
 
 // Dane żyją tylko w tej instancji aplikacji. Każde pobranie ma własny zakres
@@ -143,8 +168,9 @@ export function createDashboard({ auth, request, demoData, reset, render, now = 
     }
     state.data = basic.value;
     state.stale = false;
-    state.partial = extra.status === 'rejected' || !validExtensions(extra.value);
-    state.meta = state.partial ? {} : extra.value;
+    const extensions = extra.status === 'fulfilled' ? readExtensions(extra.value) : { meta: {}, partial: true };
+    state.meta = extensions.meta;
+    state.partial = extensions.partial;
     state.fetchedAt = now();
     show('ready');
   }
