@@ -10,6 +10,7 @@ import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
 import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalCoverage,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
+import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-account.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
@@ -894,18 +895,21 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   if(dialog.open)dialog.close();
-  $("loginForm").reset();$("otp").value="";$("authMessage").textContent="";
+  $("loginForm").reset();clearAccountForms();
  }
  function entry(phase){
   const login='<button class="primary" data-action="login">Zaloguj się</button>';
   const demo='<button data-action="demo">Wypróbuj demo</button>';
   const retry='<button class="primary" data-action="retry">Spróbuj ponownie</button>';
-  const [title,description,actions]={
+  const again='<button class="primary" data-action="login">Zaloguj się ponownie</button>';
+  const [title,description,actions]=state.expired&&phase==="authError"
+   ?["Sesja wygasła. Zaloguj się ponownie.","Dane są ukryte. Niedokończony szkic treningu z tej karty wróci po zalogowaniu na to samo konto.",again+'<button data-action="retry">Spróbuj ponownie</button>']
+   :state.expired&&phase==="signedOut"?["Sesja wygasła. Zaloguj się ponownie.","Dane są ukryte. W demo znajdziesz wyłącznie przykładowe dane.",again+demo]:{
    checking:["Sprawdzanie sesji…"],
    signedOut:["Twoje treningi i regeneracja","Zaloguj się, aby zobaczyć swoje wyniki. W demo znajdziesz wyłącznie przykładowe dane.",login+demo],
    loading:["Pobieranie Twoich danych…"],
    signingOut:["Wylogowywanie…"],
-   authError:["Nie udało się potwierdzić sesji.","Sprawdź połączenie i spróbuj ponownie.",retry],
+   authError:["Nie udało się potwierdzić sesji.","Sprawdź połączenie i spróbuj ponownie. Możesz też zalogować się od nowa.",retry+'<button data-action="login">Zaloguj się</button>'],
    logoutError:["Nie udało się zakończyć sesji.","Dane są ukryte. Ponów wylogowanie.",'<button class="primary" data-action="logout">Spróbuj ponownie</button>'],
    error:["Nie udało się pobrać Twoich danych.","Sprawdź połączenie i upewnij się, że masz dostęp do konta.",retry],
   }[phase];
@@ -918,7 +922,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const status={
    checking:"Sprawdzanie sesji…",signedOut:"Brak aktywnej sesji",demo:"DEMO · przykłady",
    loading:"Pobieranie…",ready:"Prywatne dane",refreshing:"Odświeżanie…",stale:"Dane nieaktualne",
-   error:"Dane niedostępne",authError:"Sesja niepotwierdzona",signingOut:"Wylogowywanie…",logoutError:"Błąd wylogowania",
+   error:"Dane niedostępne",authError:state.expired?"Sesja wygasła":"Sesja niepotwierdzona",signingOut:"Wylogowywanie…",logoutError:"Błąd wylogowania",
   };
   if(data!==state.data){fitCache.clear();fitChoice=fitChoiceFrom(fitState)??fitChoice;}
   ({data,meta}=state);
@@ -928,6 +932,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   $("refresh").disabled=phase==="refreshing";
   $("account").hidden=!signedIn&&!demo;
   $("account").textContent=signedIn?"Konto":"Zaloguj się";
+  // Także przy zamkniętym oknie, aby po wylogowaniu nie został w nim adres konta.
+  paintAccount();
   $("view").setAttribute("aria-busy",String(busy));
   const banner=$("banner");
   const rt=route();
@@ -1175,43 +1181,70 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  $("banner").addEventListener("click",ev=>{
   if(ev.target.closest('[data-action="retry"]'))dashboard.load();
  });
+ let authPending=false;
+ const msg=(text,done=false)=>{$("authMessage").textContent=text;$("authMessage").classList.toggle("done",done);};
+ function clearAccountForms(){
+  $("password").value="";$("otpForm").reset();showPasswordForm(false);msg("");
+ }
+ function showPasswordForm(open){
+  $("passwordForm").reset();$("passwordForm").hidden=!open;
+  $("setPassword").hidden=open;$("setPassword").setAttribute("aria-expanded",String(open));
+ }
+ function paintAccount(){
+  const {view,title,status}=accountView(state);
+  $("accountTitle").textContent=title;$("accountStatus").textContent=status;
+  $("signInView").hidden=view!=="signIn";$("accountView").hidden=$("accountExit").hidden=view!=="account";
+  $("accountEmail").hidden=!state.email;$("accountEmail").textContent=state.email??"";
+ }
  function openAccount(){
-  $("logout").hidden=!state.signedIn;$("setPassword").hidden=!state.signedIn;
+  paintAccount();
   dialog.showModal();
+ }
+ // Jedna operacja naraz, aby wynik zawsze dotyczył ostatniego kliknięcia.
+ async function authRequest(progress,attempt){
+  if(authPending){msg("Poprzednia próba jeszcze trwa. Poczekaj na jej wynik.");return null;}
+  authPending=true;msg(progress);
+  try{return await attempt();}catch(error){return {error};}finally{authPending=false;}
  }
  $("account").addEventListener("click",openAccount);
  $("closeAccount").addEventListener("click",()=>dialog.close());
- const msg=x=>$("authMessage").textContent=x;
- async function signIn(attempt,failure){
+ dialog.addEventListener("close",clearAccountForms);
+ async function signIn(method,attempt){
   const signal=dashboard.signal;
-  msg("Logowanie…");
-  try{
-   const result=await attempt();
-   if(signal.aborted)return;
-   if(result.error)return msg(failure);
-   $("password").value="";$("otp").value="";
-   await dashboard.load();
-  }catch{if(!signal.aborted)msg(failure);}
+  const result=await authRequest("Logowanie…",attempt);
+  if(!result||signal.aborted)return;
+  if(result.error)return msg(signInFailure(result.error,method));
+  await dashboard.load();
  }
  $("loginForm").addEventListener("submit",e=>{
   e.preventDefault();
-  signIn(()=>client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value}),"Nie udało się zalogować. Sprawdź adres i hasło.");
+  signIn("password",()=>client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value}));
  });
  $("otpSend").addEventListener("click",async()=>{
-  if(!$("email").value.trim())return msg("Podaj adres e-mail.");
+  if(!$("email").value.trim()){msg("Podaj adres e-mail.");return $("email").focus();}
   const signal=dashboard.signal;
-  const r=await client.auth.signInWithOtp({email:$("email").value.trim(),options:{emailRedirectTo:location.origin+location.pathname}}).catch(()=>({error:true}));
-  if(!signal.aborted)msg(r.error?"Nie wysłano wiadomości.":"Sprawdź e-mail (link lub kod).");
+  const result=await authRequest("Wysyłanie…",()=>client.auth.signInWithOtp({email:$("email").value.trim(),options:{emailRedirectTo:location.origin+location.pathname}}));
+  if(result&&!signal.aborted)msg(result.error?signInFailure(result.error,"send"):"Sprawdź e-mail (link lub kod).",!result.error);
  });
- $("otpVerify").addEventListener("click",()=>{
-  signIn(()=>client.auth.verifyOtp({email:$("email").value.trim(),token:$("otp").value.trim(),type:"email"}),"Nieprawidłowy kod.");
+ $("otpForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(!$("email").value.trim()){msg("Podaj adres e-mail, na który przyszedł kod.");return $("email").focus();}
+  signIn("code",()=>client.auth.verifyOtp({email:$("email").value.trim(),token:$("otp").value.trim(),type:"email"}));
  });
- $("setPassword").addEventListener("click",async()=>{
-  if($("password").value.length<10)return msg("Wpisz nowe hasło (min. 10 znaków).");
-  const signal=dashboard.signal;
-  const r=await client.auth.updateUser({password:$("password").value}).catch(()=>({error:true}));
-  if(signal.aborted)return;
-  $("password").value="";msg(r.error?"Nie zmieniono hasła.":"Hasło ustawione.");
+ $("setPassword").addEventListener("click",()=>{showPasswordForm(true);msg("");$("newPassword").focus();});
+ $("cancelPassword").addEventListener("click",()=>{showPasswordForm(false);msg("");$("setPassword").focus();});
+ $("passwordForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const password=$("newPassword").value,problem=passwordProblem(password,$("repeatPassword").value);
+  if(problem)return msg(problem);
+  const account=dashboard.account;
+  const result=await authRequest("Zapisywanie nowego hasła…",()=>client.auth.updateUser({password}));
+  // Wynik należy do konta, które zaczęło zmianę, także gdy dane odświeżyły się w tle.
+  if(!result||!account||dashboard.account!==account)return;
+  const text=result.error?passwordFailure(result.error):"Hasło zostało zmienione.";
+  if(!dialog.open)return toast(text);
+  if(!result.error){const focused=$("passwordForm").contains(document.activeElement);showPasswordForm(false);if(focused||document.activeElement===document.body)$("setPassword").focus();}
+  msg(text,!result.error);
  });
  $("logout").addEventListener("click",()=>dashboard.logout());
  await dashboard.start();

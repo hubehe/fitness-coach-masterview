@@ -73,7 +73,7 @@ export function canEditPreferences(meta) {
 // ważności, wspólny dla obu źródeł, szczegółów FIT i zapisów preferencji.
 export function createDashboard({ auth, request, demoData, reset, render, setWorkoutAccount = () => {}, suspendWorkout = () => {}, now = Date.now }) {
   const empty = { data: null, meta: null, fetchedAt: null, partial: false, stale: false };
-  const state = { phase: 'checking', signedIn: false, ...empty };
+  const state = { phase: 'checking', signedIn: false, expired: false, email: null, ...empty };
   let session = null;
   let scope = new AbortController();
   let expiryTimer;
@@ -87,6 +87,8 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
   function show(phase) {
     state.phase = phase;
     state.signedIn = !!session;
+    state.email = session?.user.email || null;
+    if (session) state.expired = false;
     render();
   }
 
@@ -104,6 +106,8 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
   function leave(phase) {
     invalidate();
     clearTimeout(expiryTimer);
+    // Tylko powód do pokazania na ekranie. Nie zmienia zasad dostępu.
+    state.expired = phase !== 'signingOut' && (state.expired || expired());
     session = null;
     // Wygaśnięcie lub brak potwierdzenia sesji ukrywa lokalny szkic do ponownego logowania.
     if (phase === 'checking' || phase === 'authError') suspendWorkout();
@@ -241,5 +245,5 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
     }
   }
 
-  return { state, start, demo, load, logout, api, current, get signal() { return scope.signal; } };
+  return { state, start, demo, load, logout, api, current, get signal() { return scope.signal; }, get account() { return session?.user.id ?? null; } };
 }

@@ -30,14 +30,31 @@
 <dialog id="accountDialog" class="dialog" aria-labelledby="accountTitle">
 <button class="close plain" type="button" id="closeAccount" aria-label="Zamknij okno konta">Zamknij</button>
 <h2 id="accountTitle">Twoje konto</h2>
-<p class="small" style="margin-top:8px">Zaloguj się, aby odczytać prywatne dane treningowe.</p>
+<p id="accountStatus" class="small"></p>
+<div id="signInView" hidden>
 <form id="loginForm">
-<label for="email">E-mail</label><input id="email" type="email" autocomplete="email" required>
+<label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required>
 <label for="password">Hasło</label><input id="password" type="password" autocomplete="current-password" required>
-<div class="actions"><button class="primary" type="submit">Zaloguj się hasłem</button><button id="setPassword" type="button" hidden>Ustaw nowe hasło</button><button id="logout" type="button" hidden>Wyloguj</button></div>
+<div class="actions"><button class="primary" type="submit">Zaloguj się hasłem</button></div>
 </form>
-<details class="original"><summary>Alternatywne logowanie</summary><button id="otpSend" type="button">Wyślij link lub kod</button><label class="small" for="otp" style="display:block;margin-top:12px">Kod z e-maila</label><input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code"><button type="button" id="otpVerify" style="margin-top:10px">Potwierdź kod</button></details>
-<p id="authMessage" class="message" aria-live="polite"></p>
+<details class="original"><summary>Zaloguj się bez hasła</summary>
+<p class="small">Wyślemy link i kod na adres wpisany powyżej.</p>
+<button id="otpSend" type="button">Wyślij link lub kod</button>
+<form id="otpForm"><label for="otp">Kod z e-maila</label><input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" required>
+<div class="actions"><button type="submit" id="otpVerify">Potwierdź kod</button></div></form>
+</details>
+</div>
+<div id="accountView" hidden>
+<p id="accountEmail" class="account-email" hidden></p>
+<button id="setPassword" type="button" aria-expanded="false" aria-controls="passwordForm">Zmień hasło</button>
+<form id="passwordForm" hidden>
+<label for="newPassword">Nowe hasło (min. 10 znaków)</label><input id="newPassword" type="password" autocomplete="new-password" required>
+<label for="repeatPassword">Powtórz nowe hasło</label><input id="repeatPassword" type="password" autocomplete="new-password" required>
+<div class="actions"><button class="primary" type="submit">Zapisz nowe hasło</button><button id="cancelPassword" type="button">Anuluj</button></div>
+</form>
+</div>
+<p id="authMessage" class="message" role="status"></p>
+<div id="accountExit" class="account-exit" hidden><button id="logout" type="button">Wyloguj się</button><p class="small">Ukryje dane i usunie z tej karty niedokończone szkice treningów. Tak samo zmienisz konto: wyloguj się i zaloguj na inne.</p></div>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="./assets/v3.js"></script>
