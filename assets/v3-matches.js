@@ -53,8 +53,9 @@ function single(row) {
   return { values, notes };
 }
 
+// Wspólny raport opisuje całość, więc nie zastępuje pomiaru brakującego w jednym z zapisów.
 function joined(parts) {
-  const all = parts.map(part => single(part).values), notes = {};
+  const all = parts.map(part => ({ ...single(part).values, duration: num(part.a.duration_s), distance: num(part.a.distance_m) })), notes = {};
   const known = name => all.filter(values => values[name] !== null).length;
   for (const [name] of fields) if (known(name) && known(name) < parts.length) notes[name] = `tylko ${known(name)} z ${parts.length} zapisów`;
   const peaks = all.map(values => values.maxHr).filter(value => value !== null);
@@ -79,12 +80,19 @@ export function matchRecord(parts, notes = {}) {
   return { complete: !missing, text: missing ? `${text}, bez części pomiarów` : text };
 }
 
+// Wartości całego raportu stoją obok sumy zapisów Garmin i nigdy do niej nie wchodzą.
+function sharedReport(parts) {
+  if (parts.length < 2 || parts.every(({ a }) => num(a.duration_s) !== null && num(a.distance_m) !== null)) return null;
+  const duration = num(parts[0].r?.duration_seconds), distance = num(parts[0].r?.distance_m);
+  return duration === null && distance === null ? null : { duration, distance };
+}
+
 export function describeMatch({ parts, date }, planTitle = '') {
   const [row] = parts;
   const { values, notes } = parts.length > 1 ? joined(parts) : single(row);
   const record = matchRecord(parts, notes);
   return {
-    date, time: startTime(row), values, notes, record,
+    date, time: startTime(row), values, notes, record, report: sharedReport(parts),
     name: parts.map(part => part.a?.activity_name).find(Boolean) || planTitle || '',
     role: matchRole(row), partial: parts.some(part => part.status === 'partial'),
   };
@@ -108,5 +116,6 @@ export function matchView(meeting, { planTitle = '', formatDate = value => value
    <h4>${esc(match.name || 'Mecz bez nazwy w danych')}</h4>${about ? `<p class="small">${esc(about)}</p>` : ''}</div>
    <dl class="match-values">${Object.entries(shown).map(([name, [label, text]]) =>
     `<div><dt>${label}</dt><dd>${esc(text(match.values[name]))}${match.notes[name] ? `<small>${esc(match.notes[name])}</small>` : ''}</dd></div>`).join('')}</dl>
+   ${match.report ? `<p class="small">Według wspólnego raportu, poza sumą zapisów: ${esc(['duration', 'distance'].filter(name => match.report[name] !== null).map(name => shown[name][1](match.report[name])).join(' · '))}</p>` : ''}
    <div class="match-foot"><p class="small${match.record.complete ? '' : ' warn'}">${esc(match.record.text)}</p><div class="match-links">${links}</div></div></article>`;
 }

@@ -82,3 +82,34 @@ test('nazwa i rola z danych nie wstawiają kodu', () => {
   const [match] = find([activity(1, '2026-12-20T12:00:00Z', { activity_name: '<img src=x>' })], [report('a', '2026-12-20', { garmin_activity_id: 1, match_role: '<b>' })]);
   assert.doesNotMatch(matchView(match), /<img|<b>/);
 });
+
+const sharedMatch = (first, second) => {
+  const activities = [first, second].map(([duration_s, distance_m], i) => activity(i + 1, `2026-12-20T1${2 + i}:00:00Z`, { session_id: 'a', segments: [], duration_s, distance_m }));
+  const rows = sessions({ activities, sessions: [report('a', '2026-12-20')], runs: [{ session_id: 'a', duration_seconds: 5400, distance_m: 10000 }] });
+  assert.equal(rows.length, 2);
+  const [meeting] = meetings(rows);
+  return { match: describeMatch(meeting), html: matchView(meeting) };
+};
+
+test('wspólny raport nie jest dodawany do zapisu Garmin jako brakująca część', () => {
+  const { match, html } = sharedMatch([2700, 5000], [null, null]);
+  assert.deepEqual([match.values.duration, match.values.distance], [2700, 5000]);
+  assert.deepEqual([match.notes.duration, match.notes.distance], ['tylko 1 z 2 zapisów', 'tylko 1 z 2 zapisów']);
+  assert.deepEqual(match.report, { duration: 5400, distance: 10000 });
+  assert.match(html, /Według wspólnego raportu, poza sumą zapisów: 1 h 30 min · 10,00 km/);
+});
+
+test('przy dwóch brakach wspólny raport nie jest podwajany', () => {
+  const { match, html } = sharedMatch([null, null], [null, null]);
+  assert.deepEqual([match.values.duration, match.values.distance], [null, null]);
+  assert.deepEqual(match.report, { duration: 5400, distance: 10000 });
+  assert.equal(html.match(/1 h 30 min/g).length, 1);
+  assert.doesNotMatch(html, /3 h|20,00 km/);
+});
+
+test('dwa pełne zapisy sumują się bez raportu, a zero pozostaje pomiarem', () => {
+  const full = sharedMatch([2700, 5000], [2760, 5100]).match;
+  assert.deepEqual([full.values.duration, full.values.distance, full.report], [5460, 10100, null]);
+  const zero = sharedMatch([2700, 5000], [0, 0]).match;
+  assert.deepEqual([zero.values.duration, zero.values.distance, zero.notes.distance], [2700, 5000, undefined]);
+});
