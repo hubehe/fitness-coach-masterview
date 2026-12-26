@@ -9,10 +9,6 @@ export const periods = [[7, '7 dni'], [14, '14 dni'], [28, '28 dni'], [90, '90 d
 export const groups = [['all', 'Wszystkie'], ['endurance', 'Biegi'], ['speed', 'Szybkość'], ['strength', 'Siła'], ['match', 'Mecze'], ['recovery', 'Mobilność / regeneracja'], ['other', 'Inne']];
 export const journalDefaults = { search: '', period: 28, from: '', to: '', group: 'all', status: 'all', count: portion };
 
-// Limity pobierania po stronie API.
-const activityLimit = 300;
-const reportLimit = 150;
-
 const plain = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ł', 'l');
 const groupLabels = new Map(groups);
 
@@ -66,13 +62,6 @@ export function journalResult(rows, settings, today = day()) {
       to: [dates.at(-1), range.to || dates.at(-1)].sort()[1],
     } : null,
   };
-}
-
-// Limit dotyczy osobno aktywności i raportów. Bez limitu też nie twierdzimy, że historia jest pełna.
-export function journalCoverage({ activities = [], sessions = [] }, rows) {
-  const limited = [activities.length >= activityLimit && `${activityLimit} aktywności`, sessions.length >= reportLimit && `${reportLimit} raportów`].filter(Boolean);
-  const dates = rows.map(row => row.date).filter(Boolean).sort();
-  return { limited, oldest: dates[0] ?? null };
 }
 
 // Miesiąc z rokiem rozdziela długą listę, bo wiersz pokazuje tylko dzień i miesiąc.

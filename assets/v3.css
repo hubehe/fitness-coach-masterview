@@ -390,3 +390,8 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .table .total td{font-weight:650;border-top:1px solid var(--muted)}
 .volume .table th{white-space:normal}
 @media(max-width:760px){.volume .table th,.volume .table td{padding-left:0;padding-right:8px}}
+
+/* Zakres pobranych danych */
+.coverage{margin-top:10px}
+.metrics+.coverage{margin-top:14px}
+@media(max-width:760px){.range{flex-wrap:wrap}}

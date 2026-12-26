@@ -92,10 +92,10 @@ test('brak w okresie wskazuje najkrótszy zakres z ostatnim wykonaniem', () => {
   assert.equal(widerRange('2025-01-01', strengthRanges, today), null);
 });
 
-test('„Całość” jest dostępna tylko dla serii starszych niż rok', () => {
+test('zakres „Wszystkie pobrane” jest dostępny tylko dla serii starszych niż rok', () => {
   assert.equal(availableRanges(groups(['2026-12-01']), 180, today), strengthRanges);
   const ranges = availableRanges(groups(['2025-01-01']), 180, today);
-  assert.deepEqual(widerRange('2025-01-01', ranges, today), [wholeHistory, 'Całość']);
+  assert.deepEqual(widerRange('2025-01-01', ranges, today), [wholeHistory, 'Wszystkie pobrane']);
   assert.equal(availableRanges(groups([]), wholeHistory, today).length, 5);
 });
 

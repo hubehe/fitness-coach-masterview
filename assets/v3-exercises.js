@@ -23,10 +23,10 @@ export function exerciseSelection(names, chosen, search) {
   return { phrase, selected, matches, only, shown: only ?? (matches.includes(selected) ? selected : '') };
 }
 
-// „Całość” pojawia się dopiero, gdy istnieją serie starsze niż rok.
+// Zakres wszystkich pobranych danych pojawia się dopiero, gdy istnieją serie starsze niż rok.
 export function availableRanges(groups, current, today = day()) {
   const older = [...groups.values()].flat().some(({ row }) => row.date < day(1 - year, today));
-  return older || current === wholeHistory ? [...strengthRanges, [wholeHistory, 'Całość']] : strengthRanges;
+  return older || current === wholeHistory ? [...strengthRanges, [wholeHistory, 'Wszystkie pobrane']] : strengthRanges;
 }
 
 // Najkrótszy zakres, w którym widać ostatnie wykonanie.

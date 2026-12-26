@@ -1,17 +1,7 @@
 import { canonical, exerciseGroups } from './v3-model.js';
 import { unnamedExercise } from './v3-strength.js';
 
-// Limity pobierania po stronie API. Po ich osiągnięciu historia może być niepełna.
-const reportLimit = 150;
-const setLimit = 1000;
 const sessionLimit = 3;
-
-export function historyIncomplete({ sessions = [], sets = [] }) {
-  if (sessions.length >= reportLimit || sets.length >= setLimit) return true;
-  // Serie bez swojego raportu również oznaczają niepełne pobranie.
-  const known = new Set(sessions.map(session => String(session.id)));
-  return sets.some(set => !known.has(String(set.session_id)));
-}
 
 // Osobne wystąpienia i nazwy w jednym treningu zachowują własną numerację serii.
 function reportedBlocks(sets) {
