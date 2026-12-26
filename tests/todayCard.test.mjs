@@ -142,7 +142,7 @@ test('postęp biegowy jest rozpoczęty dopiero po odhaczeniu etapu', async () =>
   assert.equal(await isWorkoutStarted(store, plan), true);
 });
 
-const pain = (date, pain_report, key = date) => ({ key, date, s: { pain_report } });
+const pain = (date, pain_report, key = date, status = 'completed') => ({ key, date, status, s: { pain_report } });
 
 test('raport bólu jest aktualny przez 14 dni kalendarzowych razem z dzisiejszym', () => {
   assert.equal(recentPain([pain('2026-12-13', 'kolano 3/10')], today).date, '2026-12-13');
@@ -165,4 +165,15 @@ test('najnowszy dzień pokazuje wszystkie swoje raporty bez zmiany treści', () 
 
 test('raport bez prawidłowej daty nie jest pokazany jako aktualny', () => {
   for (const date of [null, '', '2026-12', '2026-12-2x', '2026-12-32', '24.12.2026']) assert.equal(recentPain([pain(date, '4/10')], today), null, String(date));
+});
+
+test('ból z treningu wykonanego częściowo jest pokazany i oznaczony', () => {
+  const result = recentPain([pain('2026-12-23', '0/10', 'a'), pain('2026-12-25', 'kolano 5/10', 'b', 'partial')], today);
+  assert.deepEqual([result.date, result.none, result.reports.map(item => [item.row.key, item.partial])], ['2026-12-25', false, [['b', true]]]);
+  assert.equal(recentPain([pain('2026-12-25', '4/10')], today).reports[0].partial, false);
+  assert.equal(recentPain([pain('2026-12-12', '5/10', 'b', 'partial')], today), null);
+});
+
+test('sesja zaplanowana, pominięta lub bez statusu nie jest źródłem raportu bólu', () => {
+  for (const status of ['planned', 'skipped', 'cancelled', null]) assert.equal(recentPain([pain(today, '5/10', 'x', status)], today), null, String(status));
 });

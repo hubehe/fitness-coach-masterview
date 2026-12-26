@@ -53,10 +53,11 @@ const calendarDate = value => {
 };
 
 // Zaakceptowane okno: dzisiaj i 13 poprzednich dni. Wszystkie raporty najnowszego dnia zostają razem.
+// Trening przerwany lub skrócony też się liczy, bo ból mógł być tego powodem.
 export function recentPain(rows, today) {
-  const recent = rows.filter(row => painText(row.s) && calendarDate(row.date) && inRange(row.date, 14, today));
+  const recent = rows.filter(row => ['completed', 'partial'].includes(row.status) && painText(row.s) && calendarDate(row.date) && inRange(row.date, 14, today));
   if (!recent.length) return null;
   const date = recent.reduce((latest, row) => row.date > latest ? row.date : latest, '');
-  const reports = recent.filter(row => row.date === date).map(row => ({ row, text: painText(row.s) }));
+  const reports = recent.filter(row => row.date === date).map(row => ({ row, text: painText(row.s), partial: row.status === 'partial' }));
   return { date, reports, none: reports.every(report => explicitZero(report.text)) };
 }
