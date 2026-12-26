@@ -5,7 +5,8 @@ import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStat
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {parsePrescription} from './v3-prescription.js';
 import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
-import {reportCopy,setActions,strengthView} from './v3-strength-view.js';
+import {exerciseHistory,historyIncomplete} from './v3-history.js';
+import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
 import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
@@ -296,7 +297,7 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   if(workout&&workout.plan===entry?.plan&&workout.back===back&&entry.status==="pending")return;
   // Odświeżenie danych bez zmiany planu siłowego nie przerywa wpisywania wyniku.
   const samePlan=["plan_date","slot","kind","title","instructions"].every(key=>workout?.plan[key]===entry?.plan[key]);
-  if(workout?.items&&workout.back===back&&entry?.status==="pending"&&samePlan)return;
+  if(workout?.items&&workout.back===back&&entry?.status==="pending"&&samePlan)return refreshHistory();
   const parsed=parsePrescription(entry?.plan.instructions);
   const stages=state.signedIn?workoutStages(entry,parsed):[];
   const items=state.signedIn?strengthItems(entry,parsed):[];
@@ -335,10 +336,15 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
    <p class="small">Szkic istnieje tylko w tej karcie przeglądarki. Możesz go skopiować do czatu 02.</p>
    ${previous.map(text=>`<div class="block">${prescriptionText(text)}${reportCopy(text,"saved","Skopiuj szkic")}</div>`).join("")}</section>`;
  }
+ const strengthHistory=({title})=>historyView(exerciseHistory(title,rows,workout.plan.plan_date),historyIncomplete(data),workout.ui.open,value=>esc(renderDate(value)));
+ function refreshHistory(){
+  const place=$("strength-history");
+  if(place)place.innerHTML=strengthHistory(workout.items[workout.progress.state.item]);
+ }
  function paintStrength(focusId,behavior="start"){
   const {ui,progress}=workout;
   $("view").innerHTML=strengthView(workout,progress,ui,{
-   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,
+   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,
   });
   const target=$(focusId);
   target?.focus({preventScroll:true});

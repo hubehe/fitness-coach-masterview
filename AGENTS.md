@@ -7,7 +7,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 
 ## Stan systemu (sprawdzony 24.12.2026)
 
-- Frontend: `index.html`, `assets/v3.js` (widoki, API, logowanie), `assets/v3-state.js` (sesja i stan danych), `assets/v3-model.js` (logika i obliczenia), `assets/v3-plan.js` (plan i rozliczanie realizacji), `assets/v3-prescription.js` (interpretacja instrukcji APH PLAN V1), `assets/v3-workout.js` (etapy i lokalny zapis postępu), `assets/v3-strength.js` (ćwiczenia, serie i szkic wykonania treningu siłowego), `assets/v3-strength-view.js` (widok trybu siłowego), `assets/v3-format.js` (formatowanie widoków) i `assets/v3.css`. Bez frameworka i bez kroku budowania.
+- Frontend: `index.html`, `assets/v3.js` (widoki, API, logowanie), `assets/v3-state.js` (sesja i stan danych), `assets/v3-model.js` (logika i obliczenia), `assets/v3-plan.js` (plan i rozliczanie realizacji), `assets/v3-prescription.js` (interpretacja instrukcji APH PLAN V1), `assets/v3-workout.js` (etapy i lokalny zapis postępu), `assets/v3-strength.js` (ćwiczenia, serie i szkic wykonania treningu siłowego), `assets/v3-strength-view.js` (widok trybu siłowego), `assets/v3-history.js` (poprzednie wykonania ćwiczenia w trybie siłowym), `assets/v3-format.js` (formatowanie widoków) i `assets/v3.css`. Bez frameworka i bez kroku budowania.
 - Hosting: GitHub Pages. Repozytorium jest publiczne, a zmiana na `main` trafia na produkcję.
 - Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
 - Kod funkcji, schemat bazy, reguły RLS i synchronizacja z Garminem nie są w tym repozytorium.

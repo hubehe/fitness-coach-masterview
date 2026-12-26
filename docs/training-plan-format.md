@@ -95,6 +95,8 @@ Każdą serię można odhaczyć bez wyniku, potwierdzić zgodnie z planem, zapis
 
 Szkic wykonania istnieje tylko w bieżącej karcie przeglądarki. Nie trafia do bazy, nie zmienia statusu jednostki ani statystyk. Podsumowanie można skopiować do czatu 02. Po zmianie instrukcji odhaczone serie nie przechodzą na nową wersję, ale tekst wcześniejszego wykonania pozostaje do skopiowania.
 
+Przy ćwiczeniu widać poprzednie wykonanie: do trzech wcześniejszych treningów z raportów. Dopasowanie opiera się na nazwie, dlatego używaj w planie tej samej nazwy co w raportach. Inna pisownia, np. „Hip thrust” i „hip thrust”, może oznaczać brak historii. Aplikacja nie łączy podobnych nazw samodzielnie.
+
 ## Przykłady syntetyczne
 
 Liczby pokazują sposób zapisu pól. Nie stanowią uniwersalnych zaleceń treningowych.

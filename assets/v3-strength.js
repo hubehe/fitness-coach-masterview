@@ -4,6 +4,7 @@ const strengthKinds = new Set(['lower', 'upper', 'strength', 'power']);
 const maxSets = 30;
 const maxNote = 2000;
 const maxInput = 20;
+export const unnamedExercise = 'Ćwiczenie';
 
 // Odczyt sekcji [ĆWICZENIE]. Interpretujemy wyłącznie zapis opisany w docs/training-plan-format.md.
 // Wszystko inne zostaje tekstem trenera.
@@ -25,7 +26,7 @@ const labels = new Map([
 ]);
 
 const toNumber = text => Number(text.replace(',', '.'));
-const decimal = value => value.toLocaleString('pl-PL', { useGrouping: false, maximumFractionDigits: 3 });
+export const decimal = value => value.toLocaleString('pl-PL', { useGrouping: false, maximumFractionDigits: 3 });
 
 function parseLoad(text) {
   if (bodyweightPattern.test(text)) return { text, kind: 'bodyweight', value: null };
@@ -85,7 +86,7 @@ export function parseExercise(text) {
     return key ? { key, value: match[2].trim() } : null;
   };
   const isSeries = line => /^seri[ae]\b[^:]*:/iu.test(line);
-  const description = { type: 'block', exercise: true, title: 'Ćwiczenie', text };
+  const description = { type: 'block', exercise: true, title: unnamedExercise, text };
   if (isSeries(title) || sharedPattern.test(normalize(title)) || labelOf(title)) return description;
   description.title = title;
   description.text = lines.slice(first + 1).join('\n').trim();
