@@ -395,3 +395,20 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .coverage{margin-top:10px}
 .metrics+.coverage{margin-top:14px}
 @media(max-width:760px){.range{flex-wrap:wrap}}
+
+/* Wykresy z osią czasu. Podpisy są poza SVG, więc nie maleją razem z ekranem. */
+.time-chart{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;margin:14px 0 6px;font-size:12px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums}
+.chart-unit{grid-column:1/-1}
+.chart-values{position:relative;min-width:34px;height:200px;margin:8px 0}
+.chart-values span{position:absolute;right:0;transform:translateY(-50%);white-space:nowrap}
+.chart-area{position:relative;height:200px;margin:8px 5px}
+.chart-area svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.chart-area line{stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.chart-area .axis{stroke:var(--line);stroke-width:1}
+.chart-area i{position:absolute;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px var(--surface)}
+.chart-dates{grid-column:2;position:relative;height:14px;margin:0 5px}
+.chart-dates span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.chart-dates .first{transform:none}
+.chart-dates .last{transform:translateX(-100%)}
+@media(max-width:760px){.chart-dates .wide{display:none}}
+@media(min-width:761px){.chart-values,.chart-area{height:230px}}
