@@ -1,5 +1,5 @@
-import { esc, num } from './v3-model.js';
-import { formatSegmentDuration } from './v3-format.js';
+import { esc } from './v3-model.js';
+import { setColumns } from './v3-sets.js';
 import {
   actualText, decimal, draftProgress, exactPlan, fieldValues, hasResult, itemOrder, itemProgress,
   pendingInput, plannedText, positions, readInput, setLabel, setRecord, strengthReport, strengthSummary,
@@ -122,18 +122,15 @@ function itemList(state, items, reordering) {
 }
 
 const noData = '<span aria-label="brak danych">—</span>';
-const reported = (value, unit = '') => num(value) === null ? noData : `${decimal(num(value))}${unit}`;
-
 function historyTable({ name, sets }, title, several) {
-  const timed = sets.some(set => num(set.duration_seconds) !== null);
-  const rows = sets.map(set => `<tr><th scope="row">${reported(set.set_number)}</th><td>${reported(set.load_kg, ' kg')}</td>
-   <td>${reported(set.repetitions)}</td><td>${reported(set.rpe)}</td>${
-    timed ? `<td>${num(set.duration_seconds) === null ? noData : esc(formatSegmentDuration(set.duration_seconds))}</td>` : ''}</tr>${
-    set.reported_notes ? `<tr class="history-note"><td colspan="${timed ? 5 : 4}">Notatka: ${esc(set.reported_notes)}</td></tr>` : ''}`).join('');
+  const columns = setColumns(sets);
+  const cell = (value, i) => i ? `<td>${value === null ? noData : esc(value)}</td>` : `<th scope="row">${value === null ? noData : esc(value)}</th>`;
+  const rows = sets.map(set => `<tr>${columns.map((column, i) => cell(column.value(set), i)).join('')}</tr>${
+    set.reported_notes ? `<tr class="history-note"><td colspan="${columns.length}">Notatka: ${esc(set.reported_notes)}</td></tr>` : ''}`).join('');
   // Inna nazwa w raporcie pokazuje, co połączyła dotychczasowa normalizacja.
   const named = several || name.toLowerCase() !== title.trim().toLowerCase();
   return `${named ? `<p class="small">Nazwa w raporcie: ${esc(name)}</p>` : ''}<table class="history-table">
-   <thead><tr><th scope="col">Seria</th><th scope="col">Ciężar</th><th scope="col">Powt.</th><th scope="col">RPE serii</th>${timed ? '<th scope="col">Czas</th>' : ''}</tr></thead>
+   <thead><tr>${columns.map(({ label }) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
    <tbody>${rows}</tbody></table>`;
 }
 

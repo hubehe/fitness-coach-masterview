@@ -1,5 +1,3 @@
-import { num } from './v3-model.js';
-
 // Kolejność sekcji zależy od rodzaju sesji: najpierw to, co rozstrzyga o ocenie wykonania.
 export function detailSections(row) {
   const halves = row.a?.segments?.length || (row.kind === 'match' && row.a) ? ['halves'] : [];
@@ -25,10 +23,7 @@ export function recordedExercises(sets) {
     if (!exercises.has(set.exercise_name)) exercises.set(set.exercise_name, []);
     exercises.get(set.exercise_name).push(set);
   }
-  return [...exercises].map(([name, items]) => {
-    const timed = items.some(set => num(set.duration_seconds) !== null);
-    return { name, sets: items, timed, repeated: !timed || items.some(set => num(set.repetitions) !== null) };
-  });
+  return [...exercises].map(([name, sets]) => ({ name, sets }));
 }
 
 export const lapLength = lap => lap ? Math.max(0, Math.floor((lap.end - lap.start) / 1000)) : 0;

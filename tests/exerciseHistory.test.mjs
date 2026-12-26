@@ -78,7 +78,7 @@ test('czas i notatka pojawiają się tylko, gdy są w raporcie', () => {
   const html = view(history('Copenhagen plank', {
     sessions: squat.sessions, sets: [{ ...set, duration_seconds: 20, reported_notes: 'na stronę' }],
   }));
-  assert.deepEqual(cells(html)[0], ['1', '—', '—', '7', '20 s']);
+  assert.deepEqual(cells(html)[0], ['1', '—', '20 s', '7']);
   assert.match(html, /Notatka: na stronę/);
   assert.ok(!/Czas|Notatka/.test(view(history('Back squat', squat))));
 });

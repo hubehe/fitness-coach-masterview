@@ -245,8 +245,8 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .exercise-title .star span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .exercise-title .star{min-width:44px;font-size:20px}
  .favorites{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- #exercise-result .readout{grid-template-columns:1fr 1.15fr 1fr;gap:8px 12px}
- #exercise-result .readout div{display:flex;flex-direction:column;justify-content:space-between;padding-top:0}
+ #exercise-result .readout{grid-template-columns:1fr 1fr;gap:8px 12px}
+ #exercise-result .readout div{padding-top:0}
 }
 
 /* Ostatni spokojny bieg */
@@ -351,10 +351,10 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .exercise-log .section-title{margin-bottom:2px;flex-wrap:nowrap}
 .exercise-log h3{overflow-wrap:anywhere}
 .exercise-log .section-title .small{flex:none}
-.exercise-log .table td{padding:8px 10px 8px 0;font-size:15px}
-.exercise-log .table th{padding:6px 10px 6px 0}
-.exercise-log .table th,.exercise-log .table td{width:25%}
-.exercise-log .table th:first-child,.exercise-log .table td:first-child{width:15%}
+.set-list .table td{padding:8px 10px 8px 0;font-size:15px}
+.set-list .table th{padding:6px 10px 6px 0}
+.set-list .table th,.set-list .table td{width:25%}
+.set-list .table th:first-child,.set-list .table td:first-child{width:15%}
 .detail-kind summary{cursor:pointer;min-height:44px;padding:10px 0;overflow-wrap:anywhere}
 .detail-kind{padding-top:8px;padding-bottom:8px}
 .detail-head+.detail-kind{margin-top:18px}
@@ -380,3 +380,8 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #accountEmail[hidden]+#setPassword{margin-top:16px}
 .account-exit{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .account-exit p{margin-top:10px}
+
+/* Wynik ostatniego wykonania */
+#exercise-result .readout{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+#exercise-result .readout strong{overflow-wrap:anywhere}
+#exercise-result .readout .foot{margin:4px 0 0}

@@ -40,5 +40,4 @@ test('lista ćwiczeń zachowuje wszystkie serie i kolejność', () => {
   const sets = [set('Plank', 2, 1, { duration_seconds: 20 }), set('Back squat', 1, 2, { repetitions: 4 }), set('Back squat', 1, 1, { repetitions: 0 }), set('Bez danych', 3, 1)];
   const exercises = recordedExercises(sets);
   assert.deepEqual(exercises.map(item => [item.name, item.sets.map(x => x.set_number)]), [['Back squat', [1, 2]], ['Plank', [1]], ['Bez danych', [1]]]);
-  assert.deepEqual(exercises.map(item => [item.repeated, item.timed]), [[true, false], [false, true], [true, false]]);
 });
