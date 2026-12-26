@@ -1,5 +1,5 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.58.0';
-import {types,num,fmt,mean,sum,time as formatClock,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise} from './v3-model.js';
+import {types,num,fmt,mean,sum,time as formatClock,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise} from './v3-model.js';
 import {createDashboard,canEditPreferences,hasClassificationSources,classifiedCount} from './v3-state.js';
 import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,activityStatusLabel,hrvStatusLabel} from './v3-format.js';
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
@@ -15,10 +15,10 @@ import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalDefaults,
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
 import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-account.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
-import {detailSections,fitChoiceFrom,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
+import {detailSections,fitChoiceFrom,fitSelectionFor,halvesNote,lapLength,partNames,recordedExercises} from './v3-detail.js';
 import {volume} from './v3-analytics.js';
 import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
-import {matchPortion,matchView,meetings,orderUnknown} from './v3-matches.js';
+import {matchPortion,matchReport,matchView,meetings,orderUnknown} from './v3-matches.js';
 import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
@@ -847,11 +847,11 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    `<span class="small">${formatCount(exercises.length,"exercise")} · ${formatCount(r.sets.length,"set")}</span>`);
  }
  function halvesView(r){
-  const halves=r.a.segments??[],note=halvesNote(r);
-  const row=(label,value)=>tr([esc(label),...halves.map(value)]);
-  return section("Zapis meczu · połowy",box((note?`<p class="small warn">${note}</p>`:"")+(halves.length?table(["",...halves.map((_,i)=>halves.length>1?"Połowa "+(i+1):"Dostępna część")],
+  const halves=r.a.segments??[],note=halvesNote(r),missing=missingParts(r.a);
+  const row=(label,value)=>tr([esc(label),...halves.map(value),...Array(missing).fill("—")]);
+  return section(r.group==="match"?"Zapis meczu · połowy":"Części zapisu",box((note?`<p class="small warn">${note}</p>`:"")+(halves.length?table(["",...partNames(r),...Array(missing).fill("Brak zapisu")],
    row("Czas",x=>esc(formatDuration(x.duration_s)))+row("Dystans",x=>num(x.distance_m)===null?"—":fmt(x.distance_m/1000,2)+" km")
-   +row("Średnie HR",x=>measured(x.average_hr_bpm,v=>fmt(v)+" bpm"))+row("Obciążenie Garmin",x=>fmt(x.training_load,1))):"")));
+   +row("Średnie HR",x=>measured(x.average_hr_bpm,v=>fmt(v)+" bpm"))+row("Maks. HR",x=>measured(x.max_hr_bpm,v=>fmt(v)+" bpm"))+row("Obciążenie Garmin",x=>fmt(x.training_load,1))):"")));
  }
  function classificationView(r){
   const options=Object.entries(types).map(([v,t])=>`<option value="${v}" ${v===r.kind?"selected":""}>${esc(t[0])}</option>`).join("");
@@ -876,12 +876,16 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    ${linkedPlans.map(({plan})=>`<p><a class="detail-plan" href="${esc(planHref(plan,schedule.entries))}">Plan · ${esc(plan.title||renderDate(plan.plan_date))}</a></p>`).join("")}</div>`;
   // Wartość uzupełniona z raportu nie jest częścią zapisu Garmin.
   const reported=field=>a&&a[field]==null?fromReport:"",km=value=>value===null?["—",""]:[fmt(value/1000,2),"km"],bpm=value=>[fmt(value),num(value)===null?"":"bpm"];
+  // Raport meczu nie zastępuje pomiaru, a suma bez jednej z części nie jest wynikiem meczu.
+  const match=r.group==="match"&&a,duration=match?num(a.duration_s):r.duration,distance=match?num(a.distance_m):r.distance,report=match?matchReport([r]):"";
+  const partly=field=>a?.segments?.some(x=>num(x[field])!==null)&&num(a[field])===null?"Tylko część pomiarów, patrz niżej":"";
+  const origin=(field,value)=>partly(field)||(value===null?"":reported(field));
   const views={
    sets:()=>setsView(r),
    halves:()=>halvesView(r),
-   record:()=>section(a?wholeRecord:fromReport,metrics([["Czas",formatDuration(r.duration),"",r.duration===null?"":reported("duration_s")],
-    ...(r.group==="strength"&&r.distance===null?[]:[["Dystans",...km(r.distance),r.distance===null?"":reported("distance_m")]]),
-    ["Średnie HR",...bpm(a?.average_hr_bpm),""],[rpeSessionLabel,fmt(r.rpe,1),r.rpe===null?"":"/10","Raport zawodnika"]]),a?'<span class="small">Cała aktywność, nie zawsze sama część główna</span>':""),
+   record:()=>section(a?wholeRecord:fromReport,metrics([["Czas",formatDuration(duration),"",origin("duration_s",duration)],
+    ...(r.group==="strength"&&distance===null?[]:[["Dystans",...km(distance),origin("distance_m",distance)]]),
+    ["Średnie HR",...bpm(a?.average_hr_bpm),partly("average_hr_bpm")],[rpeSessionLabel,fmt(r.rpe,1),r.rpe===null?"":"/10","Raport zawodnika"]])+(report?`<p class="small coverage">${esc(report)}</p>`:""),a?'<span class="small">Cała aktywność, nie zawsze sama część główna</span>':""),
    lap:()=>{
     const range=r.kind==="easy"&&r.summary.timeInRange,share=range&&sampleShare(range.inside,range.valid);
     return section(lapScope(r.summary),metrics([["Czas",formatSegmentDuration(s.seconds),"",""],["Dystans",...km(num(s.distance)),""],["Średnie HR",...bpm(s.hr),""],["Tempo",pace(s.seconds/(s.distance/1000)),"",""]])

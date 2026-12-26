@@ -77,6 +77,7 @@ Podaj też: zmienione pliki, wynik testów, czego nie sprawdzono, znane ogranicz
 - [ ] Brak potwierdzonej kopii zapasowej i próby odtworzenia prawdziwej bazy.
 - [x] `compareExercise` uwzględnia spadek, wzrost i brak zmiany względem najbliższej wcześniejszej porównywalnej sesji.
 - [ ] `canonical` rozdziela historię tego samego ćwiczenia („Romanian deadlift” i „Rumuński martwy ciąg”, „Hip thrust” i „hip thrust”).
+- [x] Wynik całego meczu powstaje tylko z kompletu pomiarów ze wszystkich części. Pilnuje tego też `sessions` w `assets/v3-model.js`, bo produkcyjna funkcja nadal liczy brak jako zero.
 - [ ] Dziennik, Siła i moc oraz Analityka dobierają starszą historię, ale dopiero po wdrożeniu nowej wersji funkcji `fitness-dashboard`. Do tego czasu działają limity i ostrzeżenia. Bieganie, Szybkość i Sędzia korzystają z tego, co już pobrano.
 - [ ] Strefa easy 130–145 bpm wpisana na stałe w kilku miejscach kodu.
 - [x] README opisuje aktualną architekturę, uruchomienie i wdrożenie.
