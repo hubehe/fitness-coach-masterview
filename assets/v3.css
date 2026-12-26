@@ -428,3 +428,17 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .chart-steps [aria-disabled=true]{opacity:.4}
 /* Skrajne pomiary leżą na krawędzi, więc pole dotyku sięga poza nią. */
 .chart-area:before{content:"";position:absolute;inset:-10px -14px}
+
+/* Mecze w zakładce Sędzia */
+.match{padding:14px 0;border-top:1px solid var(--line)}
+.match-head p{margin:0}
+.match-head h4{margin:2px 0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.match-values{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px 14px;margin:12px 0}
+.match-values dt{font-size:12px;color:var(--muted)}
+.match-values dd{margin:2px 0 0;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.match-values small{display:block;font-size:12px;font-weight:400;color:var(--warning)}
+.match-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 16px}
+.match-foot p{margin:0}
+.match-links{display:flex;flex-wrap:wrap;gap:0 18px}
+.match-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent)}
+@media(max-width:760px){.match-values{grid-template-columns:repeat(3,minmax(0,1fr))}.match-values>:last-child{grid-column:span 2}}

@@ -16,6 +16,7 @@ import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-ac
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
 import {volume} from './v3-analytics.js';
+import {matchPortion,matchView,meetings,orderUnknown} from './v3-matches.js';
 import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
@@ -51,7 +52,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   })
  });
  const {state}=dashboard;
- let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,charts=new Map(),chartPicks={},fitState=null,fitChoice=null,fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null;
+ let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,matchCount=matchPortion,charts=new Map(),chartPicks={},fitState=null,fitChoice=null,fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null;
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
@@ -692,9 +693,17 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +section("Sprinty i technika",box(categoryList(rs,"Brak sklasyfikowanych sprintów.")+coverageNote(["activities","sessions"],90)))
    +'<p class="section"><a href="#referee">Mecze i testy sędziowskie →</a></p>';
  }
- function referee(){const rs=period(90).filter(x=>x.group==="match");
+ function referee(){
+  const found=meetings(rows),shown=found.slice(0,matchCount),rest=found.length-shown.length;
+  const view=x=>matchView(x,{formatDate:renderDate,href:sessionHref,planTitle:schedule.entries.find(e=>x.parts.some(r=>r.key===e.session?.key))?.plan.title??""});
+  const [latest,...earlier]=shown;
+  const list=!latest?empty(classificationPartial()?"Brak meczów w dostępnej klasyfikacji.":"Brak meczów w pobranych danych.")
+   :`<h3>Ostatni mecz</h3>${orderUnknown(found)?'<p class="small">Tego dnia był też inny mecz, a dane nie pozwalają ustalić, który był ostatni.</p>':""}${view(latest)}`
+    +(earlier.length?`<h3>Wcześniejsze mecze</h3><div class="match-list">${earlier.map(view).join("")}</div>`:"")
+    +(rest?`<div class="journal-more"><button data-action="match-more">Pokaż kolejne ${fmt(Math.min(matchPortion,rest))}</button><span class="small">Widoczne ${fmt(shown.length)} z ${fmt(found.length)}</span></div>`:"")
+    +'<p class="chart-caption">Czas aktywności pochodzi z zegarka lub raportu i nie jest oficjalnym czasem meczu. „—” oznacza brak pomiaru.</p>';
   return titleText("Sędzia","Mecze i testy sędziowskie z dostępnych danych.")
-   +section("Mecze",box(categoryList(rs,"Brak meczów w pobranych danych z ostatnich 90 dni.")+coverageNote(["activities","sessions"],90)),`<span class="small">Ostatnie 90 dni · ${classificationPartial()&&!rs.length?"—":formatCount(rs.length,"match")}</span>`)
+   +section("Mecze",box(classificationNotice()+list+coverageNote(["activities","sessions"])),`<span class="small">Wszystkie pobrane · ${classificationPartial()&&!found.length?"—":formatCount(found.length,"match")}</span>`)
    +section("Testy sędziowskie",box(`<div class="readout"><div><small>Sprint</small><strong>6 × 40 m</strong><small>Wyniki pomiarowe nieuzupełnione</small></div><div><small>Interwały</small><strong>48 × 75 m</strong><small>15 s biegu / 18 s marszu na 25 m · protokół roboczy</small></div></div><p class="small">Nie wyliczamy oficjalnych czasów sprintów z chwilowych odczytów GPS. Rejestracja poszczególnych prób i konfiguracja norm zaliczenia należą do kolejnego etapu.</p>`));
  }
  function strengthSelection(){
@@ -923,7 +932,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   data=null;meta=null;rows=[];activeSession=null;
   fitCache.clear();fitState=null;fitChoice=null;missingExercise="";pressed=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
-  exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;charts.clear();chartPicks={};
+  exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   if(dialog.open)dialog.close();
   $("loginForm").reset();clearAccountForms();
@@ -1024,6 +1033,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   strength:[()=>({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
   running:[()=>({chartPicks,runDays,band}),v=>{({chartPicks,runDays,band}=v);}],
   recovery:[()=>({chartPicks,recDays}),v=>{({chartPicks,recDays}=v);}],
+  referee:[()=>({matchCount}),v=>{({matchCount}=v);}],
   planner:[()=>({planOffset,planRolling}),v=>{({planOffset,planRolling}=v);}],
  };
  // Ta sama sesja może mieć link w wykresie, tabeli i historii. Każde z tych miejsc jest osobne.
@@ -1182,6 +1192,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="plan-select")return selectPlanLocation(value);
   if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
   if(action==="chart-step")return stepChart(target,Number(value));
+  if(action==="match-more"){const seen=matchCount;matchCount+=matchPortion;render();return $("view").querySelectorAll(".match")[seen]?.querySelector("a").focus({preventScroll:true});}
   if(action.startsWith("journal-"))return journalAction(action.slice(8),b.dataset);
   if(action==="exercise")return chooseExercise(name,b.dataset.source);
   if(action==="exercise-browse")return browseExercises();
