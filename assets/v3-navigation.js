@@ -98,7 +98,8 @@ const labels = {
 };
 
 export function returnLabel({ view, anchor } = {}) {
-  const exercise = view?.page === 'strength' && view.settings?.exercise;
+  // Przy jedynym dopasowaniu wyszukiwania widać inne ćwiczenie niż zatwierdzone.
+  const exercise = view?.page === 'strength' && (view.settings?.shown || view.settings?.exercise);
   if (exercise && anchor?.region === exercise) return `Wróć do historii ćwiczenia: ${exercise}`;
   return labels[view?.page] ?? labels.training;
 }
