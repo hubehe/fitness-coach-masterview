@@ -6,7 +6,7 @@ import { newestFirst } from './v3-running.js';
 export const portion = 30;
 export const customPeriod = 'custom';
 export const periods = [[7, '7 dni'], [14, '14 dni'], [28, '28 dni'], [90, '90 dni'], [180, '180 dni'], [365, '365 dni'], [customPeriod, 'Własny zakres']];
-export const groups = [['all', 'Wszystkie'], ['endurance', 'Biegi'], ['speed', 'Szybkość'], ['strength', 'Siła'], ['match', 'Mecze'], ['recovery', 'Mobilność'], ['other', 'Inne']];
+export const groups = [['all', 'Wszystkie'], ['endurance', 'Biegi'], ['speed', 'Szybkość'], ['strength', 'Siła'], ['match', 'Mecze'], ['recovery', 'Mobilność / regeneracja'], ['other', 'Inne']];
 export const journalDefaults = { search: '', period: 28, from: '', to: '', group: 'all', status: 'all', count: portion };
 
 // Limity pobierania po stronie API.
