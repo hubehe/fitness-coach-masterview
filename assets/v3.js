@@ -7,7 +7,8 @@ import {parsePrescription} from './v3-prescription.js';
 import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {exerciseHistory,historyIncomplete} from './v3-history.js';
 import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
-import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
+import {daySummary,isLongText,latestMeasure,priorityText,selectToday,unitActions} from './v3-today.js';
+import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
  const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
@@ -37,7 +38,7 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
  });
  const {state}=dashboard;
  const knownPages=new Set(nav.map(n=>n[0]));
- let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",trainingFilter="all",strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null;
+ let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",trainingFilter="all",strengthDays=180,runDays=90,recDays=28,overviewDays=7,trainingDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null;
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
@@ -45,14 +46,15 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
  }
  const renderDate=d=>d?date(d)+"."+String(d).slice(0,4):"—";
  const titleText=(name,sub,extra="")=>`<div class="page-head"><div><div class="eyebrow">Athlete Performance Hub / 03</div><h1>${esc(name)}</h1><p>${esc(sub)}</p></div>${extra}</div>`;
- const range=(name,opts,value)=>`<div class="range" role="group" aria-label="Zakres dat">${opts.map(([n,l])=>`<button data-action="range" data-target="${name}" data-value="${n}" aria-pressed="${n===value}">${esc(l)}</button>`).join("")}</div>`;
+ const periodOptions=[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"]];
+ const range=(name,opts,value,label="Zakres dat")=>`<div class="range" role="group" aria-label="${label}">${opts.map(([n,l])=>`<button data-action="range" data-target="${name}" data-value="${n}" aria-pressed="${n===value}">${esc(l)}</button>`).join("")}</div>`;
  const section=(name,body,aside="")=>`<section class="section"><div class="section-title"><h2>${esc(name)}</h2>${aside}</div>${body}</section>`;
  const box=(body)=>`<div class="block">${body}</div>`;
  const empty=(v)=>`<p class="empty">${esc(v)}</p>`;
  const metrics=(values)=>`<div class="metrics">${values.map(([l,v,u,f])=>`<div class="metric"><div class="eyebrow">${esc(l)}</div><span class="value">${esc(v)}${u?` <span class="unit">${esc(u)}</span>`:""}</span><div class="foot">${esc(f||"")}</div></div>`).join("")}</div>`;
  const table=(headers,trs)=>`<div class="tablewrap"><table class="table"><thead><tr>${headers.map(x=>`<th scope="col">${esc(x)}</th>`).join("")}</tr></thead><tbody>${trs}</tbody></table></div>`;
  const tr=cells=>`<tr>${cells.map(c=>`<td>${c}</td>`).join("")}</tr>`;
- const link=(r,txt)=>`<a href="#session/${encodeURIComponent(r.key)}">${esc(txt||r.name)}</a>`;
+ const link=(r,txt,className="")=>`<a${className?` class="${className}"`:""} href="#session/${encodeURIComponent(r.key)}">${esc(txt||r.name)}</a>`;
  const rpeSessionLabel="Odczuwany wysiłek (RPE sesji)";
  const sessionRow=r=>{
   const lap=r.summary?.lap;
@@ -123,21 +125,21 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   unconfirmed:"Brak potwierdzenia",uncertain:"Realizacja nieustalona",cancelled:"Odwołano",rest:"Odpoczynek",
  };
  const confirmedReport=session=>["completed","partial"].includes(session?.s?.status);
- function reportLink({plan,session}){
+ function reportLink({plan,session},className=""){
   if(!session)return "";
   const reportDate=session.date&&session.date!==plan.plan_date?" z "+date(session.date):"";
-  return link(session,(confirmedReport(session)?"Zobacz wykonanie":"Otwórz raport")+reportDate);
+  return link(session,(confirmedReport(session)?"Zobacz wykonanie":"Otwórz raport")+reportDate,className);
  }
- function planEntry(entry,{selection=false,selected=false,otherDate=false}={}){
+ function planEntry(entry,{selection=false,selected=false,otherDate=false,compact=false}={}){
   const {plan,status}=entry;
   const href=planHref(plan,schedule.entries);
   const title=plan.title||fulfillmentLabels[status];
-  const info=[plan.duration_label,plan.intensity].filter(Boolean).map(esc).join(" · ");
+  const info=compact?"":[plan.duration_label,plan.intensity].filter(Boolean).map(esc).join(" · ");
   const control=selection?`<button data-action="plan-select" data-value="${esc(href)}" aria-pressed="${selected}">${esc(title)}</button>`:
    `<a class="agenda-title" href="${esc(href)}" aria-label="${esc("Plan · "+title)}">${esc(title)}</a>`;
   return `<li class="agenda-item"><span class="agenda-status">${esc(fulfillmentLabels[status])}</span>${control}
    ${otherDate?`<span class="small">Plan z ${esc(date(plan.plan_date))}</span>`:""}
-   ${info?`<span class="small">${info}</span>`:""}${reportLink(entry)}</li>`;
+   ${info?`<span class="small">${info}</span>`:""}${compact?"":reportLink(entry)}</li>`;
  }
  function activityEntry(r,showDuration=false){
   const status=activityStatusLabel(r);
@@ -146,14 +148,15 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
    ${showDuration&&r.duration!==null?`<span class="small">${esc(formatDuration(r.duration))}</span>`:""}</li>`;
  }
  const agenda=items=>items?`<ul class="agenda">${items}</ul>`:"";
- function week(today=day()){
+ // W Przeglądzie szczegóły dzisiejszych jednostek pokazuje karta Dzisiaj.
+ function week(today=day(),compactToday=false){
   const {start,end}=planPeriod(today,false,0);
   const demo=state.phase==="demo";
   const columns=Array.from({length:7},(_,i)=>{
    const d=day(i,start);
    const {planStatus,entries,activities,otherDayEntries}=scheduleDay(schedule,d);
    const outsideWeek=otherDayEntries.filter(({plan})=>plan.plan_date<start||plan.plan_date>end);
-   const items=entries.map(e=>planEntry(e)).join("")+
+   const items=entries.map(e=>planEntry(e,{compact:compactToday&&d===today})).join("")+
     outsideWeek.map(e=>planEntry(e,{otherDate:true})).join("")+activities.map(r=>activityEntry(r)).join("");
    const message=!demo&&schedule.available&&planStatus==="empty"?planMessages.empty:!items?"—":"";
    return `<div class="day${d===today?" today":""}" data-date="${d}"><div class="agenda-day">
@@ -163,17 +166,101 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   const warning=!demo&&!schedule.available?`<p class="notice">${planMessages.unavailable}. Historia aktywności jest dostępna.</p>`:"";
   return warning+`<div class="week schedule-week">${columns.join("")}</div>`;
  }
- function todayAgenda(today){
+ const planTitle=({plan,status})=>plan.title||(status==="rest"?"Dzień odpoczynku":"Trening bez nazwy");
+ const statusTag=status=>`<span class="agenda-status status-${status}">${esc(fulfillmentLabels[status])}</span>`;
+ function planAttributes(plan){
+  const attributes=[
+   ["Przewidywany czas",plan.duration_label],["Miejsce",plan.location],["Intensywność",plan.intensity],
+  ].filter(([,value])=>value!=null&&String(value).trim());
+  return attributes.length?`<dl class="prescription-meta">${attributes.map(([name,value])=>
+   `<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`:"";
+ }
+ function workoutHref(entry,parsed){
+  const href=planHref(entry.plan,schedule.entries);
+  return parsePlanTarget(href.slice(1))?.slot!=null&&(workoutStages(entry,parsed).length||strengthItems(entry,parsed).length)?
+   href.replace("#planner/","#workout/"):"";
+ }
+ function todayActions(entry,parsed){
+  const workoutLink=workoutHref(entry,parsed);
+  const links=unitActions(entry,Boolean(workoutLink)).map(({kind,label,primary})=>{
+   if(kind==="report")return reportLink(entry,`workout-link ${primary?"primary":"plain"}`);
+   const workout=kind==="workout";
+   return `<a class="workout-link ${primary?"primary":"plain"}" href="${esc(workout?workoutLink:planHref(entry.plan,schedule.entries))}"${
+    workout?` data-draft="${schedule.entries.indexOf(entry)}"`:""}>${workout?"Rozpocznij trening":label}</a>`;
+  });
+  return links.length?`<div class="today-actions">${links.join("")}</div>`:"";
+ }
+ function todayPriority(text){
+  if(!text)return "";
+  const body=prescriptionText(text);
+  return isLongText(text)?`<details class="today-priority"><summary><strong>Priorytet</strong><span class="today-preview">${esc(text)}</span><span class="today-more"></span></summary>${body}</details>`:
+   `<div class="today-priority"><strong>Priorytet</strong>${body}</div>`;
+ }
+ function todayUnit(entry){
+  const {plan,status}=entry;
+  const parsed=parsePrescription(plan.instructions);
+  const instructions=status==="rest"?prescriptionView(parsed).content:"";
+  return `<article class="today-unit" data-status="${status}">${statusTag(status)}
+   <h2>${esc(planTitle(entry))}</h2>${planAttributes(plan)}
+   ${["cancelled","rest"].includes(status)?"":todayPriority(priorityText(parsed))}
+   ${instructions?`<details class="workout-notes"><summary>Instrukcje trenera</summary>${instructions}</details>`:""}
+   ${todayActions(entry,parsed)}</article>`;
+ }
+ function todayRow(entry){
+  return `<li class="today-row" data-status="${entry.status}"><div>${statusTag(entry.status)}
+   <strong>${esc(planTitle(entry))}</strong>${entry.plan.duration_label?` <span class="small">${esc(entry.plan.duration_label)}</span>`:""}</div>
+   ${todayActions(entry,parsePrescription(entry.plan.instructions))}</li>`;
+ }
+ function todayCard(today){
   const {planStatus,entries,activities,otherDayEntries}=scheduleDay(schedule,today);
   const demo=state.phase==="demo";
-  const status=demo?"Plan treningowy jest dostępny po zalogowaniu.":planMessages[planStatus];
-  const retry=!demo&&planStatus==="unavailable"&&state.phase!=="refreshing"?retryButton:"";
-  const ordered=entries.slice().sort((a,b)=>Number(b.status==="pending")-Number(a.status==="pending"));
-  const planItems=agenda(ordered.map(entry=>planEntry(entry)).join(""));
-  const activityItems=agenda(otherDayEntries.map(e=>planEntry(e,{otherDate:true})).join("")+
+  const {main,others}=selectToday(entries);
+  let lead="";
+  if(main)lead=todayUnit(main);
+  else if(entries.length){
+   const {complete,counts}=daySummary(entries);
+   lead=`<h2>${complete?"Wykonano wszystkie jednostki":"Podsumowanie dnia"}</h2>
+    <p class="small">${counts.map(([status,count])=>`${esc(fulfillmentLabels[status])}: ${fmt(count)}`).join(" · ")}</p>`;
+  }else if(demo)lead='<h2>Dane przykładowe</h2><p class="muted">Plan treningowy jest dostępny po zalogowaniu.</p>';
+  else if(planStatus==="unavailable")lead=`<h2>${planMessages.unavailable}</h2>${state.phase==="refreshing"?"":retryButton}`;
+  else lead=`<h2>${planMessages.empty}</h2><div class="today-actions"><a class="workout-link plain" href="#planner">Zobacz plan tygodnia</a></div>`;
+  const rest=others.map(todayRow).join("");
+  const records=agenda(otherDayEntries.map(e=>planEntry(e,{otherDate:true})).join("")+
    activities.map(r=>activityEntry(r,true)).join(""));
-  return `${status?`<p class="day-plan-status">${status}</p>`:""}${retry}${planItems}
-   ${activityItems?`<h3>Pozostałe zapisy z dzisiaj</h3>${activityItems}`:""}`;
+  return `<section class="block today-card" aria-labelledby="today-heading">
+   <header><h1 id="today-heading">Dzisiaj</h1><p><time datetime="${esc(today)}">${weekday(today)}, ${esc(renderDate(today))}</time></p></header>
+   ${lead}${rest?`<section><h3>${main?"Pozostałe jednostki":"Jednostki"}</h3><ul class="today-list">${rest}</ul></section>`:""}
+   ${records?`<section><h3>Pozostałe zapisy z dzisiaj</h3>${records}</section>`:""}</section>`;
+ }
+ // Etykieta zależy od lokalnego szkicu. Odczyt niczego w nim nie zmienia.
+ async function markStartedWorkouts(){
+  const current=schedule;
+  await Promise.all([...$("view").querySelectorAll("a[data-draft]")].map(async link=>{
+   const {plan}=current.entries[Number(link.dataset.draft)];
+   const started=await Promise.all([workoutProgress,strengthDrafts].map(store=>isWorkoutStarted(store,plan)));
+   if(started.some(Boolean)&&link.isConnected)link.textContent="Kontynuuj trening";
+  }));
+ }
+ function recoverySummary(){
+  const nights=daily(3),week=daily(7);
+  const measured=(rs,key)=>rs.filter(r=>num(r[key])!==null).length;
+  const measure=(label,key,format,average)=>{
+   const latest=latestMeasure(data.daily||[],key);
+   return `<div><dt>${label}</dt><dd><strong>${latest?esc(format(latest.value)):"Brak pomiaru"}</strong>${
+    latest?`<span>Pomiar z ${esc(renderDate(latest.date))}</span>`:""}<span>${average}</span></dd></div>`;
+  };
+  const hrv=value=>fmt(value)+" ms";
+  const average=(name,value,format,count,total)=>`${name}: ${value===null?"—":esc(format(value))} (pomiary: ${count}/${total})`;
+  return `<section class="block today-recovery" aria-labelledby="recovery-heading"><div class="section-title"><h2 id="recovery-heading">Regeneracja</h2><a class="small" href="#recovery">Szczegóły →</a></div>
+   <dl>${measure("Sen","sleep_seconds",sleep,average("Średnia z 3 nocy",mean(nights.map(r=>r.sleep_seconds)),sleep,measured(nights,"sleep_seconds"),3))}
+   ${measure("Nocne HRV","hrv_last_night_ms",hrv,average("Średnia z 7 nocy",mean(week.map(r=>r.hrv_last_night_ms)),hrv,measured(week,"hrv_last_night_ms"),7))}</dl></section>`;
+ }
+ function periodSummary(){
+  const rs=period(overviewDays),load=rs.filter(r=>r.load!==null).length;
+  return `<section class="block today-period" aria-labelledby="period-heading"><div class="section-title"><h2 id="period-heading">Ostatnie ${overviewDays} dni</h2>${
+   range("overview",periodOptions,overviewDays,"Okres podsumowania")}</div>
+   <dl><div><dt>Sesje</dt><dd><strong>${rs.length}</strong><span>Bez duplikatów</span></dd></div>
+   <div><dt>Obciążenie Garmin</dt><dd><strong>${fmt(sum(rs.map(r=>r.load)),1)}</strong><span>Sesje z pomiarem: ${load}/${rs.length}</span></dd></div></dl></section>`;
  }
  function planSummary(totals){
   if(!totals)return "";
@@ -220,21 +307,15 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
  }
  function planDetail(entry){
   const {plan,status,session}=entry;
-  const attributes=[
-   ["Przewidywany czas",plan.duration_label],["Miejsce",plan.location],["Intensywność",plan.intensity],
-  ].filter(([,value])=>value!=null&&String(value).trim());
-  const metadata=attributes.length?`<dl class="prescription-meta">${attributes.map(([name,value])=>
-   `<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`:"";
+  const metadata=planAttributes(plan);
   const parsed=parsePrescription(plan.instructions);
   const prescription=prescriptionView(parsed);
-  const href=planHref(plan,schedule.entries);
-  const workoutHref=parsePlanTarget(href.slice(1))?.slot!=null&&(workoutStages(entry,parsed).length||strengthItems(entry,parsed).length)?
-   href.replace("#planner/","#workout/"):"";
+  const workoutLink=workoutHref(entry,parsed);
   return `<article class="plan-detail"><header class="prescription-header">
    <p class="eyebrow"><time datetime="${esc(plan.plan_date)}">${esc(renderDate(plan.plan_date))}</time> · ${esc(fulfillmentLabels[status])}</p>
    <h3>${esc(plan.title||fulfillmentLabels[status])}</h3>
    ${prescription.hasPriority?'<button type="button" class="plain prescription-priority-jump" data-action="plan-priority">Przejdź do priorytetu</button>':""}${metadata}
-   ${workoutHref?`<a class="workout-link primary" href="${esc(workoutHref)}">Tryb treningowy</a>`:""}</header>
+   ${workoutLink?`<a class="workout-link primary" href="${esc(workoutLink)}">Tryb treningowy</a>`:""}</header>
    ${prescription.content}
    ${session?`<section class="prescription-section prescription-report"><h4>${confirmedReport(session)?"Rzeczywiste wykonanie":"Powiązany zapis"}</h4>${reportLink(entry)}</section>`:""}
    ${prescription.source}
@@ -472,17 +553,11 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
 
  function overview(){
   const today=day();
-  const p=period(overviewDays),r=daily(3),last=lastDaily();
-  const freshness=last&&inRange(last.calendar_date,2);
-  const evidence=freshness?"Dane regeneracyjne są dostępne. Dobór obciążeń zależy także od samopoczucia i planu.":"Brak świeżych pomiarów regeneracji — nie wyznaczamy automatycznej gotowości.";
-  return titleText("Przegląd","Bieżący mikrocykl, wykonanie oraz zmiany wyników.",range("overview",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"]],overviewDays))
-   +`<div class="focus"><section aria-labelledby="today-heading"><div class="eyebrow">${esc(renderDate(today))}</div><h2 id="today-heading">Dzisiaj</h2>
-   ${todayAgenda(today)}</section><aside><div><small>Ostatni pomiar HRV</small><br><strong>${fmt(last?.hrv_last_night_ms)} ms · ${esc(last?.calendar_date?date(last.calendar_date):"—")}</strong></div><div><small>Ostatnia noc</small><br><strong>${esc(sleep(last?.sleep_seconds))}</strong></div><p class="small">${esc(evidence)}</p></aside></div>`
-   +section("Stan treningowy",metrics([["Sesje",String(p.length),"",`${overviewDays} dni · bez duplikatów`],["Obciążenie Garmin",fmt(sum(p.map(x=>x.load)),1),"",`Z pomiarem · ${p.filter(x=>x.load!==null).length}/${p.length}`],["Sen · 3 noce",esc(sleep(mean(r.map(x=>x.sleep_seconds)))),"",`${r.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów`],["HRV · 7 nocy",fmt(mean(daily(7).map(x=>x.hrv_last_night_ms))),"ms","Trend krótkoterminowy"]]))
-   +section("Tydzień treningowy",week(today),`<a class="small" href="#training">Dziennik →</a>`)
+  return `<div class="today-layout">${todayCard(today)}<div class="today-side">${recoverySummary()}${periodSummary()}</div></div>`
+   +section("Tydzień treningowy",week(today,true),`<a class="small" href="#training">Dziennik →</a>`)
    +`<div class="section layout"><section><div class="section-title"><h2>Co się zmieniło</h2><span class="small">Obserwacja / dowód / działanie</span></div>${box(classificationNotice()+getInsights())}</section><section><div class="section-title"><h2>Ostatnie sesje</h2><a href="#training" class="small">Wszystkie →</a></div>${box(list(labels().slice(0,6)))}</section></div>`;
  }
- function training(){const opts=[["all","Wszystkie"],["endurance","Biegi"],["speed","Szybkość"],["strength","Siła"],["match","Mecze"],["other","Inne"]];const rs=rows.filter(r=>inRange(r.date,overviewDays)&&(trainingFilter==="all"||r.group===trainingFilter));return titleText("Trening","Wspólny dziennik Garmina i raportów zawodnika.",range("overview",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"]],overviewDays))+week()+section("Historia sesji",box(`<div class="filters"><label for="trainingFilter">Rodzaj treningu</label><select id="trainingFilter">${opts.map(([v,t])=>`<option value="${v}" ${v===trainingFilter?"selected":""}>${esc(t)}</option>`).join("")}</select><span class="small">${formatCount(trainingFilter==="all"?rs.length:classifiedCount(meta,rs.length),"session")}</span></div>${trainingFilter==="all"?list(rs):categoryList(rs)}`));}
+ function training(){const opts=[["all","Wszystkie"],["endurance","Biegi"],["speed","Szybkość"],["strength","Siła"],["match","Mecze"],["other","Inne"]];const rs=rows.filter(r=>inRange(r.date,trainingDays)&&(trainingFilter==="all"||r.group===trainingFilter));return titleText("Trening","Wspólny dziennik Garmina i raportów zawodnika.",range("training",periodOptions,trainingDays,"Okres historii sesji"))+week()+section("Historia sesji",box(`<div class="filters"><label for="trainingFilter">Rodzaj treningu</label><select id="trainingFilter">${opts.map(([v,t])=>`<option value="${v}" ${v===trainingFilter?"selected":""}>${esc(t)}</option>`).join("")}</select><span class="small">${formatCount(trainingFilter==="all"?rs.length:classifiedCount(meta,rs.length),"session")}</span></div>${trainingFilter==="all"?list(rs):categoryList(rs)}`));}
  function running(){
   const rs=period(runDays).filter(x=>x.group==="endurance");
   const e=rs.filter(x=>x.kind==="easy");const s=e.filter(x=>x.summary?.lap).map(x=>({r:x,s:x.summary})).sort((a,b)=>a.r.date.localeCompare(b.r.date));
@@ -609,7 +684,7 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   data=null;meta=null;rows=[];activeSession=null;
   fitCache.clear();fitState=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
-  exercise="";search="";trainingFilter="all";strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;
+  exercise="";search="";trainingFilter="all";strengthDays=180;runDays=90;recDays=28;overviewDays=7;trainingDays=7;band=140;
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   if(dialog.open)dialog.close();
   $("loginForm").reset();$("otp").value="";$("authMessage").textContent="";
@@ -672,6 +747,7 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   $("nav").innerHTML=nav.map(([k,n],i)=>`<a href="#${k}" class="${k===page||(page==="detail"&&k==="training")?"active":""}" ${k===page?'aria-current="page"':""}><span class="number">${String(i+1).padStart(2,"0")}</span>${esc(n)}</a>`).join("");
   if(page==="workout")renderWorkout(rt.target);
   else $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Nie znaleziono sesji w dostępnej historii.")+`<a href="#training">Wróć do dziennika</a>`):({overview,planner,training,running,speed,strength,recovery,analytics}[page]||overview)();
+  if(page==="overview")void markStartedWorkouts();
   const planDetails=$("plan-details");
   if(page!=="planner"||!rt.target)lastPlanFocus=null;
   else if(planDetails&&lastPlanFocus!==location.hash){
@@ -730,7 +806,7 @@ import {createWorkoutProgress,workoutParameterView,workoutStagePreview,workoutSt
   if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
   if(action==="plan-day")return selectPlanLocation("#planner/"+value);
   if(action==="plan-select")return selectPlanLocation(value);
-  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
+  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="training")trainingDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
   if(action==="exercise"){exercise=name;render();}
   if(action==="favorite"){b.disabled=true;await savePref({action:"favorite",name,value:!(meta.favorites||[]).includes(name)});b.disabled=false;}
   if(action==="classification"&&activeSession){b.disabled=true;await savePref({action:"classify",key:activeSession.key,value:$("classification").value});b.disabled=false;}
