@@ -385,3 +385,8 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #exercise-result .readout{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 #exercise-result .readout strong{overflow-wrap:anywhere}
 #exercise-result .readout .foot{margin:4px 0 0}
+
+/* Podsumowanie objętości */
+.table .total td{font-weight:650;border-top:1px solid var(--muted)}
+.volume .table th{white-space:normal}
+@media(max-width:760px){.volume .table th,.volume .table td{padding-left:0;padding-right:8px}}

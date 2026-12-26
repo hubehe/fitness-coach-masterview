@@ -13,6 +13,7 @@ import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope
 import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-account.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
+import {volume} from './v3-analytics.js';
 import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
@@ -78,7 +79,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(lap)scopes.push(scopeLine(lapScope(r.summary),formatSegmentDuration(lap.seconds),num(lap.distance)));
   let right=scopes.join("")||"—";
   if(r.group==="strength")right=esc(r.sets.length?formatCount(r.sets.length,"set")+(r.rpe===null?"":" · RPE sesji "+fmt(r.rpe,1)):formatDuration(r.duration));
-  return `<a class="sessionrow${scopes.length>1?" scoped":""}" href="#session/${encodeURIComponent(r.key)}"><div><div class="mono">${esc(date(r.date))}${journal&&startTime(r)?` <small>${esc(startTime(r))}</small>`:""}</div><span class="type ${esc(r.group)}">${esc(r.group==="endurance"?"TLEN":r.group==="speed"?"SZYBKOŚĆ":r.group==="strength"?"SIŁA":r.group==="match"?"MECZ":"INNE")}</span></div><div><strong>${esc(r.name)}</strong>${journal&&r.a?.activity_name?`<span class="meta">${esc(r.a.activity_name)}</span>`:""}<span class="meta">${esc(r.source)}${r.fit?" · FIT":""}${journal&&activityStatusLabel(r)!=="Wykonano"?" · "+esc(activityStatusLabel(r)):r.status!=="completed"?" · "+esc(sessionStatusLabel(r.status)):""}</span></div><div class="data"><div>${right}</div><span class="muted">›</span></div></a>`;
+  return `<a class="sessionrow${scopes.length>1?" scoped":""}" href="#session/${encodeURIComponent(r.key)}"><div><div class="mono">${esc(date(r.date))}${journal&&startTime(r)?` <small>${esc(startTime(r))}</small>`:""}</div><span class="type ${esc(r.group)}">${esc(r.group==="endurance"?"TLEN":r.group==="speed"?"SZYBKOŚĆ":r.group==="strength"?"SIŁA":r.group==="match"?"MECZ":r.group==="recovery"?"MOBILN.":"INNE")}</span></div><div><strong>${esc(r.name)}</strong>${journal&&r.a?.activity_name?`<span class="meta">${esc(r.a.activity_name)}</span>`:""}<span class="meta">${esc(r.source)}${r.fit?" · FIT":""}${journal&&activityStatusLabel(r)!=="Wykonano"?" · "+esc(activityStatusLabel(r)):r.status!=="completed"?" · "+esc(sessionStatusLabel(r.status)):""}</span></div><div class="data"><div>${right}</div><span class="muted">›</span></div></a>`;
  };
  const list=(rs,msg="Brak sesji w tym zakresie.")=>rs.length?rs.map(r=>sessionRow(r)).join(""):empty(msg);
  const classificationPartial=()=>!hasClassificationSources(meta);
@@ -751,8 +752,11 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +section("Kompletność danych",box(`<p class="small">Sen: ${rs.filter(x=>num(x.sleep_seconds)!==null).length}/${recDays} nocy. HRV: ${rs.filter(x=>num(x.hrv_last_night_ms)!==null).length}/${recDays}. Brak pomiaru nie oznacza zera. Same HRV i RHR nie rozstrzygają o gotowości ani ryzyku urazu.</p>`));
  }
  function analytics(){
-  const rs=period(28),groups=["endurance","speed","strength","match","other"];return titleText("Analityka","Objętość w porównywalnych kategoriach oraz kompletność źródeł.")
-   +section("Objętość · 28 dni",box(classificationNotice()+table(["Rodzaj","Sesje","Czas sesji","Obciążenie Garmin"],groups.map(g=>{const a=rs.filter(x=>x.group===g);return tr([esc({endurance:"Biegi tlenowe",speed:"Szybkość",strength:"Siła",match:"Mecze",other:"Inne"}[g]),categoryCount(a.length),esc(formatDuration(sum(a.map(x=>x.duration)))),fmt(sum(a.map(x=>x.load)),1)]);}).join(""))+`<p class="chart-caption">Czas sesji to suma z dostępnych źródeł: zapisu Garmin, a gdy go brak, z raportu. Obciążenie Garmin pochodzi tylko z zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i spokojnego biegu jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
+  const {categories,total}=volume(period(28));
+  const partly=(known,count)=>known&&known<count?`<br><small>z ${fmt(known)} z ${fmt(count)} sesji</small>`:"";
+  const row=({label,count,duration,timed,load,loaded,unknown},shown)=>tr([esc(label)+(unknown?`<br><small>w tym nieustalony rodzaj: ${fmt(unknown)}</small>`:""),shown,esc(formatDuration(duration))+partly(timed,count),fmt(load,1)+partly(loaded,count)]);
+  return titleText("Analityka","Objętość w porównywalnych kategoriach oraz kompletność źródeł.")
+   +section("Objętość · 28 dni",box(classificationNotice()+'<div class="volume">'+table(["Rodzaj","Sesje","Czas sesji","Obciążenie Garmin"],categories.map(x=>row(x,categoryCount(x.count))).join("")+row({label:"Razem",...total},fmt(total.count)).replace("<tr>",'<tr class="total">'))+'</div>'+`<p class="chart-caption">Czas sesji to suma z dostępnych źródeł: zapisu Garmin, a gdy go brak, z raportu. Obciążenie Garmin pochodzi tylko z zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i spokojnego biegu jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
    +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",meta.fit==null?"Niedostępny":formatCount(meta.fit.length,"record")]),tr(["Analiza spokojnych biegów",meta.summaryError||meta.summaries==null?"Odczyt niepełny":`${formatCount(meta.summaries.length,"summary")} · maks. 20`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),tr(["Historia API","Do 300 aktywności, 150 raportów, 1000 serii, 90 dni metryk dziennych"]),tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
  }
  function noteView(r){
