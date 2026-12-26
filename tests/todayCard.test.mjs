@@ -5,7 +5,7 @@ import { buildSchedule, scheduleDay } from '../assets/v3-plan.js';
 import { parsePrescription } from '../assets/v3-prescription.js';
 import { createStrengthDrafts, strengthItems } from '../assets/v3-strength.js';
 import { createWorkoutProgress, isWorkoutStarted } from '../assets/v3-workout.js';
-import { daySummary, isLongText, latestMeasure, priorityText, selectToday, unitActions } from '../assets/v3-today.js';
+import { daySummary, isLongText, latestMeasure, painText, priorityText, recentPain, selectToday, unitActions } from '../assets/v3-today.js';
 
 const today = '2026-12-26';
 const unit = (slot, status, extra = {}) => ({ plan: { plan_date: today, slot, kind: 'lower', instructions: 'Opis' }, status, session: null, ...extra });
@@ -140,4 +140,29 @@ test('postęp biegowy jest rozpoczęty dopiero po odhaczeniu etapu', async () =>
   assert.equal(await isWorkoutStarted(store, plan), false);
   handle.update('toggle', 1);
   assert.equal(await isWorkoutStarted(store, plan), true);
+});
+
+const pain = (date, pain_report, key = date) => ({ key, date, s: { pain_report } });
+
+test('raport bólu jest aktualny przez 14 dni kalendarzowych razem z dzisiejszym', () => {
+  assert.equal(recentPain([pain('2026-12-13', 'kolano 3/10')], today).date, '2026-12-13');
+  assert.equal(recentPain([pain('2026-12-12', 'kolano 3/10')], today), null);
+  assert.equal(recentPain([pain('2026-12-27', 'kolano 3/10')], today), null);
+  assert.equal(recentPain([pain('2025-12-20', 'kolano 3/10')], '2026-01-02').date, '2025-12-20');
+});
+
+test('jawne 0/10 różni się od braku zgłoszenia i od opisu z innymi wartościami', () => {
+  for (const text of ['0/10', '0 / 10.', 'Ból: 0/10', 0]) assert.equal(recentPain([pain(today, text)], today).none, true, String(text));
+  for (const text of ['0/10 rano. Po treningu 4/10', '10/10', 'Kolano 0/10, łydka sztywna']) assert.equal(recentPain([pain(today, text)], today).none, false, text);
+  for (const text of [null, undefined, '', '  ']) assert.equal(recentPain([pain(today, text)], today), null);
+  assert.deepEqual([painText({ pain_report: 0 }), painText({}), painText(null)], ['0', null, null]);
+});
+
+test('najnowszy dzień pokazuje wszystkie swoje raporty bez zmiany treści', () => {
+  const result = recentPain([pain('2026-12-20', '5/10'), pain('2026-12-24', '0/10', 'a'), pain('2026-12-24', 'kolano 2.5/10', 'b')], today);
+  assert.deepEqual([result.date, result.reports.map(item => [item.row.key, item.text]), result.none], ['2026-12-24', [['a', '0/10'], ['b', 'kolano 2.5/10']], false]);
+});
+
+test('raport bez prawidłowej daty nie jest pokazany jako aktualny', () => {
+  for (const date of [null, '', '2026-12', '2026-12-2x', '2026-12-32', '24.12.2026']) assert.equal(recentPain([pain(date, '4/10')], today), null, String(date));
 });
