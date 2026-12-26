@@ -442,3 +442,31 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .match-links{display:flex;flex-wrap:wrap;gap:0 18px}
 .match-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent)}
 @media(max-width:760px){.match-values{grid-template-columns:repeat(3,minmax(0,1fr))}.match-values>:last-child{grid-column:span 2}}
+
+/* Tydzień do tygodnia */
+.week-legend,.week-parts{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 0;padding:0;list-style:none;font-size:13px}
+.week-parts{margin:8px 0;font-size:14px}
+.week-legend i,.week-parts i{display:inline-block;width:11px;height:11px;margin-right:6px;border-radius:2px;vertical-align:-1px}
+.week-parts small{color:var(--warning)}
+.week-now{color:var(--accent)}
+.week-chart .chart-unit{display:flex;justify-content:space-between}
+.week-line{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.week-chart .chart-guide{border:0;border-radius:4px;background:var(--text);opacity:.1}
+.week-bar{position:absolute;top:0;bottom:0;display:flex;flex-direction:column-reverse;align-items:center;pointer-events:none}
+.week-bar span{box-sizing:border-box;width:62%;max-width:44px;min-height:3px;border-top:2px solid var(--surface)}
+.week-bar span:last-of-type{border-top:0;border-radius:4px 4px 0 0}
+.week-bar em{padding-bottom:4px;font-style:normal;font-size:14px;color:var(--text)}
+.week-gap{background:repeating-linear-gradient(135deg,transparent 0 5px,rgba(236,193,141,.16) 5px 7px)}
+.week-legend .week-gap{outline:1px solid var(--line)}
+.week-table small{display:block;font-weight:400}
+.week-table tbody th{text-align:left;color:var(--text);font-weight:600}
+@media(max-width:760px){
+ .week-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .week-table,.week-table tbody{display:block}
+ .week-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px;padding:12px 0;border-top:1px solid var(--line)}
+ .week-table tbody th{grid-column:1/-1}
+ .week-table tbody th,.week-table td{padding:0;border:0}
+ .week-table td:before{content:attr(data-label);display:block;font-size:12px;color:var(--muted)}
+ .week-table .none{display:none}
+}
+@media(max-width:360px){.week-chart .chart-dates .mid{display:none}}

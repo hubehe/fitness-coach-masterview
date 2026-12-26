@@ -16,6 +16,7 @@ import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-ac
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
 import {volume} from './v3-analytics.js';
+import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weeklyVolume} from './v3-weeks.js';
 import {matchPortion,matchView,meetings,orderUnknown} from './v3-matches.js';
 import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
@@ -52,7 +53,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   })
  });
  const {state}=dashboard;
- let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,matchCount=matchPortion,charts=new Map(),chartPicks={},fitState=null,fitChoice=null,fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null;
+ let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,matchCount=matchPortion,weekCount=8,weekMetric="count",charts=new Map(),chartPicks={},fitState=null,fitChoice=null,fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null;
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
@@ -118,19 +119,20 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   return `<div class="chart">${svg}</div>`;
  }
  // Wybór pomiaru należy do wykresu, a w sile także do ćwiczenia.
- const chart=(id,points,options,pickId=id)=>{charts.set(id,{points,options:{...options,id},pickId});return timeChart(points,{...options,id},chartPicks[pickId]);};
+ const chart=(id,points,options,pickId=id)=>{charts.set(id,{pickId,reading:pick=>readingParts(points,options,pick),step:(pick,n)=>stepPick(points,pick,n),nearest:(x,y)=>nearestPick(points,options,x,y)});return timeChart(points,{...options,id},chartPicks[pickId]);};
  function pickOnChart(id,pick){
   const shown=charts.get(id),root=$("view").querySelector(`[data-chart="${id}"]`);
   if(!shown||!root||!pick)return;
   chartPicks={...chartPicks,[shown.pickId]:pick};
-  const reading=readingParts(shown.points,shown.options,pick),area=$("chart-"+id);
+  const reading=shown.reading(pick),area=$("chart-"+id);
   area.setAttribute("aria-valuenow",reading.index+1);area.setAttribute("aria-valuetext",reading.text);
   root.querySelector(".chart-guide").style.left=reading.left+"%";
-  Object.assign(root.querySelector(".chart-pick").style,{left:reading.left+"%",top:reading.top+"%"});
+  const dot=root.querySelector(".chart-pick");
+  if(dot)Object.assign(dot.style,{left:reading.left+"%",top:reading.top+"%"});
   root.querySelector(".chart-reading-text").innerHTML=reading.html;
   for(const b of root.querySelectorAll(".chart-steps button"))b.setAttribute("aria-disabled",Number(b.dataset.value)<0?reading.index===0:reading.index===reading.total-1);
  }
- function stepChart(id,step){const shown=charts.get(id);if(shown)pickOnChart(id,stepPick(shown.points,chartPicks[shown.pickId],step));}
+ function stepChart(id,step){const shown=charts.get(id);if(shown)pickOnChart(id,shown.step(chartPicks[shown.pickId],step));}
  function dataTable(points,unit){return `<details class="original value-table"><summary>Tabela wartości</summary>${table(["Data","Wartość",...(points.some(p=>p.href)?["Źródło"]:[])],points.map(p=>tr([esc(renderDate(p.date)),num(p.y)===null?"—":esc(valueText(num(p.y),unit)),...(p.href?[`<a href="${esc(p.href)}">Trening</a>`]:[])])).join(""))}</details>`;}
  function getInsights(){
   const o=[],d3=daily(3),current=lastDaily(),groups=exerciseGroups(rows),latestDate=day();
@@ -781,6 +783,13 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +section("Tętno spoczynkowe",box(chart("rhr",r,{unit:"bpm",title:"RHR",color:"#8eb8d3"})+dataTable(r,"bpm")))
    +section("Kompletność danych",box(`<p class="small">Sen: ${rs.filter(x=>num(x.sleep_seconds)!==null).length}/${recDays} nocy. HRV: ${rs.filter(x=>num(x.hrv_last_night_ms)!==null).length}/${recDays}. Brak pomiaru nie oznacza zera. Same HRV i RHR nie rozstrzygają o gotowości ani ryzyku urazu.</p>`));
  }
+ function weekly(){
+  const weeks=weeklyVolume(rows,weekCount,{data:state.phase==="demo"?null:data}),metric=weekMetric;
+  charts.set("weeks",{pickId:"weeks",reading:pick=>weekReading(weeks,metric,pick),step:(pick,n)=>stepWeek(weeks,pick,n),nearest:x=>weekAt(weeks,x)});
+  return section("Tydzień do tygodnia",box(classificationNotice()+range("weekMetric",weekMetrics,weekMetric,"Analizowany parametr")+weekChart(weeks,metric,{pick:chartPicks.weeks})
+   +coverageNote(["activities","sessions"],weekCount*7)
+   +'<p class="chart-caption">Tygodnie od poniedziałku do niedzieli, tylko ukończone sesje z pobranych danych. Także tydzień bez ostrzeżenia może nie obejmować treningów, których nie zapisano. Liczba sesji, czas i obciążenie Garmin to różne miary i nie są równoważne. Obciążenie pochodzi tylko z zapisu urządzenia.</p>'),range("weeks",weekPeriods,weekCount));
+ }
  function analytics(){
   const {categories,total}=volume(period(28));
   const sourceRows=[["activities","Aktywności Garmin"],["sessions","Raporty"],["sets","Serie siłowe"],["daily","Dane dzienne"]].map(([key,label])=>{
@@ -790,7 +799,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const partly=(known,count)=>known&&known<count?`<br><small>z ${fmt(known)} z ${fmt(count)} sesji</small>`:"";
   const row=({label,count,duration,timed,load,loaded,unknown},shown)=>tr([esc(label)+(unknown?`<br><small>w tym nieustalony rodzaj: ${fmt(unknown)}</small>`:""),shown,esc(formatDuration(duration))+partly(timed,count),fmt(load,1)+partly(loaded,count)]);
   return titleText("Analityka","Objętość w porównywalnych kategoriach oraz kompletność źródeł.")
-   +section("Objętość · 28 dni",box(classificationNotice()+'<div class="volume">'+table(["Rodzaj","Sesje","Czas sesji","Obciążenie Garmin"],categories.map(x=>row(x,categoryCount(x.count))).join("")+row({label:"Razem",...total},fmt(total.count)).replace("<tr>",'<tr class="total">'))+'</div>'+coverageNote(["activities","sessions"],28)+`<p class="chart-caption">Czas sesji to suma z dostępnych źródeł: zapisu Garmin, a gdy go brak, z raportu. Obciążenie Garmin pochodzi tylko z zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i spokojnego biegu jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
+   +weekly()
+   +section("Objętość · 28 dni",box(classificationNotice()+'<div class="volume">'+table(["Rodzaj","Sesje","Czas sesji","Obciążenie Garmin"],categories.map(x=>row(x,categoryCount(x.count))).join("")+row({label:"Razem",...total},fmt(total.count)).replace("<tr>",'<tr class="total">'))+'</div>'+coverageNote(["activities","sessions"],28)+`<p class="chart-caption">Czas sesji to suma z dostępnych źródeł: zapisu Garmin, a gdy go brak, z raportu. Raport wspólny dla kilku zapisów Garmin nie jest doliczany. Obciążenie Garmin pochodzi tylko z zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i spokojnego biegu jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
    +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",meta.fit==null?"Niedostępny":formatCount(meta.fit.length,"record")]),tr(["Analiza spokojnych biegów",meta.summaryError||meta.summaries==null?"Odczyt niepełny":`${formatCount(meta.summaries.length,"summary")} · limit ${limits.summaries}`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),...sourceRows,tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
  }
  function noteView(r){
@@ -932,7 +942,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   data=null;meta=null;rows=[];activeSession=null;
   fitCache.clear();fitState=null;fitChoice=null;missingExercise="";pressed=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
-  exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;charts.clear();chartPicks={};
+  exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   if(dialog.open)dialog.close();
   $("loginForm").reset();clearAccountForms();
@@ -1159,12 +1169,12 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const area=ev.target.closest(".chart-area");
   if(area){
    const id=area.closest("[data-chart]").dataset.chart,shown=charts.get(id),box=area.getBoundingClientRect();
-   return shown&&pickOnChart(id,nearestPick(shown.points,shown.options,(ev.clientX-box.left)/box.width,(ev.clientY-box.top)/box.height));
+   return shown&&pickOnChart(id,shown.nearest((ev.clientX-box.left)/box.width,(ev.clientY-box.top)/box.height));
   }
   if(ev.target.closest(".chart-reading a")){
    // Po powrocie zostaje ten sam pomiar, także gdy w międzyczasie doszedł nowszy.
    const shown=charts.get(ev.target.closest("[data-chart]").dataset.chart);
-   if(shown)chartPicks={...chartPicks,[shown.pickId]:stepPick(shown.points,chartPicks[shown.pickId],0)};
+   if(shown)chartPicks={...chartPicks,[shown.pickId]:shown.step(chartPicks[shown.pickId],0)};
    return;
   }
   const b=ev.target.closest("button[data-action]");if(!b)return;const {action,target,value,name}=b.dataset;
@@ -1190,7 +1200,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
   if(action==="plan-day")return selectPlanLocation("#planner/"+value);
   if(action==="plan-select")return selectPlanLocation(value);
-  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
+  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
   if(action==="chart-step")return stepChart(target,Number(value));
   if(action==="match-more"){const seen=matchCount;matchCount+=matchPortion;render();return $("view").querySelectorAll(".match")[seen]?.querySelector("a").focus({preventScroll:true});}
   if(action.startsWith("journal-"))return journalAction(action.slice(8),b.dataset);
