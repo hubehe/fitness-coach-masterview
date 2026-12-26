@@ -1,0 +1,14 @@
+# To repozytorium jest publiczne. Kopie backendu i danych nie mogą tu trafić.
+/supabase/
+/backup*/
+/kopia*/
+*.dump
+*.backup
+*.fit
+*.csv
+.env*
+roles.sql
+schema.sql
+data.sql
+history_schema.sql
+history_data.sql
