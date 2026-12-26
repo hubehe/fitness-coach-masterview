@@ -6,7 +6,8 @@ import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanT
 import {parsePrescription} from './v3-prescription.js';
 import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
-import {coverageNotes,historyIncomplete,limits,sourceCoverage} from './v3-coverage.js';
+import {earliest} from './v3-archive.js';
+import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
 import {exerciseHistory} from './v3-history.js';
 import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,widerRange} from './v3-exercises.js';
@@ -16,7 +17,7 @@ import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-ac
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
 import {volume} from './v3-analytics.js';
-import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weeklyVolume} from './v3-weeks.js';
+import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
 import {matchPortion,matchView,meetings,orderUnknown} from './v3-matches.js';
 import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
@@ -44,7 +45,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const strengthDrafts=createStrengthDrafts();
  const dialog=$("accountDialog");
  const dashboard=createDashboard({
-  auth:client.auth,demoData,reset:resetAccount,render,
+  auth:client.auth,demoData,reset:resetAccount,render,renderHistory,
   setWorkoutAccount:id=>{workoutProgress.setAccount(id);strengthDrafts.setAccount(id);},
   suspendWorkout:()=>{workoutProgress.suspend();strengthDrafts.suspend();},
   request:(endpoint,token,options)=>fetch(base+endpoint,{
@@ -53,7 +54,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   })
  });
  const {state}=dashboard;
- let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,matchCount=matchPortion,weekCount=8,weekMetric="count",charts=new Map(),chartPicks={},fitState=null,fitChoice=null,fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null;
+ let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,matchCount=matchPortion,weekCount=8,weekMetric="count",charts=new Map(),chartPicks={},fitState=null,fitChoice=null,fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null,loadedAt=null,wantedSession="";
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
@@ -153,7 +154,15 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const weekday=d=>weekdayNames[new Date(d+"T12:00:00Z").getUTCDay()];
  const planMessages={unavailable:"Nie udało się pobrać planu",empty:"Brak ustalonego planu"};
  // Uwaga o zakresie danych stoi przy wyniku, który z nich korzysta. Demo nie pobiera danych.
- const coverageNote=(keys,days=null)=>state.phase==="demo"?"":coverageNotes(data,meta,keys,{days,formatDate:renderDate}).map(x=>`<p class="small coverage${x.warn?" warn":""}">${esc(x.text)}</p>`).join("");
+ const coverageNote=(keys,days=null)=>state.phase==="demo"?"":coverageNotes(data,meta,keys,{...(typeof days==="string"?{from:days}:{days}),formatDate:renderDate}).map(x=>`<p class="small coverage${x.warn?" warn":""}">${esc(x.text)}</p>`).join("");
+ // Jedna informacja na widok: czy historia od podanej daty jest kompletna, w drodze czy niedostępna.
+ const historyOf=from=>state.phase==="demo"?{kind:"demo",text:"",warning:""}:historyState(data,dashboard.history.status,from,{formatDate:renderDate});
+ function historyLine(from){
+  const {kind,text,warning}=historyOf(from);
+  return (text?`<p class="small">${esc(text)}</p>`:"")+(warning?`<p class="small warn">${esc(warning)}</p>`:"")
+   +(kind==="error"&&state.phase!=="refreshing"?'<button data-action="history-retry">Pobierz ponownie</button>':"");
+ }
+ const historyBox=(id,from)=>`<div class="history-state" id="${id}" role="status">${historyLine(from)}</div>`;
  const retryButton='<button data-action="retry">Spróbuj ponownie</button>';
  const fulfillmentLabels={
   completed:"Wykonano w całości",partial:"Wykonano częściowo",pending:"Do wykonania",
@@ -593,14 +602,17 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +`<div class="section layout"><section><div class="section-title"><h2>Co się zmieniło</h2><span class="small">Obserwacja / dowód / działanie</span></div>${box(classificationNotice()+getInsights())}</section><section><div class="section-title"><h2>Ostatnie sesje</h2><a href="#training" class="small">Wszystkie →</a></div>${box(list(labels().slice(0,6)))}</section></div>`;
  }
  const monthName=month=>{const name=new Date(month+"-15T12:00:00Z").toLocaleDateString("pl-PL",{month:"long",year:"numeric",timeZone:"UTC"});return name[0].toUpperCase()+name.slice(1);};
+ const journalFrom=({from})=>from>earliest?from:earliest;
  function journalStatus({range,reason,total}){
   if(reason==="invalid")return range.error;
   const from=range.from?renderDate(range.from):"",to=range.to?renderDate(range.to):"";
-  return `${formatCount(journal.group==="all"?total:classifiedCount(meta,total),"session")} · ${from&&to?`${range.from.slice(0,4)===range.to.slice(0,4)?date(range.from):from} – ${to}`:from?`od ${from}`:`do ${to}`}`;
+  return `${historyOf(journalFrom(range)).kind==="loading"?"Dotąd ":""}${formatCount(journal.group==="all"?total:classifiedCount(meta,total),"session")} · ${from&&to?`${range.from.slice(0,4)===range.to.slice(0,4)?date(range.from):from} – ${to}`:from?`od ${from}`:`do ${to}`}`;
  }
  function journalList(result){
-  const {reason,shown:visible,total,outside}=result;
-  const message={noData:"Brak treningów w pobranych danych.",noMatch:"Brak sesji pasujących do filtrów w tym okresie.",emptyPeriod:"Brak treningów w tym okresie."}[reason];
+  const {reason,shown:visible,total,outside,range}=result,{kind}=historyOf(journalFrom(range));
+  // Tylko pełna historia pozwala stwierdzić, że treningu nie było.
+  const missing={noData:"treningów",noMatch:"sesji pasujących do filtrów",emptyPeriod:"treningów"}[reason];
+  const message=!missing?"":kind==="complete"||kind==="demo"?`Brak ${missing} w tym okresie.`:kind==="loading"?`Dotąd brak ${missing}. Trwa pobieranie danych z tego okresu.`:`W pobranych danych brak ${missing} w tym okresie.`;
   const wider=outside?`<div class="journal-outside"><p>Poza wybranym okresem: ${formatCount(outside.count,"matchingSession")}.</p><button data-action="journal-wider" data-from="${outside.from}" data-to="${outside.to}">Pokaż wszystkie pasujące</button></div>`:"";
   const rest=total-visible.length;
   return (journal.group!=="all"||journal.search.trim()?classificationNotice():"")+(message?empty(message):"")
@@ -608,8 +620,15 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +(rest?`<div class="journal-more"><button data-action="journal-more">Pokaż kolejne ${fmt(Math.min(portion,rest))}</button><span class="small">Widoczne ${fmt(visible.length)} z ${fmt(total)}</span></div>`
     :wider);
  }
+ // Zakres listy i zakres pobierania to ta sama data.
+ function journalView(){
+  const result=journalResult(rows,journal);
+  if(!result.range.error)dashboard.history.want(journalFrom(result.range));
+  return result;
+ }
+ const journalCoverage=({range,reason})=>reason==="invalid"?"":historyBox("journal-history",journalFrom(range))+(dashboard.history.status==="unsupported"||state.phase==="demo"?coverageNote(["activities","sessions","sets"],journalFrom(range)):"");
  function training(){
-  const result=journalResult(rows,journal),custom=journal.period===customPeriod;
+  const result=journalView(),custom=journal.period===customPeriod;
   const select=(id,key,label,options)=>`<div><label for="${id}">${label}</label><select id="${id}" data-journal="${key}">${options.map(([v,t])=>`<option value="${esc(v)}" ${v===journal[key]?"selected":""}>${esc(t)}</option>`).join("")}</select></div>`;
   const dateField=(key,label)=>`<div><label for="journal-${key}">${label}</label><input id="journal-${key}" type="date" data-journal="${key}" value="${esc(journal[key])}" aria-describedby="journal-status"></div>`;
   return titleText("Dziennik","Wykonane treningi z Garmina i raportów.")
@@ -618,12 +637,14 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
      ${select("journalPeriod","period","Okres",journalPeriods)}${select("trainingFilter","group","Rodzaj",journalGroups)}${select("journalState","status","Status",statusOptions(rows,journal.status).map(v=>[v,v==="all"?"Wszystkie":v]))}
      <div class="journal-dates" id="journal-dates"${custom?"":" hidden"}>${dateField("from","Od")}${dateField("to","Do")}</div></div>
     <div class="journal-summary"><p id="journal-status" role="status" tabindex="-1"${result.reason==="invalid"?' class="warn"':""}>${esc(journalStatus(result))}</p><button class="plain" id="journal-clear" data-action="journal-clear"${isFiltered(journal)?"":" hidden"}>Wyczyść filtry</button></div>
-    <div id="journal-list">${journalList(result)}</div>
-    <p class="chart-caption">Przeglądasz tylko pobrane dane.</p>${coverageNote(["activities","sessions"])}`));
+    <div id="journal-coverage">${journalCoverage(result)}</div>
+    <div id="journal-list">${journalList(result)}</div>`));
  }
  // Formularz zostaje na miejscu, więc pola nie tracą fokusu ani klawiatury telefonu.
  function paintJournal(){
-  const result=journalResult(rows,journal);
+  const result=journalView();
+  const states=statusOptions(rows,journal.status),stateField=$("journalState");
+  if(stateField!==document.activeElement&&stateField.options.length!==states.length)stateField.replaceChildren(...states.map(v=>new Option(v==="all"?"Wszystkie":v,v)));
   for(const field of $("view").querySelectorAll("[data-journal]")){
    const value=String(journal[field.dataset.journal]);
    if(field.value!==value&&field!==document.activeElement)field.value=value;
@@ -633,6 +654,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(status.textContent!==text)status.textContent=text;
   status.classList.toggle("warn",result.reason==="invalid");
   $("journal-clear").hidden=!isFiltered(journal);
+  $("journal-coverage").innerHTML=journalCoverage(result);
   $("journal-list").innerHTML=journalList(result);
  }
  function changeJournal(change){
@@ -729,12 +751,15 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   return `<section class="section" id="exercise-result"><div class="section-title exercise-title"><div><p class="small">${only?`Jedyne dopasowanie do „${esc(phrase)}”`:"Wybrane ćwiczenie"}</p><h2 id="exercise-title" tabindex="-1">${esc(name)}</h2></div><div class="actions">${only?`<button class="primary" data-action="exercise" data-name="${esc(name)}">Wybierz</button>`:""}${canEditPreferences(meta)?favoriteButton(name,meta.favorites,true):""}</div></div>${box(body)}<p class="exercise-more"><button data-action="exercise-browse">Inne ćwiczenia ↑</button></p></section>`;
  }
  const exercisePanel=({groups,selection})=>`<div id="exercise-options">${pickerBody(selection,{open:exercisesOpen,favorites:meta.favorites,editable:canEditPreferences(meta),expanded:favoritesOpen})}</div>${selection.shown?exerciseResult(selection.shown,groups,selection):""}`;
+ const strengthFrom=()=>day(1-strengthDays);
+ const strengthSessions=()=>categoryList(period(strengthDays).filter(x=>x.group==="strength"))+coverageNote(["activities","sessions"],strengthDays);
  function strength(){
+  dashboard.history.want(strengthFrom());
   const view=strengthSelection(),{groups,names,selection}=view,toggle=pickerToggle(selection,exercisesOpen,names.length);
-  return titleText("Siła i moc","",range("strength",availableRanges(groups,strengthDays),strengthDays))
+  return titleText("Siła i moc","",range("strength",availableRanges(groups,strengthDays),strengthDays))+historyBox("strength-history-state",strengthFrom())
   +(names.length?`<div class="exercise-picker"><label class="visually-hidden" for="exerciseSearch">Znajdź ćwiczenie</label><div class="exercise-search"><input id="exerciseSearch" type="search" value="${esc(search)}" placeholder="Znajdź ćwiczenie" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button id="exercise-toggle" data-action="${toggle.action}" aria-expanded="${toggle.picking}" aria-controls="exercise-options">${toggle.label}</button></div><p id="exercise-status" role="status">${esc(exerciseStatus(selection))}</p>${missingExercise?`<p class="notice exercise-missing">Ćwiczenia „${esc(missingExercise)}” nie ma już w pobranych danych. Wybierz inne.</p>`:""}</div><div id="exercise-panel">${exercisePanel(view)}</div>`
    :section("Ćwiczenia",box(`<p><strong>Brak ćwiczeń siłowych w pobranych danych.</strong></p><p class="small">Ćwiczenia pojawią się tutaj po zapisaniu ukończonego treningu z seriami.</p>${coverageNote(["sessions","sets"])}<p><a class="return-link" href="#training">Przejdź do Dziennika →</a></p>`)))
-  +section("Sesje siłowe",box(categoryList(period(strengthDays).filter(x=>x.group==="strength"))+coverageNote(["activities","sessions"],strengthDays)));
+  +section("Sesje siłowe",`<div class="block" id="strength-sessions">${strengthSessions()}</div>`);
  }
  // Pole wyszukiwania zostaje na miejscu, dlatego nie traci fokusu ani klawiatury telefonu.
  function paintExercises(){
@@ -743,6 +768,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   button.dataset.action=toggle.action;button.textContent=toggle.label;button.setAttribute("aria-expanded",toggle.picking);
   $("exercise-status").textContent=exerciseStatus(view.selection);
   $("exercise-panel").innerHTML=exercisePanel(view);
+  $("strength-history-state").innerHTML=historyLine(strengthFrom());
+  $("strength-sessions").innerHTML=strengthSessions();
   restoreDetails(shown);
  }
  const refocus=(...elements)=>{if(document.activeElement===document.body)elements.find(Boolean)?.focus({preventScroll:true});};
@@ -784,16 +811,18 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +section("Kompletność danych",box(`<p class="small">Sen: ${rs.filter(x=>num(x.sleep_seconds)!==null).length}/${recDays} nocy. HRV: ${rs.filter(x=>num(x.hrv_last_night_ms)!==null).length}/${recDays}. Brak pomiaru nie oznacza zera. Same HRV i RHR nie rozstrzygają o gotowości ani ryzyku urazu.</p>`));
  }
  function weekly(){
+  const from=day(-7*(weekCount-1),weekStart(day()));
+  dashboard.history.want(from);
   const weeks=weeklyVolume(rows,weekCount,{data:state.phase==="demo"?null:data}),metric=weekMetric;
   charts.set("weeks",{pickId:"weeks",reading:pick=>weekReading(weeks,metric,pick),step:(pick,n)=>stepWeek(weeks,pick,n),nearest:x=>weekAt(weeks,x)});
   return section("Tydzień do tygodnia",box(classificationNotice()+range("weekMetric",weekMetrics,weekMetric,"Analizowany parametr")+weekChart(weeks,metric,{pick:chartPicks.weeks})
-   +coverageNote(["activities","sessions"],weekCount*7)
+   +historyBox("weeks-history",from)+coverageNote(["activities","sessions"],weekCount*7)
    +'<p class="chart-caption">Tygodnie od poniedziałku do niedzieli, tylko ukończone sesje z pobranych danych. Także tydzień bez ostrzeżenia może nie obejmować treningów, których nie zapisano. Liczba sesji, czas i obciążenie Garmin to różne miary i nie są równoważne. Obciążenie pochodzi tylko z zapisu urządzenia.</p>'),range("weeks",weekPeriods,weekCount));
  }
  function analytics(){
   const {categories,total}=volume(period(28));
   const sourceRows=[["activities","Aktywności Garmin"],["sessions","Raporty"],["sets","Serie siłowe"],["daily","Dane dzienne"]].map(([key,label])=>{
-   const {count,limited,oldest}=sourceCoverage(data,meta,key);
+   const {count,limited,oldest}=responseCoverage(data.base??data,meta,key);
    return tr([label,`${fmt(count)} · limit ${limits[key]}${limited?' <span class="warn">osiągnięty</span>':""}${oldest?`<br><small>Najstarszy pobrany wpis: ${esc(renderDate(oldest))}</small>`:""}`]);
   });
   const partly=(known,count)=>known&&known<count?`<br><small>z ${fmt(known)} z ${fmt(count)} sesji</small>`:"";
@@ -801,16 +830,18 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   return titleText("Analityka","Objętość w porównywalnych kategoriach oraz kompletność źródeł.")
    +weekly()
    +section("Objętość · 28 dni",box(classificationNotice()+'<div class="volume">'+table(["Rodzaj","Sesje","Czas sesji","Obciążenie Garmin"],categories.map(x=>row(x,categoryCount(x.count))).join("")+row({label:"Razem",...total},fmt(total.count)).replace("<tr>",'<tr class="total">'))+'</div>'+coverageNote(["activities","sessions"],28)+`<p class="chart-caption">Czas sesji to suma z dostępnych źródeł: zapisu Garmin, a gdy go brak, z raportu. Raport wspólny dla kilku zapisów Garmin nie jest doliczany. Obciążenie Garmin pochodzi tylko z zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i spokojnego biegu jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
-   +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",meta.fit==null?"Niedostępny":formatCount(meta.fit.length,"record")]),tr(["Analiza spokojnych biegów",meta.summaryError||meta.summaries==null?"Odczyt niepełny":`${formatCount(meta.summaries.length,"summary")} · limit ${limits.summaries}`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),...sourceRows,tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
+   +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",meta.fit==null?"Niedostępny":formatCount(meta.fit.length,"record")]),tr(["Analiza spokojnych biegów",meta.summaryError||meta.summaries==null?"Odczyt niepełny":`${formatCount(meta.summaries.length,"summary")} · limit ${limits.summaries}`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),...sourceRows,...(data.history?[tr(["Starsza historia",`Wszystkie treningi z bazy od ${esc(renderDate(data.history.from))}`])]:[]),tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
  }
  function noteView(r){
   const n=r.s?.user_notes||"",pain=painText(r.s);const fragments=n.split(/\n+/).filter(Boolean);
   return `<div class="note"><p><strong>${rpeSessionLabel}</strong> · ${r.rpe!==null?fmt(r.rpe,1)+"/10":"Brak pomiaru"}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(activityStatusLabel(r))}${r.sets.length?` · ${formatCount(r.sets.length,"recordedSet")}`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p></div>${n?`<details class="original"><summary>Oryginalny raport i analiza trenera (${formatCount(fragments.length,"paragraph")})</summary><pre>${esc(n)}</pre></details>`:empty("Brak dodatkowych notatek.")}`;
  }
+ // Gdy odpowiedź podstawowa ucięła serie, lista sesji jest pewna dopiero po pobraniu jej okresu.
+ const setsUncertain=r=>r.s&&state.phase!=="demo"&&responseCoverage(data.base??data,meta,"sets").limited&&!(data.history?.from<=r.date);
  function setsView(r){
-  const exercises=recordedExercises(r.sets);
-  if(!exercises.length)return section("Ćwiczenia i serie",box(empty("Brak zapisanych serii tego treningu.")));
-  return section("Ćwiczenia i serie",`<div class="block exercise-log">${exercises.map(({name,sets})=>`<div><div class="section-title"><h3>${esc(name)}</h3><span class="small">${formatCount(sets.length,"set")}</span></div>${
+  const exercises=recordedExercises(r.sets),note=setsUncertain(r)?`<p class="small warn">Lista serii może być niepełna.</p>${historyBox("sets-history",r.date)}`:"";
+  if(!exercises.length)return section("Ćwiczenia i serie",box(empty(note?"W pobranych danych nie ma serii tego treningu.":"Brak zapisanych serii tego treningu.")+note));
+  return section("Ćwiczenia i serie",note+`<div class="block exercise-log">${exercises.map(({name,sets})=>`<div><div class="section-title"><h3>${esc(name)}</h3><span class="small">${formatCount(sets.length,"set")}</span></div>${
    setsTable(sets)}${
    sets.some(x=>x.reported_notes)?`<details class="original"><summary>Notatki do ćwiczenia</summary><div class="note">${sets.filter(x=>x.reported_notes).map(x=>`<p><strong>${esc(x.set_number)}.</strong> ${esc(x.reported_notes)}</p>`).join("")}</div></details>`:""}</div>`).join("")}</div>`,
    `<span class="small">${formatCount(exercises.length,"exercise")} · ${formatCount(r.sets.length,"set")}</span>`);
@@ -828,6 +859,14 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   return `<details class="block detail-kind" data-view-key="detail-kind"${unknown?" open":""}><summary><strong>Rodzaj sesji</strong> <span class="small">${esc(r.name)} · klasyfikacja: ${esc(r.classification)}</span></summary>
    ${unknown?'<p class="small">Rodzaj tej sesji nie jest ustalony. Wybierz go, aby trafiła do właściwego modułu.</p>':""}
    ${canEditPreferences(meta)?`<div class="detail-actions"><label class="visually-hidden" for="classification">Rodzaj sesji</label><select id="classification">${options}</select><button data-action="classification" class="primary">Zapisz rodzaj</button></div>`:'<p class="small">Zmiana rodzaju jest chwilowo niedostępna.</p>'}</details>`;
+ }
+ // Zapisany link może prowadzić do sesji starszej niż dane podstawowe.
+ function missingDetail(){
+  const searching=wantedSession===location.hash,older=!["unsupported"].includes(dashboard.history.status)&&state.phase!=="demo";
+  if(searching)dashboard.history.want(earliest);
+  const all=data.history?.from<=earliest;
+  return titleText("Szczegóły niedostępne",all?"Nie znaleziono tej sesji w całej historii.":"Nie znaleziono sesji w pobranych danych.")+returnLink()
+   +(searching?historyBox("detail-history",earliest):older&&!all?'<div class="actions"><button data-action="history-search">Szukaj w starszej historii</button></div>':"");
  }
  function detail(r){
   const a=r.a,s=r.summary?.lap,time=startTime(r),status=activityStatusLabel(r);
@@ -940,7 +979,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if((data||meta)&&(current.page==="detail"||current.page==="workout"||current.target))history.replaceState(history.state,"",location.pathname+location.search+"#overview");
   navigation.reset();shown=null;openedLink=null;returning=null;
   data=null;meta=null;rows=[];activeSession=null;
-  fitCache.clear();fitState=null;fitChoice=null;missingExercise="";pressed=null;
+  fitCache.clear();fitState=null;fitChoice=null;missingExercise="";pressed=null;loadedAt=null;wantedSession="";
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
@@ -974,7 +1013,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    loading:"Pobieranie…",ready:"Prywatne dane",refreshing:"Odświeżanie…",stale:"Dane nieaktualne",
    error:"Dane niedostępne",authError:state.expired?"Sesja wygasła":"Sesja niepotwierdzona",signingOut:"Wylogowywanie…",logoutError:"Błąd wylogowania",
   };
-  if(data!==state.data){fitCache.clear();fitChoice=fitChoiceFrom(fitState)??fitChoice;}
+  // Doczytanie starszej historii nie unieważnia pobranych już zapisów FIT.
+  if(loadedAt!==state.fetchedAt||!state.data){fitCache.clear();fitChoice=fitChoiceFrom(fitState)??fitChoice;loadedAt=state.fetchedAt;}
   ({data,meta}=state);
   $("status").className="status "+(phase==="ready"?"live":"");
   $("status").textContent=status[phase];
@@ -1014,10 +1054,11 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const chosenKind=sameSession?$("classification")?.value:null,previousKind=activeSession?.kind;
   rows=sessions(data,meta);schedule=buildSchedule(meta,rows,day());
   page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;
+  if(activeSession&&setsUncertain(activeSession))dashboard.history.want(activeSession.date);
   $("nav").innerHTML=menu(page,navigation.origin()?.view.page);
   $("subnav").innerHTML=moduleSwitch(page);
   if(page==="workout")renderWorkout(rt.target);
-  else $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Nie znaleziono sesji w dostępnej historii.")+returnLink()):({overview,planner,training,progress,running,speed,strength,recovery,analytics,referee}[page]||overview)();
+  else $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):missingDetail()):({overview,planner,training,progress,running,speed,strength,recovery,analytics,referee}[page]||overview)();
   shown=entered;
   if(keptFit)$("fitContent")?.replaceWith(keptFit);
   if(chosenKind&&$("classification")&&activeSession.kind===previousKind)$("classification").value=chosenKind;
@@ -1034,6 +1075,17 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   settleView();
   $("footer").textContent="Athlete Performance Hub 3.0 · "+(demo?"Tryb demonstracyjny":"Prywatne dane · Pobrano (Warszawa) "+stamp(fetchedAt))+" · "+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
   if(activeSession?.fit&&(phase!=="refreshing"||fitCache.has(String(activeSession.a?.garmin_activity_id))))loadFit(activeSession);
+ }
+ // Kolejna część historii. Pola, w których można właśnie pisać, zostają na miejscu.
+ function renderHistory(){
+  const paint=page==="training"&&$("journal-list")?paintJournal:page==="strength"&&$("exercise-panel")&&document.activeElement===$("exerciseSearch")?paintExercises:null;
+  if(!paint||shown?.hash!==location.hash)return render();
+  ({data,meta}=state);
+  rows=sessions(data,meta);schedule=buildSchedule(meta,rows,day());
+  const release=returning?null:holdView();
+  paint();
+  release?.();
+  settleView();
  }
  // Każdy moduł przywraca wyłącznie własne ustawienia.
  const viewSettings={
@@ -1203,6 +1255,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
   if(action==="chart-step")return stepChart(target,Number(value));
   if(action==="match-more"){const seen=matchCount;matchCount+=matchPortion;render();return $("view").querySelectorAll(".match")[seen]?.querySelector("a").focus({preventScroll:true});}
+  if(action==="history-retry"){dashboard.history.retry();return render();}
+  if(action==="history-search"){wantedSession=location.hash;return render();}
   if(action.startsWith("journal-"))return journalAction(action.slice(8),b.dataset);
   if(action==="exercise")return chooseExercise(name,b.dataset.source);
   if(action==="exercise-browse")return browseExercises();

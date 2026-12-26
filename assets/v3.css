@@ -393,6 +393,9 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
 /* Zakres pobranych danych */
 .coverage{margin-top:10px}
+.history-state:empty{display:none}
+.history-state{margin:10px 0}
+.history-state button{margin-top:6px}
 .metrics+.coverage{margin-top:14px}
 @media(max-width:760px){.range{flex-wrap:wrap}}
 
