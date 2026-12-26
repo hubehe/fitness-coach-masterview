@@ -10,7 +10,8 @@ import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
 import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalCoverage,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
-import {detailSections,halvesNote,recordedExercises} from './v3-detail.js';
+import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
+import {detailSections,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,priorityText,selectToday,unitActions} from './v3-today.js';
@@ -45,7 +46,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   })
  });
  const {state}=dashboard;
- let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null;
+ let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,fitState=null,fitChoice=null,fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null;
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
@@ -675,6 +676,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function strengthSelection(){
   const groups=exerciseGroups(rows),names=sortExercises(groups.keys(),meta.favorites||[]);
   const selection=exerciseSelection(names,exercise,search);
+  if(names.includes(missingExercise))missingExercise="";
+  if(exercise&&names.length&&selection.selected!==exercise)missingExercise=exercise;
   exercise=selection.selected;
   return {groups,names,selection};
  }
@@ -693,7 +696,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function strength(){
   const view=strengthSelection(),{groups,names,selection}=view,toggle=pickerToggle(selection,exercisesOpen,names.length);
   return titleText("Siła i moc","",range("strength",availableRanges(groups,strengthDays),strengthDays))
-  +(names.length?`<div class="exercise-picker"><label class="visually-hidden" for="exerciseSearch">Znajdź ćwiczenie</label><div class="exercise-search"><input id="exerciseSearch" type="search" value="${esc(search)}" placeholder="Znajdź ćwiczenie" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button id="exercise-toggle" data-action="${toggle.action}" aria-expanded="${toggle.picking}" aria-controls="exercise-options">${toggle.label}</button></div><p id="exercise-status" role="status">${esc(exerciseStatus(selection))}</p></div><div id="exercise-panel">${exercisePanel(view)}</div>`
+  +(names.length?`<div class="exercise-picker"><label class="visually-hidden" for="exerciseSearch">Znajdź ćwiczenie</label><div class="exercise-search"><input id="exerciseSearch" type="search" value="${esc(search)}" placeholder="Znajdź ćwiczenie" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button id="exercise-toggle" data-action="${toggle.action}" aria-expanded="${toggle.picking}" aria-controls="exercise-options">${toggle.label}</button></div><p id="exercise-status" role="status">${esc(exerciseStatus(selection))}</p>${missingExercise?`<p class="notice exercise-missing">Ćwiczenia „${esc(missingExercise)}” nie ma już w pobranych danych. Wybierz inne.</p>`:""}</div><div id="exercise-panel">${exercisePanel(view)}</div>`
    :section("Ćwiczenia",box(`<p><strong>Brak historii ćwiczeń siłowych.</strong></p><p class="small">Ćwiczenia pojawią się tutaj po zapisaniu ukończonego treningu z seriami.</p>${historyIncomplete(data)?'<p class="small warn">Pobrano ograniczoną liczbę raportów lub serii. Starsze wykonania mogą nie być widoczne.</p>':""}<p><a class="return-link" href="#training">Przejdź do Dziennika →</a></p>`)))
   +section("Sesje siłowe",box(categoryList(period(strengthDays).filter(x=>x.group==="strength"))));
  }
@@ -716,7 +719,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(move)window.scrollBy({top:move,behavior:"instant"});
  }
  function chooseExercise(name,source){
-  exercise=name;search="";exercisesOpen=false;favoritesOpen=false;
+  exercise=name;missingExercise="";search="";exercisesOpen=false;favoritesOpen=false;
   render();
   if(source)refocus(actionButton({action:"exercise",source,name}),$("exercise-title"));
   else $("exercise-title")?.focus({preventScroll:true});
@@ -803,9 +806,20 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const kind=classificationView(r);
   return head+(r.kind==="unknown"?kind:"")+detailSections(r).map(name=>views[name]()).join("")+(r.kind==="unknown"?"":`<div class="section">${kind}</div>`);
  }
+ function currentFitChoice(){
+  const lap=fitState?.fit.laps[fitState.lap];
+  return lap?{id:fitState.id,from:fitState.from,to:fitState.to,start:lap.start,end:lap.end}:null;
+ }
+ function selectFragment(field){
+  if(!fitState)return;
+  const value=Number(field.value);
+  if(field.id==="fitFrom")fitState.from=Math.min(value,fitState.to);else fitState.to=Math.max(value,fitState.from);
+  fitSelection();
+ }
+ // Przesuwany suwak zostaje w dokumencie. Zmieniają się tylko podpisy i wyniki pod nim.
  function fitSelection(){
   const el=$("fitContent");if(!el||!fitState||!activeSession)return;
-  const f=fitState.fit,lap=f.laps[fitState.lap];if(!lap){el.innerHTML=empty("Brak okrążeń w FIT.");return;}
+  const f=fitState.fit,lap=f.laps[fitState.lap];if(!lap){el.innerHTML=empty("Brak okrążeń w FIT.");el.dataset.painted="true";return;}
   const rec=f.records.filter(x=>x.t>=lap.start&&x.t<lap.end);const max=Math.max(0,Math.floor((lap.end-lap.start)/1000));
   const from=Math.min(fitState.from,max),to=Math.min(fitState.to,max);
   const selected=rec.filter(x=>x.t>=lap.start+from*1000&&x.t<lap.start+to*1000);
@@ -834,9 +848,23 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const lapButtons=`<div class="lapbuttons">${f.laps.map((l,i)=>`<button data-action="lap" data-value="${i}" aria-pressed="${fitState.lap===i}">${esc(lapName(i))}</button>`).join("")}</div>`;
   const samples=`<h3>Próbki biegu · ${scope}</h3><p class="small">Obliczone na bieżąco dla zaznaczonego zakresu.${activeSession.summary?.lap?" Gotowe podsumowanie FIT w widoku Bieganie może kwalifikować inne próbki, więc wyniki mogą się różnić.":""}</p><p class="small">Zakwalifikowano ${fmt(running.length)} z ${fmt(selected.length)} próbek. Przy sprintach te metryki nie zastępują czasu 40 m.</p>${stats}${activeSession.kind==="easy"?`<p class="small">Próbki w zakresie 130–145 bpm: ${share?`${fmt(share.percent)}% (${share.count} z pomiarem HR). To udział liczby próbek, nie czasu.`:"brak zakwalifikowanych próbek z pomiarem HR."}</p>`:""}`;
   const charts=`<details class="original" data-view-key="fit-charts"${speed?"":" open"}><summary><strong>Wykresy · ${scope}</strong></summary><p class="small">Wszystkie próbki, także spoza biegu.</p><h3>Tętno · bpm</h3>${plot(points.map(p=>({label:p.label,y:p.hr})),{title:"HR w zaznaczonym odcinku",unit:"bpm",color:"#8eb8d3",bandRange:activeSession.kind==="easy"?[130,145]:null})}<h3>Prędkość · km/h</h3>${plot(points.map(p=>({label:p.label,y:p.speed===null?null:p.speed*3.6})),{title:"Prędkość",unit:"km/h",lo:0})}<h3>Kadencja · kroków/min</h3>${plot(points.map(p=>({label:p.label,y:p.cadence})),{title:"Kadencja",unit:"kroków/min",color:"#8eb8d3",lo:0})}<h3>Moc · W (jeśli dostępna)</h3>${plot(points.map(p=>({label:p.label,y:p.power})),{title:"Moc",unit:"W",lo:0})}<details class="original"><summary>Tabela zagregowanych próbek</summary>${table(["Czas","HR","km/h","kroków/min","W"],points.map(p=>tr([esc(p.label),fmt(p.hr,1),p.speed===null?"—":fmt(p.speed*3.6,1),fmt(p.cadence),fmt(p.power)])).join(""))}</details></details>`;
-  const measures=lap.invalid?`<div class="notice">Prędkość maksymalna przekracza 43,2 km/h. Okrążenie wykluczone z metryk jakości biegu; możliwy błąd lub transport.</div>`:`<div class="selection"><label>Od ${formatClock(from)}<input type="range" id="fitFrom" min="0" max="${max}" step="1" value="${from}"></label><label>Do ${formatClock(to)}<input type="range" id="fitTo" min="0" max="${max}" step="1" value="${to}"></label></div><p class="chart-caption">Zaznacz fragment okrążenia suwakiem.</p>${sprintHtml}${samples}${charts}`;
+  const results=`${sprintHtml}${samples}${charts}`;
+  if(fitState.painted===lap&&$("fit-results")){
+   if(shown)rememberDetails(shown);
+   $("fitFrom").value=from;$("fitTo").value=to;
+   $("fitFromLabel").textContent="Od "+formatClock(from);$("fitToLabel").textContent="Do "+formatClock(to);
+   $("fit-results").innerHTML=results;
+   if(shown)restoreDetails(shown);
+   return;
+  }
+  const measures=lap.invalid?`<div class="notice">Prędkość maksymalna przekracza 43,2 km/h. Okrążenie wykluczone z metryk jakości biegu; możliwy błąd lub transport.</div>`:`<div class="selection"><label><span id="fitFromLabel">Od ${formatClock(from)}</span><input type="range" id="fitFrom" min="0" max="${max}" step="1" value="${from}"></label><label><span id="fitToLabel">Do ${formatClock(to)}</span><input type="range" id="fitTo" min="0" max="${max}" step="1" value="${to}"></label></div><p class="chart-caption">Zaznacz fragment okrążenia suwakiem.</p><div id="fit-results">${results}</div>`;
   // W treningu szybkości najpierw widać szybkie fragmenty, a tabelę okrążeń niżej.
-  el.innerHTML=`<div class="small">${formatCount(f.recordCount,"record")} · ${formatCount(f.laps.length,"lap")} · bez danych o pozycji GPS</div>${speed?lapButtons+measures+lapTable:lapTable+lapButtons+measures}`;
+  const release=returning?null:holdView();
+  if(shown)rememberDetails(shown);
+  el.innerHTML=`<div class="small">${formatCount(f.recordCount,"record")} · ${formatCount(f.laps.length,"lap")} · bez danych o pozycji GPS</div>${fitState.lost?`<p class="small warn" role="status">Wybranego wcześniej okrążenia nie ma w nowych danych. Pokazano: ${esc(lapName(fitState.lap))}.</p>`:""}${speed?lapButtons+measures+lapTable:lapTable+lapButtons+measures}`;
+  fitState.painted=lap;el.dataset.painted="true";
+  if(shown)restoreDetails(shown);
+  release?.();
  }
  async function loadFit(r){
   if(!state.signedIn||!r?.fit||!r.a)return;
@@ -845,11 +873,13 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    const fit=fitCache.get(id)||await dashboard.api("fitness-dashboard-v3/api?activity="+encodeURIComponent(id));
    if(!dashboard.current(signal)||activeSession!==r)return;
    fitCache.set(id,fit);
-   const index=r.summary?.lap?.index??(fit.laps||[]).findIndex(l=>!l.invalid);const i=Math.max(0,index);
-   if(!fitState||fitState.id!==id){const l=fit.laps[i];fitState={id,fit,lap:i,from:0,to:l?Math.floor((l.end-l.start)/1000):0};}
-   fitSelection();
+   if(!$("fitContent").dataset.painted||fitState?.fit!==fit){
+    const choice=currentFitChoice()??fitChoice;
+    fitState={id,fit,...fitSelectionFor(fit.laps||[],choice?.id===id?choice:null,r.summary?.lap?.index)};
+    fitSelection();
+   }
    settleView();
-  }catch(e){if(dashboard.current(signal)&&activeSession===r&&$("fitContent"))$("fitContent").innerHTML=empty("Nie udało się pobrać FIT.")+retryButton;}
+  }catch(e){if(dashboard.current(signal)&&activeSession===r&&$("fitContent")){fitChoice=currentFitChoice()??fitChoice;fitState=null;delete $("fitContent").dataset.painted;$("fitContent").innerHTML=empty("Nie udało się pobrać FIT.")+retryButton;}}
  }
  function route(){
   const h=location.hash.replace(/^#\/?/,"");
@@ -863,7 +893,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if((data||meta)&&(current.page==="detail"||current.page==="workout"||current.target))history.replaceState(history.state,"",location.pathname+location.search+"#overview");
   navigation.reset();shown=null;openedLink=null;returning=null;
   data=null;meta=null;rows=[];activeSession=null;
-  fitCache.clear();fitState=null;
+  fitCache.clear();fitState=null;fitChoice=null;missingExercise="";pressed=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
@@ -894,7 +924,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    loading:"Pobieranie…",ready:"Prywatne dane",refreshing:"Odświeżanie…",stale:"Dane nieaktualne",
    error:"Dane niedostępne",authError:"Sesja niepotwierdzona",signingOut:"Wylogowywanie…",logoutError:"Błąd wylogowania",
   };
-  if(data!==state.data){fitCache.clear();fitState=null;}
+  if(data!==state.data){fitCache.clear();fitChoice=currentFitChoice()??fitChoice;}
   ({data,meta}=state);
   $("status").className="status "+(phase==="ready"?"live":"");
   $("status").textContent=status[phase];
@@ -906,6 +936,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const banner=$("banner");
   const rt=route();
   const entered=enterView();
+  const release=shown===entered&&!returning&&page!=="workout"?holdView():null;
   if(!data||rt.page!=="workout"){
    workout=null;
    document.body.classList.remove("workout-mode");
@@ -925,8 +956,10 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(meta.summaryError)warnings.push("Podsumowania spokojnych biegów są niepełne.");
   banner.hidden=!warnings.length;
   banner.innerHTML=warnings.map(w=>`<p>${esc(w)}</p>`).join("")+(phase==="stale"?'<button data-action="retry">Spróbuj ponownie</button>':"");
-  const field=document.activeElement;
-  const typing=["exerciseSearch","journalSearch"].includes(field?.id)?[field.id,field.selectionStart,field.selectionEnd]:null;
+  // Szczegóły FIT tej samej sesji zostają na ekranie do czasu pobrania nowych.
+  const sameSession=shown===entered&&rt.page==="detail"&&rt.id===activeSession?.key;
+  const keptFit=sameSession&&fitState?$("fitContent"):null;
+  const chosenKind=sameSession?$("classification")?.value:null,previousKind=activeSession?.kind;
   rows=sessions(data,meta);schedule=buildSchedule(meta,rows,day());
   page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;
   $("nav").innerHTML=menu(page,navigation.origin()?.view.page);
@@ -934,8 +967,10 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(page==="workout")renderWorkout(rt.target);
   else $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Nie znaleziono sesji w dostępnej historii.")+returnLink()):({overview,planner,training,progress,running,speed,strength,recovery,analytics,referee}[page]||overview)();
   shown=entered;
-  if(typing&&$(typing[0])){$(typing[0]).focus({preventScroll:true});$(typing[0]).setSelectionRange(typing[1],typing[2]);}
+  if(keptFit)$("fitContent")?.replaceWith(keptFit);
+  if(chosenKind&&$("classification")&&activeSession.kind===previousKind)$("classification").value=chosenKind;
   if(page!=="workout")restoreDetails(entered);
+  release?.();
   if(page==="overview")void markStartedWorkouts();
   const planDetails=$("plan-details");
   if(page!=="planner"||!rt.target)lastPlanFocus=null;
@@ -950,6 +985,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  }
  // Każdy moduł przywraca wyłącznie własne ustawienia.
  const viewSettings={
+  detail:[()=>({fitChoice:currentFitChoice()??fitChoice}),v=>{({fitChoice}=v);}],
   overview:[()=>({overviewDays}),v=>{({overviewDays}=v);}],
   training:[()=>({journal}),v=>{({journal}=v);}],
   strength:[()=>({exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
@@ -959,6 +995,23 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  };
  const regionOf=el=>el.closest("section")?.querySelector("h1,h2,h3")?.textContent??"";
  const sessionLinks=()=>[...$("view").querySelectorAll('a[href^="#session/"]')].map(el=>({el,href:el.getAttribute("href"),region:regionOf(el)}));
+ // Zapamiętuje fokus i widoczne miejsce. Zwrócona funkcja przywraca je po narysowaniu widoku.
+ function holdView(){
+  const items=trackedElements($("view"),regionOf).map(item=>({...item,...(({top,bottom})=>({top,bottom}))(item.el.getBoundingClientRect())}));
+  const active=document.activeElement,focused=items.find(item=>item.el===active)?.key;
+  const range=active?.type==="search"?[active.selectionStart,active.selectionEnd]:null;
+  const anchors=window.scrollY>0?anchorOrder(items,visibleHeight(),[pressed,active]).map(({key,top})=>({key,top})):[];
+  return ()=>{
+   const after=new Map(trackedElements($("view"),regionOf).map(({key,el})=>[key,el]));
+   if(document.activeElement===document.body&&focused){
+    const el=after.get(focused);
+    el?.focus({preventScroll:true});
+    if(range&&el)el.setSelectionRange(...range);
+   }
+   const offset=heldOffset(anchors,new Map([...after].map(([key,el])=>[key,el.getBoundingClientRect().top])));
+   if(Math.abs(offset)>1)window.scrollBy({top:offset,behavior:"instant"});
+  };
+ }
  function eachDetails(use){
   const seen=new Map();
   for(const el of $("view").querySelectorAll("details")){
@@ -990,7 +1043,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function enterView(){
   const {entry,arrival}=navigation.sync(leaveView);
   if(!arrival){rememberDetails(entry);return entry;}
-  openedLink=null;returning=null;fitState=null;
+  openedLink=null;returning=null;fitState=null;fitChoice=null;
   if(arrival==="return"&&entry.view&&entry.view.page!=="workout"){
    viewSettings[entry.view.page]?.[1](entry.view.settings);
    returning={...entry.view,position:null};
@@ -1080,24 +1133,25 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
   if(action==="plan-day")return selectPlanLocation("#planner/"+value);
   if(action==="plan-select")return selectPlanLocation(value);
-  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();if(target==="strength")refocus(actionButton({action,target,value}));}
+  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
   if(action.startsWith("journal-"))return journalAction(action.slice(8),b.dataset);
   if(action==="exercise")return chooseExercise(name,b.dataset.source);
   if(action==="exercise-browse")return browseExercises();
   if(action==="exercise-clear"){pickExercises();return $("exerciseSearch").focus({preventScroll:true});}
   if(action==="exercise-cancel")return pickExercises({open:false});
   if(action==="favorites-more"){favoritesOpen=!favoritesOpen;paintExercises();return refocus(actionButton({action}));}
-  if(action==="favorite"){const inList=Boolean(b.closest("#exerciseChoices"));b.disabled=true;await savePref({action:"favorite",name,value:!(meta.favorites||[]).includes(name)});b.disabled=false;if(page==="strength")refocus(inList&&[...$("view").querySelectorAll("#exerciseChoices .star")].find(x=>x.dataset.name===name),actionButton({action,name}));}
-  if(action==="classification"&&activeSession){b.disabled=true;await savePref({action:"classify",key:activeSession.key,value:$("classification").value});b.disabled=false;}
-  if(action==="lap"&&fitState){const l=fitState.fit.laps[Number(value)];if(l){fitState.lap=Number(value);fitState.from=0;fitState.to=Math.max(0,Math.floor((l.end-l.start)/1000));fitSelection();}}
+  if(action==="favorite"){const inList=Boolean(b.closest("#exerciseChoices"));pressed=b;b.disabled=true;await savePref({action:"favorite",name,value:!(meta.favorites||[]).includes(name)});b.disabled=false;if(page==="strength")refocus(inList&&[...$("view").querySelectorAll("#exerciseChoices .star")].find(x=>x.dataset.name===name),actionButton({action,name}));pressed=null;}
+  if(action==="classification"&&activeSession){b.disabled=true;await savePref({action:"classify",key:activeSession.key,value:$("classification").value});b.disabled=false;refocus(actionButton({action}));}
+  if(action==="lap"&&fitState){const l=fitState.fit.laps[Number(value)];if(l){Object.assign(fitState,{lap:Number(value),from:0,to:lapLength(l),lost:false});fitSelection();refocus(actionButton({action,value}));}}
  });
- $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(ev.target.dataset.journal&&id!=="journalSearch")changeJournal({[ev.target.dataset.journal]:v});if(id==="fitFrom"&&fitState){fitState.from=Math.min(Number(v),fitState.to);fitSelection();}if(id==="fitTo"&&fitState){fitState.to=Math.max(Number(v),fitState.from);fitSelection();}});
+ $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(ev.target.dataset.journal&&id!=="journalSearch")changeJournal({[ev.target.dataset.journal]:v});if(id==="fitFrom"||id==="fitTo")selectFragment(ev.target);});
  $("view").addEventListener("toggle",ev=>{
   const key=ev.target.dataset.detail;
   if(key&&workout?.items)workout.ui.open[ev.target.open?"add":"delete"](key);
  },true);
  $("view").addEventListener("input",ev=>{
   if(ev.target.dataset.strengthField||ev.target.id==="strength-note")return strengthInput(ev.target);
+  if(ev.target.id==="fitFrom"||ev.target.id==="fitTo")return selectFragment(ev.target);
   if(ev.target.id==="journalSearch")return changeJournal({search:ev.target.value});
   if(ev.target.id==="exerciseSearch"){search=ev.target.value;paintExercises();}});
  $("view").addEventListener("keydown",ev=>{

@@ -30,3 +30,14 @@ export function recordedExercises(sets) {
     return { name, sets: items, timed, repeated: !timed || items.some(set => num(set.repetitions) !== null) };
   });
 }
+
+export const lapLength = lap => lap ? Math.max(0, Math.floor((lap.end - lap.start) / 1000)) : 0;
+
+// Wybór okrążenia i fragmentu przechodzi do nowych danych tylko wtedy, gdy to samo okrążenie nadal istnieje.
+export function fitSelectionFor(laps, choice, suggested) {
+  const kept = choice ? laps.findIndex(lap => lap.start === choice.start && lap.end === choice.end) : -1;
+  const index = kept >= 0 ? kept : Math.max(0, suggested ?? laps.findIndex(lap => !lap.invalid));
+  const length = lapLength(laps[index]);
+  const to = kept >= 0 ? Math.min(choice.to, length) : length;
+  return { lap: index, from: kept >= 0 ? Math.min(choice.from, to) : 0, to, lost: Boolean(choice) && kept < 0 };
+}

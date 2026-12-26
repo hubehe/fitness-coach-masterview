@@ -363,3 +363,8 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:760px){#fitContent .table th{white-space:normal}#fitContent .table th,#fitContent .table td{padding-left:0;padding-right:8px}}
 @media(min-width:1050px){.exercise-log:has(>:nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.detail-kind .detail-actions select,.detail-kind .detail-actions button{width:100%;max-width:none}}
+
+/* Suwaki FIT: wygodne pole dotyku */
+.selection input[type=range]{min-height:44px;touch-action:pan-y}
+.exercise-missing{margin:10px 0 0}
+.today-period h2{min-width:7.5em}
