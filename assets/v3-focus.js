@@ -1,5 +1,5 @@
 // Rozpoznaje ten sam element po ponownym narysowaniu widoku.
-const tracked = 'a[href],button[data-action],summary,input,select,h2,h3';
+const tracked = 'a[href],button[data-action],summary,input,select,[role=slider],h2,h3';
 
 function elementKey(el, region) {
   if (el.id) return '#' + el.id;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { timeAxis, timeChart, valueAxis, valueText } from '../assets/v3-chart.js';
+import { nearestPick, pickedPoint, readingParts, stepPick, timeAxis, timeChart, valueAxis, valueText } from '../assets/v3-chart.js';
 
 const point = (date, y) => ({ date, y });
 const count = (html, pattern) => (html.match(pattern) ?? []).length;
@@ -60,6 +60,46 @@ test('podpisy wartości się nie powtarzają, także przy identycznych pomiarach
 
 test('wartość ma jednostkę i nie jest zaokrąglana do pełnych', () => {
   assert.equal(valueText(72.5, 'kg'), '72,5 kg');
-  assert.equal(valueText(330, 'pace'), '5:30 /km');
+  assert.equal(valueText(330, 'pace'), '5:30/km');
   assert.equal(valueText(0, 'kg'), '0 kg');
+  assert.equal(valueText(7.25, 'h'), '7 h 15 min');
+});
+
+const pick = (date, key = date) => ({ key, date });
+
+test('bez wyboru czytany jest najnowszy pomiar, a krok przechodzi przez każdy z nich', () => {
+  const points = days(95, i => i === 50 || i === 94 ? null : 60 + i % 7);
+  assert.equal(pickedPoint(points, null).point.date, points[93].date);
+  const seen = [];
+  let current = stepPick(points, null, 'first');
+  for (let i = 0; i < 93; i++) { seen.push(current.date); current = stepPick(points, current, 1); }
+  assert.deepEqual(seen, points.filter(item => item.y !== null).map(item => item.date));
+  assert.equal(stepPick(points, stepPick(points, null, 'last'), 1).date, points[93].date);
+  assert.equal(stepPick(points, stepPick(points, null, 'first'), -1).date, points[0].date);
+  assert.equal(stepPick([point('2026-12-01', null)], null, 1), null);
+});
+
+test('dotknięcie wybiera najbliższą datę, a przy tej samej dacie najbliższą wartość', () => {
+  const points = [{ key: 'a', ...point('2026-12-01', 70) }, { key: 'b', ...point('2026-12-01', 80) }, { key: 'c', ...point('2026-12-02', null) }, { key: 'd', ...point('2026-12-11', 75) }];
+  const at = (x, y) => nearestPick(points, { unit: 'kg' }, x, y).key;
+  assert.equal(at(0, .9), 'a');
+  assert.equal(at(0, .1), 'b');
+  assert.equal(at(.1, .1), 'b');
+  assert.equal(at(.9, .9), 'd');
+  assert.equal(nearestPick([point('2026-12-01', null)], {}, 0, 0), null);
+});
+
+test('odczyt ma pełną datę, wartość, źródło i link tylko do istniejącego treningu', () => {
+  const training = readingParts([{ ...point('2026-12-24', 72.5), source: 'raport <b>', href: '#session/s%3A1' }], { unit: 'kg' }, null);
+  assert.equal(training.text, 'czwartek, 24 grudnia 2026, 72,5 kg');
+  assert.match(training.html, /72,5 kg[\s\S]*24 grudnia 2026[\s\S]*raport &lt;b&gt;[\s\S]*href="#session\/s%3A1"/);
+  assert(!readingParts([{ ...point('2026-12-24', 80), source: 'Garmin' }], { unit: 'ms' }, null).html.includes('<a'));
+});
+
+test('wybór poza nowym zakresem jest nazwany i nie udaje innego pomiaru', () => {
+  const points = [point('2026-12-20', 70), point('2026-12-24', 75)];
+  assert.equal(pickedPoint(points, pick('2026-12-20')).point.y, 70);
+  const missing = readingParts(points, { unit: 'kg' }, pick('2026-10-01'));
+  assert.match(missing.html, /pomiaru z 01\.10\.2026 nie ma w tym widoku[\s\S]*75 kg/);
+  assert(!readingParts(points, { unit: 'kg' }, pick('2026-12-20')).html.includes('nie ma'));
 });

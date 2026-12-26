@@ -5,7 +5,7 @@ import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStat
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {parsePrescription} from './v3-prescription.js';
 import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
-import {timeChart} from './v3-chart.js';
+import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
 import {coverageNotes,historyIncomplete,limits,sourceCoverage} from './v3-coverage.js';
 import {exerciseHistory} from './v3-history.js';
 import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
@@ -51,7 +51,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   })
  });
  const {state}=dashboard;
- let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,fitState=null,fitChoice=null,fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null;
+ let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,charts=new Map(),chartPicks={},fitState=null,fitChoice=null,fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null;
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
@@ -68,7 +68,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const table=(headers,trs)=>`<div class="tablewrap"><table class="table"><thead><tr>${headers.map(x=>`<th scope="col">${esc(x)}</th>`).join("")}</tr></thead><tbody>${trs}</tbody></table></div>`;
  const tr=cells=>`<tr>${cells.map(c=>`<td>${c}</td>`).join("")}</tr>`;
  const setsTable=sets=>{const columns=setColumns(sets);return `<div class="set-list">${table(columns.map(x=>x.label),sets.map(s=>tr(columns.map(x=>esc(x.value(s)??"—")))).join(""))}</div>`;};
- const link=(r,txt,className="")=>`<a${className?` class="${className}"`:""} href="#session/${encodeURIComponent(r.key)}">${esc(txt||r.name)}</a>`;
+ const sessionHref=r=>"#session/"+encodeURIComponent(r.key);
+ const link=(r,txt,className="")=>`<a${className?` class="${className}"`:""} href="${sessionHref(r)}">${esc(txt||r.name)}</a>`;
  const rpeSessionLabel="Odczuwany wysiłek (RPE sesji)";
  const scopeLine=(label,duration,distance)=>`<span class="scope"><small>${esc(label)}</small> <span>${esc((distance===null?"":fmt(distance/1000,2)+" km · ")+duration)}</span></span>`;
  // Każda para czasu i dystansu pochodzi z jednego, podpisanego zakresu.
@@ -115,7 +116,21 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   svg+="</svg>";
   return `<div class="chart">${svg}</div>`;
  }
- function dataTable(points,unit){return `<details class="original"><summary>Tabela wartości</summary>${table(["Data / odcinek","Wartość"],points.map(p=>tr([esc(p.label),esc(num(p.y)===null?"—":unit==="pace"?pace(p.y):fmt(p.y,unit==="h"?1:0)+" "+unit)])).join(""))}</details>`;}
+ // Wybór pomiaru należy do wykresu, a w sile także do ćwiczenia.
+ const chart=(id,points,options,pickId=id)=>{charts.set(id,{points,options:{...options,id},pickId});return timeChart(points,{...options,id},chartPicks[pickId]);};
+ function pickOnChart(id,pick){
+  const shown=charts.get(id),root=$("view").querySelector(`[data-chart="${id}"]`);
+  if(!shown||!root||!pick)return;
+  chartPicks={...chartPicks,[shown.pickId]:pick};
+  const reading=readingParts(shown.points,shown.options,pick),area=$("chart-"+id);
+  area.setAttribute("aria-valuenow",reading.index+1);area.setAttribute("aria-valuetext",reading.text);
+  root.querySelector(".chart-guide").style.left=reading.left+"%";
+  Object.assign(root.querySelector(".chart-pick").style,{left:reading.left+"%",top:reading.top+"%"});
+  root.querySelector(".chart-reading-text").innerHTML=reading.html;
+  for(const b of root.querySelectorAll(".chart-steps button"))b.setAttribute("aria-disabled",Number(b.dataset.value)<0?reading.index===0:reading.index===reading.total-1);
+ }
+ function stepChart(id,step){const shown=charts.get(id);if(shown)pickOnChart(id,stepPick(shown.points,chartPicks[shown.pickId],step));}
+ function dataTable(points,unit){return `<details class="original value-table"><summary>Tabela wartości</summary>${table(["Data","Wartość",...(points.some(p=>p.href)?["Źródło"]:[])],points.map(p=>tr([esc(renderDate(p.date)),num(p.y)===null?"—":esc(valueText(num(p.y),unit)),...(p.href?[`<a href="${esc(p.href)}">Trening</a>`]:[])])).join(""))}</details>`;}
  function getInsights(){
   const o=[],d3=daily(3),current=lastDaily(),groups=exerciseGroups(rows),latestDate=day();
   if(d3.length){const s=mean(d3.map(x=>x.sleep_seconds));if(s!==null&&s<7*3600)o.push({title:"Krótki sen w ostatnich 3 nocach",evidence:`Średnia ${sleep(s)} · ${d3.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów.`,action:"Uwzględnij świeżość i samopoczucie przed intensywną jednostką."});}
@@ -656,7 +671,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function running(){
   const rs=period(runDays).filter(x=>x.group==="endurance");
   const e=rs.filter(x=>x.kind==="easy");const s=newestFirst(e).filter(x=>x.summary?.lap).map(x=>({r:x,s:x.summary})).reverse();
-  const p=s.map(x=>{const b=x.s.bands?.find(b=>b.lo===band);return {date:x.r.date,label:date(x.r.date),y:b?.pace??null,n:b?.n??0,hr:b?.hr,cadence:b?.cadence,r:x.r,scope:lapScope(x.s)};});
+  const p=s.map(x=>{const b=x.s.bands?.find(b=>b.lo===band);return {key:x.r.key,date:x.r.date,href:sessionHref(x.r),source:`podsumowanie FIT · ${lapScope(x.s)}`,y:b?.pace??null,n:b?.n??0,hr:b?.hr,cadence:b?.cadence,r:x.r,scope:lapScope(x.s)};});
   const qualified=p.filter(x=>x.y!==null);
   // Wskaźniki i karta opisują ten sam bieg, także gdy nie ma on analizy.
   const latest=latestEasyRun(e),last=latest.run?.summary?.lap,t=latest.run?.summary?.timeInRange;
@@ -666,7 +681,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const comp=p.length?table(["Data i okrążenie","Tempo","Śr. HR","Kadencja","Próbki biegu"],p.slice().reverse().map(x=>tr([link(x.r,date(x.r.date))+`<br><small>${esc(x.scope)}</small>`,esc(pace(x.y)),fmt(x.hr,1),fmt(x.cadence,0),fmt(x.n)])).join("")):empty(classificationPartial()?"Brak spokojnych biegów z FIT w dostępnej klasyfikacji.":"Potrzebne sklasyfikowane spokojne biegi z FIT.");
   return titleText("Bieganie i wydolność","Baza tlenowa i porównania przy podobnym HR. Sprinty i mecze analizowane osobno.",range("running",[[28,"28 dni"],[90,"90 dni"],[180,"6 mies."]],runDays))
    +metrics([["Spokojne biegi",categoryCount(e.length),"",classificationPartial()?classificationMessage:"Tylko sklasyfikowane sesje"],[lapLabel+" · czas",last?formatSegmentDuration(last.seconds):"—","",about(last&&lapRole(latest.run.summary))],[lapLabel+" · średnie HR",fmt(last?.hr),num(last?.hr)===null?"":"bpm",about(last&&lapRole(latest.run.summary))],["Próbki w zakresie 130–145 bpm",share?fmt(share.percent)+"%":"—","",about(share?share.count+" · podsumowanie FIT":noSamples(t))]])
-   +section("Tempo przy porównywalnym tętnie",box(classificationNotice()+`<div class="filters"><label for="hrBand">Zakres HR</label><select id="hrBand">${[120,125,130,135,140,145,150,155,160].map(n=>`<option value="${n}" ${band===n?"selected":""}>${n}–${n+4} bpm</option>`).join("")}</select><span class="small">${summariesUnavailable?"Odczyt podsumowań FIT niepełny":formatCount(classifiedCount(meta,qualified.length),"qualifyingSession")}</span></div><p class="small">Wykres i tabela: gotowe podsumowanie FIT, próbki biegu z podanego okrążenia, HR ${band}–${band+4} bpm.</p>${qualified.length>=2?timeChart(p,{title:"Tempo przy porównywalnym HR",unit:"pace",reverse:true}):empty("Trend wymaga co najmniej dwóch sesji z ≥60 próbkami w wybranym zakresie.")}${coverageNote(["activities","sessions","summaries"],runDays)}${comp}<p class="chart-caption">Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Metoda v3.1: Dla spokojnych biegów uwzględniamy wybrane okrążenie po pominięciu pierwszych 5 minut, przy prędkości 1,5–5,5 m/s i kadencji 120–220 kroków/min. Średnia prędkość przeliczona na tempo. Dopasowanie odcinka może być kandydatem, nie ręcznym potwierdzeniem. Warunki, teren i czujnik tętna wpływają na wynik.</p>`))
+   +section("Tempo przy porównywalnym tętnie",box(classificationNotice()+`<div class="filters"><label for="hrBand">Zakres HR</label><select id="hrBand">${[120,125,130,135,140,145,150,155,160].map(n=>`<option value="${n}" ${band===n?"selected":""}>${n}–${n+4} bpm</option>`).join("")}</select><span class="small">${summariesUnavailable?"Odczyt podsumowań FIT niepełny":formatCount(classifiedCount(meta,qualified.length),"qualifyingSession")}</span></div><p class="small">Wykres i tabela: gotowe podsumowanie FIT, próbki biegu z podanego okrążenia, HR ${band}–${band+4} bpm.</p>${qualified.length>=2?chart("running",p,{title:"Tempo przy porównywalnym HR",unit:"pace",reverse:true}):empty("Trend wymaga co najmniej dwóch sesji z ≥60 próbkami w wybranym zakresie.")}${coverageNote(["activities","sessions","summaries"],runDays)}${comp}<p class="chart-caption">Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Metoda v3.1: Dla spokojnych biegów uwzględniamy wybrane okrążenie po pominięciu pierwszych 5 minut, przy prędkości 1,5–5,5 m/s i kadencji 120–220 kroków/min. Średnia prędkość przeliczona na tempo. Dopasowanie odcinka może być kandydatem, nie ręcznym potwierdzeniem. Warunki, teren i czujnik tętna wpływają na wynik.</p>`))
    +`<div class="section layout"><section><div class="section-title"><h2>Ostatni spokojny bieg</h2></div>${box(latestRunCard(latest))}</section><section><div class="section-title"><h2>Progi i strefy HR</h2></div>${box(`<div class="readout"><div><small>Orientacyjny cel spokojnego biegu</small><strong>130–145</strong><small>bpm</small></div><div><small>LT1 / VT1</small><strong>—</strong><small>Brak testu</small></div><div><small>LT2 / VT2</small><strong>—</strong><small>Brak testu</small></div></div><p class="small">Strefa robocza, nie zmierzony próg. Nie wyznaczamy LT1/LT2 automatycznie ze spokojnego biegu.</p>`)}</section></div>`
    +section("Sesje tlenowe",box(categoryList(rs)+coverageNote(["activities","sessions"],runDays)));
  }
@@ -693,12 +708,12 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function exerciseResult(name,groups,{only,phrase}){
   const all=groups.get(name),gs=all.filter(g=>inRange(g.row.date,strengthDays)),latest=gs[0],compare=compareExercise(gs);
   const ranges=availableRanges(groups,strengthDays);
-  const chartPoints=gs.slice().reverse().map(g=>({date:g.row.date,label:date(g.row.date),y:bestSet(g)?.load_kg??null}));
+  const chartPoints=gs.slice().reverse().map(g=>({key:g.row.key,date:g.row.date,href:sessionHref(g.row),source:`raport · ${g.row.name}`,y:bestSet(g)?.load_kg??null}));
   const weighted=gs.some(g=>g.sets.some(s=>num(s.load_kg)!==null));
   const hist=gs.map(g=>`<details class="original" data-view-key="${esc(JSON.stringify([name,g.row.key]))}" ${g===latest?"open":""}><summary><strong>${esc(renderDate(g.row.date))}</strong> · ${esc(g.row.name)} · ${formatCount(g.sets.length,"set")}</summary>${setsTable(g.sets)}${g.sets.some(s=>s.reported_notes)?`<div class="note">${g.sets.filter(s=>s.reported_notes).map(s=>`<p><strong>Seria ${esc(s.set_number)}:</strong> ${esc(s.reported_notes)}</p>`).join("")}</div>`:""}<p class="small">${link(g.row,"Pełny trening →")}</p></details>`).join("");
   const coverage=coverageNote(["sessions","sets"],strengthDays);
   const wider=widerRange(all[0].row.date,ranges);
-  const body=latest?`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${coverage}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?timeChart(chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"}):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${hist}`
+  const body=latest?`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${coverage}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?chart("strength",chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"},"strength|"+name)+dataTable(chartPoints,"kg"):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${hist}`
    :`<p><strong>Brak wykonań w wybranym okresie (${esc(ranges.find(([n])=>n===strengthDays)?.[1])}).</strong></p><p class="small">Ostatnie pobrane wykonanie: ${esc(renderDate(all[0].row.date))}.</p>${coverage}${wider?`<div class="actions exercise-wider"><button class="primary" data-action="range" data-target="strength" data-value="${wider[0]}">Rozszerz zakres: ${esc(wider[1])}</button></div>`:""}`;
   return `<section class="section" id="exercise-result"><div class="section-title exercise-title"><div><p class="small">${only?`Jedyne dopasowanie do „${esc(phrase)}”`:"Wybrane ćwiczenie"}</p><h2 id="exercise-title" tabindex="-1">${esc(name)}</h2></div><div class="actions">${only?`<button class="primary" data-action="exercise" data-name="${esc(name)}">Wybierz</button>`:""}${canEditPreferences(meta)?favoriteButton(name,meta.favorites,true):""}</div></div>${box(body)}<p class="exercise-more"><button data-action="exercise-browse">Inne ćwiczenia ↑</button></p></section>`;
  }
@@ -747,14 +762,14 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  }
  function recovery(){
   const rs=daily(recDays),r3=daily(3),latest=lastDaily();const days=Array.from({length:recDays},(_,i)=>day(i-recDays+1));const dm=new Map(rs.map(d=>[d.calendar_date,d]));
-  const series=(f,scale=1)=>days.map(d=>({date:d,label:date(d),y:num(dm.get(d)?.[f])===null?null:Number(dm.get(d)[f])/scale}));
+  const series=(f,scale=1)=>days.map(d=>({date:d,source:"Garmin, dane dzienne",y:num(dm.get(d)?.[f])===null?null:Number(dm.get(d)[f])/scale}));
   const h=series("hrv_last_night_ms"),s=series("sleep_seconds",3600),r=series("resting_hr_bpm");const b0=num(latest?.hrv_baseline_low_ms),b1=num(latest?.hrv_baseline_high_ms);
   return titleText("Regeneracja","Ostatnie trzy noce do bieżących decyzji. Dłuższy kontekst HRV, snu i RHR.",range("recovery",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"],[90,"90 dni"]],recDays))
    +metrics([["Sen · 3 noce",sleep(mean(r3.map(x=>x.sleep_seconds))),"",`${r3.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów`],["HRV ostatnie",fmt(latest?.hrv_last_night_ms),"ms",hrvStatusLabel(latest?.hrv_status)],["RHR ostatnie",fmt(latest?.resting_hr_bpm),"bpm",latest?.calendar_date?date(latest.calendar_date):"Brak pomiaru"],["HRV · 7 dni",fmt(mean(daily(7).map(x=>x.hrv_last_night_ms))),"ms","Średnia dostępnych pomiarów"]])
    +coverageNote(["daily"],recDays)
    +section("Ostatnie 72 godziny",box(r3.length?table(["Noc","Sen","HRV","RHR"],r3.slice().reverse().map(x=>tr([esc(renderDate(x.calendar_date)),esc(sleep(x.sleep_seconds)),fmt(x.hrv_last_night_ms)+" ms",fmt(x.resting_hr_bpm)+" bpm"])).join("")):empty("Brak aktualnych pomiarów.")))
-   +`<div class="section layout"><section><div class="section-title"><h2>HRV · ms</h2></div>${box(timeChart(h,{unit:"ms",title:"HRV nocne",color:"#8eb8d3",band:b0!==null&&b1!==null?[b0,b1]:null})+`<p class="chart-caption">Zakres bazowy Garmin ${fmt(b0)}–${fmt(b1)} ms. Zielone pasmo przedstawia ostatni dostępny zakres, nie historyczne zakresy każdego dnia.</p>`+dataTable(h,"ms"))}</section><section><div class="section-title"><h2>Sen · godziny</h2></div>${box(timeChart(s,{unit:"h",title:"Czas snu",color:"#cce38a",lo:0})+dataTable(s,"h"))}</section></div>`
-   +section("Tętno spoczynkowe",box(timeChart(r,{unit:"bpm",title:"RHR",color:"#8eb8d3"})+dataTable(r,"bpm")))
+   +`<div class="section layout"><section><div class="section-title"><h2>HRV · ms</h2></div>${box(chart("hrv",h,{unit:"ms",title:"HRV nocne",color:"#8eb8d3",band:b0!==null&&b1!==null?[b0,b1]:null})+`<p class="chart-caption">Zakres bazowy Garmin ${fmt(b0)}–${fmt(b1)} ms. Zielone pasmo przedstawia ostatni dostępny zakres, nie historyczne zakresy każdego dnia.</p>`+dataTable(h,"ms"))}</section><section><div class="section-title"><h2>Sen · godziny</h2></div>${box(chart("sleep",s,{unit:"h",title:"Czas snu",color:"#cce38a",lo:0})+dataTable(s,"h"))}</section></div>`
+   +section("Tętno spoczynkowe",box(chart("rhr",r,{unit:"bpm",title:"RHR",color:"#8eb8d3"})+dataTable(r,"bpm")))
    +section("Kompletność danych",box(`<p class="small">Sen: ${rs.filter(x=>num(x.sleep_seconds)!==null).length}/${recDays} nocy. HRV: ${rs.filter(x=>num(x.hrv_last_night_ms)!==null).length}/${recDays}. Brak pomiaru nie oznacza zera. Same HRV i RHR nie rozstrzygają o gotowości ani ryzyku urazu.</p>`));
  }
  function analytics(){
@@ -908,7 +923,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   data=null;meta=null;rows=[];activeSession=null;
   fitCache.clear();fitState=null;fitChoice=null;missingExercise="";pressed=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
-  exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;
+  exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   if(dialog.open)dialog.close();
   $("loginForm").reset();clearAccountForms();
@@ -1006,19 +1021,22 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   detail:[()=>({fitChoice:fitChoiceFrom(fitState)??fitChoice}),v=>{({fitChoice}=v);}],
   overview:[()=>({overviewDays}),v=>{({overviewDays}=v);}],
   training:[()=>({journal}),v=>{({journal}=v);}],
-  strength:[()=>({exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
-  running:[()=>({runDays,band}),v=>{({runDays,band}=v);}],
-  recovery:[()=>({recDays}),v=>{({recDays}=v);}],
+  strength:[()=>({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
+  running:[()=>({chartPicks,runDays,band}),v=>{({chartPicks,runDays,band}=v);}],
+  recovery:[()=>({chartPicks,recDays}),v=>{({chartPicks,recDays}=v);}],
   planner:[()=>({planOffset,planRolling}),v=>{({planOffset,planRolling}=v);}],
  };
- const regionOf=el=>el.closest("section")?.querySelector("h1,h2,h3")?.textContent??"";
+ // Ta sama sesja może mieć link w wykresie, tabeli i historii. Każde z tych miejsc jest osobne.
+ const regionOf=el=>(el.closest("section")?.querySelector("h1,h2,h3")?.textContent??"")+(el.closest("[data-chart]")?"|wykres":el.closest(".value-table")?"|tabela":"");
  const sessionLinks=()=>[...$("view").querySelectorAll('a[href^="#session/"]')].map(el=>({el,href:el.getAttribute("href"),region:regionOf(el)}));
  // Zapamiętuje fokus i widoczne miejsce. Zwrócona funkcja przywraca je po narysowaniu widoku.
  function holdView(){
   const items=trackedElements($("view"),regionOf).map(item=>({...item,...(({top,bottom})=>({top,bottom}))(item.el.getBoundingClientRect())}));
   const active=document.activeElement,focused=items.find(item=>item.el===active)?.key;
   const range=active?.type==="search"?[active.selectionStart,active.selectionEnd]:null;
-  const anchors=window.scrollY>0?anchorOrder(items,visibleHeight(),[pressed,active]).map(({key,top})=>({key,top})):[];
+  // Rozwinięta sekcja na środku ekranu to miejsce czytania, nawet gdy wyżej widać jeszcze przyciski wykresu.
+  const reading=document.elementFromPoint(window.innerWidth/2,visibleHeight()/2)?.closest("details[open]")?.querySelectorAll("summary,a[href]")??[];
+  const anchors=window.scrollY>0?anchorOrder(items,visibleHeight(),[pressed,active,...reading]).map(({key,top})=>({key,top})):[];
   return ()=>{
    const after=new Map(trackedElements($("view"),regionOf).map(({key,el})=>[key,el]));
    if(document.activeElement===document.body&&focused){
@@ -1128,6 +1146,17 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  }
  document.querySelector(".skip").addEventListener("click",ev=>{ev.preventDefault();$("view").focus();});
  $("view").addEventListener("click",async ev=>{
+  const area=ev.target.closest(".chart-area");
+  if(area){
+   const id=area.closest("[data-chart]").dataset.chart,shown=charts.get(id),box=area.getBoundingClientRect();
+   return shown&&pickOnChart(id,nearestPick(shown.points,shown.options,(ev.clientX-box.left)/box.width,(ev.clientY-box.top)/box.height));
+  }
+  if(ev.target.closest(".chart-reading a")){
+   // Po powrocie zostaje ten sam pomiar, także gdy w międzyczasie doszedł nowszy.
+   const shown=charts.get(ev.target.closest("[data-chart]").dataset.chart);
+   if(shown)chartPicks={...chartPicks,[shown.pickId]:stepPick(shown.points,chartPicks[shown.pickId],0)};
+   return;
+  }
   const b=ev.target.closest("button[data-action]");if(!b)return;const {action,target,value,name}=b.dataset;
   if(action==="login")return openAccount();
   if(action==="demo")return dashboard.demo();
@@ -1152,6 +1181,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="plan-day")return selectPlanLocation("#planner/"+value);
   if(action==="plan-select")return selectPlanLocation(value);
   if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();}
+  if(action==="chart-step")return stepChart(target,Number(value));
   if(action.startsWith("journal-"))return journalAction(action.slice(8),b.dataset);
   if(action==="exercise")return chooseExercise(name,b.dataset.source);
   if(action==="exercise-browse")return browseExercises();
@@ -1173,6 +1203,11 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(ev.target.id==="journalSearch")return changeJournal({search:ev.target.value});
   if(ev.target.id==="exerciseSearch"){search=ev.target.value;paintExercises();}});
  $("view").addEventListener("keydown",ev=>{
+  if(ev.target.matches(".chart-area")){
+   const step={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,Home:"first",End:"last"}[ev.key];
+   if(step&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey){ev.preventDefault();stepChart(ev.target.closest("[data-chart]").dataset.chart,step);}
+   return;
+  }
   if(!$("exercise-panel")||ev.isComposing)return;
   const field=ev.target.id==="exerciseSearch";
   if(ev.key==="Escape"&&(search||exercisesOpen)&&(field||ev.target.closest("#exercise-options,#exercise-toggle"))){
