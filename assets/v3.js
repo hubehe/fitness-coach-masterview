@@ -23,6 +23,7 @@ import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
+import {createReportDrafts,fieldState,reportAction,reportFields,reportForm,reportNotes,reportTarget,saveFailure,submission,withReports} from './v3-report.js';
 import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
@@ -43,11 +44,19 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  history.scrollRestoration="manual";
  const workoutProgress=createWorkoutProgress();
  const strengthDrafts=createStrengthDrafts();
- const dialog=$("accountDialog");
+ const reportDrafts=createReportDrafts();
+ const dialog=$("accountDialog"),reportDialog=$("reportDialog");
+ // Raporty zapisane w tej karcie, zanim pokażą je kolejne pobrane dane.
+ const sentReports=new Map();
+ let reportOpen=null,reportBusy=false;
  const dashboard=createDashboard({
   auth:client.auth,demoData,reset:resetAccount,render,renderHistory,
-  setWorkoutAccount:id=>{workoutProgress.setAccount(id);strengthDrafts.setAccount(id);},
-  suspendWorkout:()=>{workoutProgress.suspend();strengthDrafts.suspend();},
+  setWorkoutAccount:(id,status)=>{
+   workoutProgress.setAccount(id);strengthDrafts.setAccount(id);
+   // Wygasłe logowanie ukrywa wpisany raport do powrotu tego samego konta. Odebrany dostęp go usuwa.
+   if(status===401)reportDrafts.suspend();else reportDrafts.setAccount(id);
+  },
+  suspendWorkout:()=>{workoutProgress.suspend();strengthDrafts.suspend();reportDrafts.suspend();},
   request:(endpoint,token,options)=>fetch(base+endpoint,{
    ...options,cache:"no-store",signal:AbortSignal.any ? AbortSignal.any([options.signal,AbortSignal.timeout(30000)]) : options.signal,
    headers:{Authorization:"Bearer "+token,apikey:key,...options.headers}
@@ -169,12 +178,18 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   unconfirmed:"Brak potwierdzenia",uncertain:"Realizacja nieustalona",cancelled:"Odwołano",rest:"Odpoczynek",
  };
  const confirmedReport=session=>["completed","partial"].includes(session?.s?.status);
+ // Zapis działa tylko na prywatnych danych i na serwerze, który go obsługuje.
+ const reportsEnabled=()=>state.signedIn&&data?.capabilities?.reports===1;
+ function reportButton(r,className="plain"){
+  const target=r&&reportTarget(r),label=target&&reportsEnabled()?reportAction(r,reportDrafts.started(target)):"";
+  return label?`<button data-action="report" data-target="${esc(target)}" class="${className}">${label}</button>`:"";
+ }
  function reportLink({plan,session},className=""){
   if(!session)return "";
   const reportDate=session.date&&session.date!==plan.plan_date?" z "+date(session.date):"";
   return link(session,(confirmedReport(session)?"Zobacz wykonanie":"Otwórz raport")+reportDate,className);
  }
- function planEntry(entry,{selection=false,selected=false,otherDate=false,compact=false}={}){
+ function planEntry(entry,{selection=false,selected=false,otherDate=false,compact=false,report=false}={}){
   const {plan,status}=entry;
   const href=planHref(plan,schedule.entries);
   const title=plan.title||fulfillmentLabels[status];
@@ -183,13 +198,15 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    `<a class="agenda-title" href="${esc(href)}" aria-label="${esc("Plan · "+title)}">${esc(title)}</a>`;
   return `<li class="agenda-item"><span class="agenda-status">${esc(fulfillmentLabels[status])}</span>${control}
    ${otherDate?`<span class="small">Plan z ${esc(date(plan.plan_date))}</span>`:""}
-   ${info?`<span class="small">${info}</span>`:""}${compact?"":reportLink(entry)}</li>`;
+   ${info?`<span class="small">${info}</span>`:""}${compact?"":reportLink(entry)}${report?settledReport(entry):""}</li>`;
  }
+ // Tylko jednoznacznie powiązany i wykonany trening.
+ const settledReport=({status,session})=>["completed","partial"].includes(status)&&confirmedReport(session)?reportButton(session):"";
  function activityEntry(r,showDuration=false){
   const status=activityStatusLabel(r);
   return `<li class="agenda-item"><span class="agenda-status">${esc(status)}</span>
    <a class="agenda-title" href="#session/${encodeURIComponent(r.key)}">${esc(r.a?.activity_name||r.name)}</a>
-   ${showDuration&&r.duration!==null?`<span class="small">${r.group==="strength"?esc(formatDuration(r.duration)):scopeLines(r,false).join("")}</span>`:""}</li>`;
+   ${showDuration&&r.duration!==null?`<span class="small">${r.group==="strength"?esc(formatDuration(r.duration)):scopeLines(r,false).join("")}</span>`:""}${showDuration?reportButton(r):""}</li>`;
  }
  const agenda=items=>items?`<ul class="agenda">${items}</ul>`:"";
  // W Przeglądzie szczegóły dzisiejszych jednostek pokazuje karta Dzisiaj.
@@ -232,6 +249,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    return `<a class="workout-link ${primary?"primary":"plain"}" href="${esc(workout?workoutLink:planHref(entry.plan,schedule.entries))}"${
     workout?` data-draft="${schedule.entries.indexOf(entry)}"`:""}>${workout?"Rozpocznij trening":label}</a>`;
   });
+  const report=settledReport(entry);
+  if(report)links.push(report);
   return links.length?`<div class="today-actions">${links.join("")}</div>`:"";
  }
  function todayPriority(text){
@@ -248,7 +267,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    <h2>${esc(planTitle(entry))}</h2>${planAttributes(plan)}
    ${["cancelled","rest"].includes(status)?"":todayPriority(priorityText(parsed))}
    ${instructions?`<details class="workout-notes"><summary>Instrukcje trenera</summary>${instructions}</details>`:""}
-   ${todayActions(entry,parsed)}</article>`;
+   ${todayActions(entry,parsed)}
+   ${reportsEnabled()&&!entry.session&&["pending","unconfirmed"].includes(status)?'<p class="small">Raport dodasz, gdy trening pojawi się tu po synchronizacji z Garminem.</p>':""}</article>`;
  }
  function todayRow(entry){
   return `<li class="today-row" data-status="${entry.status}"><div>${statusTag(entry.status)}
@@ -269,7 +289,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   else if(planStatus==="unavailable")lead=`<h2>${planMessages.unavailable}</h2>${state.phase==="refreshing"?"":retryButton}`;
   else lead=`<h2>${planMessages.empty}</h2><div class="today-actions"><a class="workout-link plain" href="#planner">Zobacz plan tygodnia</a></div>`;
   const rest=others.map(todayRow).join("");
-  const records=agenda(otherDayEntries.map(e=>planEntry(e,{otherDate:true})).join("")+
+  const records=agenda(otherDayEntries.map(e=>planEntry(e,{otherDate:true,report:true})).join("")+
    activities.map(r=>activityEntry(r,true)).join(""));
   return `<section class="block today-card" aria-labelledby="today-heading">
    <header><h1 id="today-heading">Dzisiaj</h1><p><time datetime="${esc(today)}">${weekday(today)}, ${esc(renderDate(today))}</time></p></header>
@@ -833,8 +853,13 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",meta.fit==null?"Niedostępny":formatCount(meta.fit.length,"record")]),tr(["Analiza spokojnych biegów",meta.summaryError||meta.summaries==null?"Odczyt niepełny":`${formatCount(meta.summaries.length,"summary")} · limit ${limits.summaries}`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),...sourceRows,...(data.history?[tr(["Starsza historia",`Wszystkie treningi z bazy od ${esc(renderDate(data.history.from))}`])]:[]),tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
  }
  function noteView(r){
-  const n=r.s?.user_notes||"",pain=painText(r.s);const fragments=n.split(/\n+/).filter(Boolean);
-  return `<div class="note"><p><strong>${rpeSessionLabel}</strong> · ${r.rpe!==null?fmt(r.rpe,1)+"/10":"Brak pomiaru"}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(activityStatusLabel(r))}${r.sets.length?` · ${formatCount(r.sets.length,"recordedSet")}`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p></div>${n?`<details class="original"><summary>Oryginalny raport i analiza trenera (${formatCount(fragments.length,"paragraph")})</summary><pre>${esc(n)}</pre></details>`:empty("Brak dodatkowych notatek.")}`;
+  const {report}=r,pain=painText(report),fragments=(report.values.notes??"").split(/\n+/).filter(Boolean);
+  return `<div class="note"><p><strong>${rpeSessionLabel}</strong> · ${r.rpe!==null?fmt(r.rpe,1)+"/10":"Brak pomiaru"}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(activityStatusLabel(r))}${r.sets.length?` · ${formatCount(r.sets.length,"recordedSet")}`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p>${report.saved_at?`<p><strong>Zapisano w aplikacji:</strong> ${esc(stamp(report.saved_at))}.</p>`:""}</div>${reportNotes(report,formatCount(fragments.length,"paragraph"))}${reportNote(r)}`;
+ }
+ function reportNote(r){
+  if(state.phase==="demo")return '<p class="small">W trybie demonstracyjnym nie zapiszesz raportu.</p>';
+  if(!reportsEnabled())return data.capabilities?.reports===0?"":'<p class="small">Dodawanie raportów nie jest jeszcze włączone na serwerze.</p>';
+  return reportDrafts.started(reportTarget(r))?'<p class="small warn">Masz niezapisany raport tego treningu. Zniknie po odświeżeniu strony lub wylogowaniu.</p>':"";
  }
  // Gdy odpowiedź podstawowa ucięła serie, lista sesji jest pewna dopiero po pobraniu jej okresu.
  const setsUncertain=r=>r.s&&state.phase!=="demo"&&responseCoverage(data.base??data,meta,"sets").limited&&!(data.history?.from<=r.date);
@@ -873,7 +898,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const linkedPlans=schedule.entries.filter(entry=>entry.session?.key===r.key);
   const head=`<div class="detail-head">${returnLink()}<div class="eyebrow">${esc([renderDate(r.date),time,r.source].filter(Boolean).join(" · "))}</div><h1>${esc(r.name)}</h1>
    <p class="small">${esc(a?.activity_name||"Raport treningowy")}${status==="Wykonano"?"":` · <strong>${esc(status)}</strong>`}</p>
-   ${linkedPlans.map(({plan})=>`<p><a class="detail-plan" href="${esc(planHref(plan,schedule.entries))}">Plan · ${esc(plan.title||renderDate(plan.plan_date))}</a></p>`).join("")}</div>`;
+   ${linkedPlans.map(({plan})=>`<p><a class="detail-plan" href="${esc(planHref(plan,schedule.entries))}">Plan · ${esc(plan.title||renderDate(plan.plan_date))}</a></p>`).join("")}${reportButton(r,"primary report-open")}</div>`;
   // Wartość uzupełniona z raportu nie jest częścią zapisu Garmin.
   const reported=field=>a&&a[field]==null?fromReport:"",km=value=>value===null?["—",""]:[fmt(value/1000,2),"km"],bpm=value=>[fmt(value),num(value)===null?"":"bpm"];
   // Raport meczu nie zastępuje pomiaru, a suma bez jednej z części nie jest wynikiem meczu.
@@ -896,7 +921,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
     :a&&meta.fit==null?section("Analiza FIT",box(empty("Nie udało się pobrać informacji o FIT.")+retryButton))
     :r.group==="match"&&a?section("Analiza FIT",box(empty(fitParts(r).length>1?`Brak plików FIT: ${esc(fitParts(r).map(x=>x.name).join(", "))}. Wyniki części z Garmina są wyżej.`:"Brak pliku FIT tego zapisu.")))
     :r.group==="endurance"||r.group==="speed"?section("Analiza FIT",box(empty("Brak pliku FIT w bieżącym imporcie. Nie wyznaczamy metryk odcinków z całej aktywności."))):"",
-   report:()=>section("Raport zawodnika",box(noteView(r))),
+   report:()=>section("Raport zawodnika",box(noteView(r))).replace("<section","<section id=\"report-section\" tabindex=\"-1\""),
   };
   const kind=classificationView(r);
   return head+(r.kind==="unknown"?kind:"")+detailSections(r).map(name=>views[name]()).join("")+(r.kind==="unknown"?"":`<div class="section">${kind}</div>`);
@@ -1012,6 +1037,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   if(dialog.open)dialog.close();
+  sentReports.clear();closeReport();
   $("loginForm").reset();clearAccountForms();
  }
  function entry(phase){
@@ -1073,6 +1099,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(state.stale)warnings.push("Nie udało się odświeżyć danych. Wyświetlam ostatnie dostępne wyniki.","Ostatnie udane pobranie (Warszawa) · "+stamp(fetchedAt));
   if(partial)warnings.push("Część danych rozszerzonych jest chwilowo niedostępna.");
   if(meta.planError)warnings.push(planMessages.unavailable);
+  if(!demo&&data.capabilities?.reports===0)warnings.push("Nie udało się odczytać raportów zapisanych w aplikacji. Widzisz tylko dane źródłowe.");
   if(meta.summaryError)warnings.push("Podsumowania spokojnych biegów są niepełne.");
   banner.hidden=!warnings.length;
   banner.innerHTML=warnings.map(w=>`<p>${esc(w)}</p>`).join("")+(phase==="stale"?'<button data-action="retry">Spróbuj ponownie</button>':"");
@@ -1080,7 +1107,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const sameSession=shown===entered&&rt.page==="detail"&&rt.id===activeSession?.key;
   const keptFit=sameSession&&fitState?$("fitContent"):null;
   const chosenKind=sameSession?$("classification")?.value:null,previousKind=activeSession?.kind;
-  rows=sessions(data,meta);schedule=buildSchedule(meta,rows,day());
+  rows=withReports(sessions(data,meta),sentReports);schedule=buildSchedule(meta,rows,day());
   page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;
   if(activeSession&&setsUncertain(activeSession))dashboard.history.want(activeSession.date);
   $("nav").innerHTML=menu(page,navigation.origin()?.view.page);
@@ -1109,7 +1136,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const paint=page==="training"&&$("journal-list")?paintJournal:page==="strength"&&$("exercise-panel")&&document.activeElement===$("exerciseSearch")?paintExercises:null;
   if(!paint||shown?.hash!==location.hash)return render();
   ({data,meta}=state);
-  rows=sessions(data,meta);schedule=buildSchedule(meta,rows,day());
+  rows=withReports(sessions(data,meta),sentReports);schedule=buildSchedule(meta,rows,day());
   const release=returning?null:holdView();
   paint();
   release?.();
@@ -1244,6 +1271,114 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    if(dashboard.current(signal))toast("Nie zapisano zmiany. Sprawdź połączenie i spróbuj ponownie.");
   }
  }
+ // Okno raportu stoi poza widokiem, więc odświeżenie danych nie przerywa wpisywania.
+ const reportOf=target=>rows.find(r=>reportTarget(r)===target);
+ function openReport(target){
+  const row=reportOf(target),draft=row&&reportsEnabled()?reportDrafts.open(target):null;
+  if(!draft)return;
+  if(reportBusy)return toast("Poprzedni raport jest jeszcze zapisywany. Poczekaj na wynik.");
+  reportOpen={target,draft,report:row.report};
+  const time=startTime(row),parts=row.a?.segments?.length,recorded=row.a?.activity_name,name=row.kind==="unknown"&&recorded?recorded:row.name;
+  $("reportTitle").textContent=reportAction(row,false)||"Raport";
+  $("reportContext").innerHTML=`<p class="report-context"><strong>${esc(name)}</strong><span>${esc([weekday(row.date)+", "+renderDate(row.date),time].filter(Boolean).join(" · "))}</span>${
+   recorded&&recorded!==name?`<span class="small">${esc(recorded)}</span>`:""}${
+   parts>1?`<span class="small">Jeden raport dla całego ${row.group==="match"?"meczu":"treningu"}, wszystkie części razem (${parts}).</span>`:""}</p>`;
+  paintReport();
+  reportDialog.showModal();
+  $("reportForm").querySelector("input,textarea")?.focus({preventScroll:true});
+  reportDialog.scrollTop=0;
+ }
+ function paintReport(message=""){
+  const {draft,report}=reportOpen;
+  $("reportForm").innerHTML=`<fieldset${reportBusy?" disabled":""}>${reportForm(draft.fields,report)}</fieldset>
+   <div class="report-save"><p class="message" id="reportMessage" role="alert">${esc(message)}</p><button class="primary" type="submit"${reportBusy?" disabled":""}>${reportBusy?"Zapisywanie…":"Zapisz raport"}</button></div>`;
+ }
+ function closeReport(){
+  reportOpen=null;reportBusy=false;
+  if(reportDialog.open)reportDialog.close();
+  for(const id of ["reportTitle","reportContext","reportForm"])$(id).replaceChildren();
+ }
+ function reportInput(field,value){
+  const el=$("report-"+field),status=fieldState(field,value);
+  reportOpen.draft.fields[field]=value;
+  $(`report-${field}-state`).textContent=status.text;
+  el.setAttribute("aria-invalid",String(Boolean(status.error)));
+  for(const b of $("reportForm").querySelectorAll(`[data-report-pick="${field}"]`))b.setAttribute("aria-pressed",String(!status.error&&value.trim()!==""&&Number(value.replace(",","."))===Number(b.dataset.value)));
+  $("reportMessage").textContent="";
+ }
+ async function sendReport(target,draft,values){
+  const account=dashboard.account,body=reportDrafts.request(draft,{action:"report",target,values});
+  // Odświeżenie danych lub logowania przerywa zapytanie. Powtórka ma ten sam numer, więc jest bezpieczna.
+  for(let attempt=0;;attempt++){
+   const signal=dashboard.signal;
+   try{return await dashboard.api("fitness-dashboard/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});}
+   catch(error){if(attempt||error.status||!signal.aborted||!account||dashboard.account!==account)throw error;}
+  }
+ }
+ async function saveReport(){
+  if(!reportOpen||reportBusy)return;
+  const {target,draft,report}=reportOpen,account=dashboard.account,{values,errors}=submission(draft.fields,report);
+  const wrong=reportFields.find(field=>errors[field]);
+  if(wrong){reportInput(wrong,draft.fields[wrong]);$("reportMessage").textContent="Popraw zaznaczone pole.";return $("report-"+wrong).focus();}
+  if(!Object.keys(values).length)return void($("reportMessage").textContent="Wypełnij co najmniej jedno pole.");
+  reportBusy=true;paintReport();
+  const still=()=>dashboard.account===account&&account;
+  try{
+   const answer=await sendReport(target,draft,values);
+   if(!still())return;
+   if(!answer.report?.values)throw new Error();
+   keepReport(target,answer);
+   reportDrafts.remove(target);
+   finishReport(target);
+   if(answer.target!==target)await dashboard.load();
+  }catch(error){
+   if(!still())return void(state.expired&&toast("Sesja wygasła przed potwierdzeniem zapisu raportu. Zaloguj się na to samo konto i dokończ raport."));
+   const failure=saveFailure(error),here=reportOpen?.target===target&&reportDialog.open;
+   reportBusy=false;
+   if(failure.signedOut)return toast(failure.text);
+   if(failure.renew)draft.request=null;
+   if(failure.report){keepReport(target,error.body);if(here)reportOpen.report=error.body.report;}
+   // Zapisane wartości zgodne z wpisanymi nie są już częścią szkicu.
+   if(failure.report){
+    const {values:rest,errors:invalid,left}=submission(draft.fields,failure.report);
+    for(const field of reportFields)if(!(field in rest)&&!(field in invalid)&&!(field in left))draft.fields[field]="";
+    if(!reportDrafts.started(target)){reportDrafts.remove(target);return finishReport(target);}
+   }
+   if(!here&&reportOpen?.target===target)closeReport();
+   render();
+   if(here){paintReport(failure.text);reportDialog.querySelector(".report-save button").focus({preventScroll:true});}
+   else toast(failure.text+" Wpisane wartości czekają w formularzu.");
+  }
+ }
+ function keepReport(target,answer){for(const key of [target,answer.target])if(key)sentReports.set(key,answer.report);}
+ function finishReport(target){
+  if(reportOpen?.target===target)closeReport();
+  reportBusy=false;
+  render();
+  const row=reportOf(target);
+  toast(`Zapisano raport${row?`: ${row.name}, ${date(row.date)}`:""}.`);
+  if(activeSession&&reportTarget(activeSession)===target)focusSection($("report-section"));
+ }
+ $("closeReport").addEventListener("click",()=>reportDialog.close());
+ reportDialog.addEventListener("close",()=>{
+  if(!reportOpen)return;
+  const {target}=reportOpen;
+  if(!reportDrafts.started(target))reportDrafts.remove(target);
+  if(reportBusy)return;
+  closeReport();
+  if(!data)return;
+  // Przycisk mógł zostać narysowany od nowa, a fokus bywa jeszcze w zamkniętym oknie.
+  if(reportDialog.contains(document.activeElement))document.activeElement.blur();
+  render();refocus(actionButton({action:"report",target}));
+ });
+ $("reportForm").addEventListener("submit",ev=>{ev.preventDefault();void saveReport();});
+ $("reportForm").addEventListener("input",ev=>{const field=ev.target.dataset.reportField;if(field&&reportOpen)reportInput(field,ev.target.value);});
+ $("reportForm").addEventListener("click",ev=>{
+  const pick=ev.target.closest("[data-report-pick]");
+  if(!pick||!reportOpen)return;
+  const field=pick.dataset.reportPick,value=pick.getAttribute("aria-pressed")==="true"?"":pick.dataset.value;
+  $("report-"+field).value=value;reportInput(field,value);
+ });
  document.querySelector(".skip").addEventListener("click",ev=>{ev.preventDefault();$("view").focus();});
  $("view").addEventListener("click",async ev=>{
   const area=ev.target.closest(".chart-area");
@@ -1263,6 +1398,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="retry")return dashboard.load();
   if(action==="logout")return dashboard.logout();
   if(!data)return;
+  if(action==="report")return openReport(target);
   if(action.startsWith("workout-"))return workoutAction(action.slice(8),value);
   if(action.startsWith("strength-"))return strengthAction(action.slice(9),value,ev);
   if(action==="plan-week"||action==="plan-current"||action==="plan-mode"){

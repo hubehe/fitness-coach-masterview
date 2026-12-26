@@ -14,13 +14,14 @@ Raporty, serie, plan ──(zapis poza tą aplikacją)────────�
                                                                    ▼
 Przeglądarka ◀── fitness-dashboard/api ─────── dane podstawowe
              ◀── fitness-dashboard-v3/api ──── FIT, plan, rodzaje sesji, ulubione
-             ──▶ fitness-dashboard-v3/api ──── tylko ulubione i rodzaj sesji
+             ──▶ fitness-dashboard-v3/api ──── ulubione i rodzaj sesji
+             ──▶ fitness-dashboard/api ─────── raport zawodnika (po wdrożeniu nowej wersji funkcji)
 ```
 
 - **Frontend (potwierdzone):** statyczne pliki HTML, CSS i moduły JavaScript. Bez frameworka i kroku budowania. Jedyna zewnętrzna biblioteka to `@supabase/supabase-js`, pobierana z `esm.sh` przy otwarciu strony. Gdy `esm.sh` nie działa, aplikacja się nie uruchomi.
 - **Supabase:** logowanie, dwie funkcje API i baza. Klucz w `assets/v3.js` jest kluczem publicznym. Ochrona danych zależy od logowania, listy dostępu po stronie serwera i RLS.
 - **Garmin:** źródło aktywności, plików FIT i danych dziennych. Pobierają je funkcje w Supabase. Frontend nie łączy się z Garminem.
-- **Pamięć przeglądarki:** postęp rozpoczętego treningu jest w `sessionStorage` bieżącej karty. Nie trafia do bazy.
+- **Pamięć przeglądarki:** postęp rozpoczętego treningu jest w `sessionStorage` bieżącej karty. Nie trafia do bazy. Niezapisany raport jest tylko w pamięci strony i znika po jej odświeżeniu.
 
 Wywołania, pola i lista niewiadomych: [`docs/backend.md`](docs/backend.md).
 
@@ -46,7 +47,7 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 | Postępy → Regeneracja | sen, HRV, tętno spoczynkowe | dane dzienne |
 | Postępy → Analityka | tydzień do tygodnia, objętość z 28 dni, stan źródeł | aktywności, raporty |
 | Sędzia | obciążenie meczów, protokoły testów | aktywności, raporty |
-| Szczegóły sesji | wynik zależny od rodzaju, raport, rodzaj sesji | wszystkie powyższe |
+| Szczegóły sesji | wynik zależny od rodzaju, raport i jego formularz, rodzaj sesji | wszystkie powyższe |
 | Analiza FIT | okrążenia, wybrany fragment, próbki tętna | plik FIT jednej aktywności |
 | Tryb treningowy | bieg i szybkość etapami, siła seria po serii, historia ćwiczenia, tekst do skopiowania | instrukcja planu, pamięć karty |
 | Konto | logowanie hasłem, kodem lub linkiem, zmiana hasła, wylogowanie | Supabase Auth |
@@ -92,6 +93,7 @@ Zgody właściciela wymagają między innymi: scalenie do `main`, każda zmiana 
 **Potwierdzone w kodzie**
 
 - Starszą historię dobierają Dziennik, Siła i moc oraz Analityka, o ile serwer to umożliwia (`capabilities.history`). Produkcyjny serwer jeszcze tego nie robi, a wdrożenie jest osobnym krokiem. Bez tego aplikacja ostrzega przy 300 aktywnościach, 150 raportach, 1000 seriach, 90 rekordach dziennych i 20 podsumowaniach biegów. Mniejsza liczba nie dowodzi pełnej historii.
+- Raport można dodać tylko do istniejącej sesji lub aktywności Garmin i dopiero po wdrożeniu nowej wersji funkcji (`capabilities.reports`). Wcześniej aplikacja mówi, że zapis nie jest włączony.
 - Na stałe wpisane są między innymi: zakres spokojnego biegu 130–145 bpm, progi kwalifikowania próbek FIT, okno 14 dni dla bólu i protokoły testów sędziowskich.
 - Różne nazwy tego samego ćwiczenia mogą dzielić jego historię.
 - Mecz z dwóch osobnych zapisów Garmin to jedno spotkanie w zakładce Sędzia i dwie sesje w Analityce.
@@ -100,7 +102,7 @@ Zgody właściciela wymagają między innymi: scalenie do `main`, każda zmiana 
 **Niezweryfikowane**
 
 - Istnienie kopii zapasowej prawdziwych danych i możliwość jej odtworzenia. Strukturę odtworzono w próbie, danych nie.
-- Kto zapisuje raporty, serie i plan. Nie robi tego aplikacja ani funkcje API.
+- Kto zapisuje serie, plan i raporty spoza aplikacji.
 - Ustawienia logowania w Supabase i kompletność historii względem Garmina.
 
 ## Bezpieczeństwo

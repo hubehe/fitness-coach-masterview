@@ -153,11 +153,16 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
     const response = await request(endpoint, session.access_token, { ...options, signal });
     if (!current(signal)) throw new Error();
     if (response.status === 401 || response.status === 403) {
-      setWorkoutAccount(null);
+      setWorkoutAccount(null, response.status);
       unavailable();
-      throw new Error();
+      throw Object.assign(new Error(), { status: response.status });
     }
-    if (!response.ok) throw Object.assign(new Error(), { status: response.status });
+    if (!response.ok) {
+      // Odmowa zapisu mówi, co się nie zgadza. Przy odczycie wystarcza status.
+      const refusal = options.method === 'POST' ? await response.json().catch(() => null) : null;
+      if (!current(signal)) throw new Error();
+      throw Object.assign(new Error(), { status: response.status, body: refusal });
+    }
     const body = await response.json();
     if (!current(signal)) throw new Error();
     if (!isRecord(body) || body.error) throw new InvalidResponse();
