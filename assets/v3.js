@@ -9,6 +9,7 @@ import {exerciseHistory,historyIncomplete} from './v3-history.js';
 import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
+import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,priorityText,selectToday,unitActions} from './v3-today.js';
 import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
@@ -17,7 +18,6 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
  const base="https://ajleirrusjtxsalisfqq.supabase.co/functions/v1/";
  const key="sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM";
- const nav=[["overview","Przegląd"],["planner","Plan treningowy"],["training","Trening"],["running","Bieganie"],["speed","Szybkość i mecze"],["strength","Siła i moc"],["recovery","Regeneracja"],["analytics","Analityka"]];
  const demoData=()=>{
   const daily=Array.from({length:28},(_,i)=>({calendar_date:day(i-27),hrv_last_night_ms:[76,80,74,78,83,84,81][i%7],hrv_weekly_avg_ms:79,hrv_baseline_low_ms:70,hrv_baseline_high_ms:95,hrv_status:"BALANCED",sleep_seconds:[26400,28500,28200,30600,28800,25100,29100][i%7],resting_hr_bpm:[49,48,50,48,47,51,48][i%7]}));
   const activities=[{garmin_activity_id:101,activity_name:"Przykład · bieg",activity_type:"running",started_at_utc:day(-1)+"T16:30:00Z",duration_s:2520,distance_m:5600,average_hr_bpm:142,training_load:30},{garmin_activity_id:102,activity_name:"Przykład · siła",activity_type:"strength_training",started_at_utc:day(-2)+"T16:00:00Z",duration_s:3600,training_load:26},{garmin_activity_id:103,activity_name:"Przykład · sprint",activity_type:"running",started_at_utc:day(-3)+"T16:00:00Z",duration_s:2700,training_load:52},{garmin_activity_id:104,activity_name:"Przykład · siła",activity_type:"strength_training",started_at_utc:day(-9)+"T16:00:00Z",duration_s:3300,training_load:23}];
@@ -43,7 +43,6 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   })
  });
  const {state}=dashboard;
- const knownPages=new Set(nav.map(n=>n[0]));
  let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,trainingFilter="all",strengthDays=180,runDays=90,recDays=28,overviewDays=7,trainingDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null;
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
@@ -51,7 +50,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   return delta>0?`Wzrost ciężaru (+${amount} kg)`:`Spadek ciężaru (−${amount} kg)`;
  }
  const renderDate=d=>d?date(d)+"."+String(d).slice(0,4):"—";
- const titleText=(name,sub,extra="")=>`<div class="page-head"><div><div class="eyebrow">Athlete Performance Hub / 03</div><h1>${esc(name)}</h1><p>${esc(sub)}</p></div>${extra}</div>`;
+ const titleText=(name,sub,extra="")=>`<div class="page-head"><div><h1>${esc(name)}</h1><p>${esc(sub)}</p></div>${extra}</div>`;
  const periodOptions=[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"]];
  const range=(name,opts,value,label="Zakres dat")=>`<div class="range" role="group" aria-label="${label}">${opts.map(([n,l])=>`<button data-action="range" data-target="${name}" data-value="${n}" aria-pressed="${n===value}">${esc(l)}</button>`).join("")}</div>`;
  const section=(name,body,aside="")=>`<section class="section"><div class="section-title"><h2>${esc(name)}</h2>${aside}</div>${body}</section>`;
@@ -562,7 +561,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +section("Tydzień treningowy",week(today,true),`<a class="small" href="#training">Dziennik →</a>`)
    +`<div class="section layout"><section><div class="section-title"><h2>Co się zmieniło</h2><span class="small">Obserwacja / dowód / działanie</span></div>${box(classificationNotice()+getInsights())}</section><section><div class="section-title"><h2>Ostatnie sesje</h2><a href="#training" class="small">Wszystkie →</a></div>${box(list(labels().slice(0,6)))}</section></div>`;
  }
- function training(){const opts=[["all","Wszystkie"],["endurance","Biegi"],["speed","Szybkość"],["strength","Siła"],["match","Mecze"],["other","Inne"]];const rs=rows.filter(r=>inRange(r.date,trainingDays)&&(trainingFilter==="all"||r.group===trainingFilter));return titleText("Trening","Wspólny dziennik Garmina i raportów zawodnika.",range("training",periodOptions,trainingDays,"Okres historii sesji"))+week()+section("Historia sesji",box(`<div class="filters"><label for="trainingFilter">Rodzaj treningu</label><select id="trainingFilter">${opts.map(([v,t])=>`<option value="${v}" ${v===trainingFilter?"selected":""}>${esc(t)}</option>`).join("")}</select><span class="small">${formatCount(trainingFilter==="all"?rs.length:classifiedCount(meta,rs.length),"session")}</span></div>${trainingFilter==="all"?list(rs):categoryList(rs)}`));}
+ function training(){const opts=[["all","Wszystkie"],["endurance","Biegi"],["speed","Szybkość"],["strength","Siła"],["match","Mecze"],["other","Inne"]];const rs=rows.filter(r=>inRange(r.date,trainingDays)&&(trainingFilter==="all"||r.group===trainingFilter));return titleText("Dziennik","Wykonane treningi z Garmina i raportów zawodnika.",range("training",periodOptions,trainingDays,"Okres historii sesji"))+week()+section("Historia sesji",box(`<div class="filters"><label for="trainingFilter">Rodzaj treningu</label><select id="trainingFilter">${opts.map(([v,t])=>`<option value="${v}" ${v===trainingFilter?"selected":""}>${esc(t)}</option>`).join("")}</select><span class="small">${formatCount(trainingFilter==="all"?rs.length:classifiedCount(meta,rs.length),"session")}</span></div>${trainingFilter==="all"?list(rs):categoryList(rs)}`));}
  const noSamples=t=>num(t?.valid)===0?"Brak zakwalifikowanych próbek biegu.":"Brak danych o próbkach biegu.";
  function latestRunCard({run,unordered,analyzed}){
   if(!run)return classificationNotice()+empty(classificationPartial()?"Brak spokojnych biegów w dostępnej klasyfikacji.":`Brak spokojnych biegów w wybranym okresie (${runDays} dni).`);
@@ -599,11 +598,16 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +`<div class="section layout"><section><div class="section-title"><h2>Ostatni spokojny bieg</h2></div>${box(latestRunCard(latest))}</section><section><div class="section-title"><h2>Progi i strefy HR</h2></div>${box(`<div class="readout"><div><small>Orientacyjny cel spokojnego biegu</small><strong>130–145</strong><small>bpm</small></div><div><small>LT1 / VT1</small><strong>—</strong><small>Brak testu</small></div><div><small>LT2 / VT2</small><strong>—</strong><small>Brak testu</small></div></div><p class="small">Strefa robocza, nie zmierzony próg. Nie wyznaczamy LT1/LT2 automatycznie ze spokojnego biegu.</p>`)}</section></div>`
    +section("Sesje tlenowe",box(categoryList(rs)));
  }
- function speed(){const rs=period(90).filter(x=>x.group==="speed"||x.group==="match");
-  return titleText("Szybkość i sędziowanie","Oddzielne metryki sprintów, zmian kierunku oraz meczów.")
-   +metrics([["Szybkość",categoryCount(rs.filter(x=>x.group==="speed").length),"",classificationPartial()?classificationMessage:"90 dni"],["Mecze",categoryCount(rs.filter(x=>x.group==="match").length),"",classificationPartial()?classificationMessage:"Bez podwójnych połów"],["FIT",meta.fit==null?"—":categoryCount(rs.filter(x=>x.fit).length),"",meta.fit==null?"Analiza FIT niedostępna":classificationPartial()?classificationMessage:"Sesje z zapisem"],["Czas 40 m","—","","Brak wiarygodnych czasów"]])
-   +section("Sprinty i technika",box(categoryList(rs.filter(x=>x.group==="speed"),"Brak sklasyfikowanych sprintów.")))
-   +section("Mecze",box(categoryList(rs.filter(x=>x.group==="match"),"Brak zapisanych meczów.")))
+ function progress(){return titleText("Postępy","Wybierz moduł, aby zobaczyć wyniki.")+box(moduleList());}
+ function speed(){const rs=period(90).filter(x=>x.group==="speed");
+  return titleText("Szybkość","Sprinty, przyspieszenia i zmiany kierunku z ostatnich 90 dni.")
+   +metrics([["Szybkość",categoryCount(rs.length),"",classificationPartial()?classificationMessage:"90 dni"],["FIT",meta.fit==null?"—":categoryCount(rs.filter(x=>x.fit).length),"",meta.fit==null?"Analiza FIT niedostępna":classificationPartial()?classificationMessage:"Sesje z zapisem"],["Czas 40 m","—","","Brak wiarygodnych czasów"]])
+   +section("Sprinty i technika",box(categoryList(rs,"Brak sklasyfikowanych sprintów.")))
+   +'<p class="section"><a href="#referee">Mecze i testy sędziowskie →</a></p>';
+ }
+ function referee(){const rs=period(90).filter(x=>x.group==="match");
+  return titleText("Sędzia","Mecze i testy sędziowskie z dostępnych danych.")
+   +section("Mecze",box(categoryList(rs,"Brak zapisanych meczów w ostatnich 90 dniach.")),`<span class="small">Ostatnie 90 dni · ${classificationPartial()&&!rs.length?"—":formatCount(rs.length,"match")}</span>`)
    +section("Testy sędziowskie",box(`<div class="readout"><div><small>Sprint</small><strong>6 × 40 m</strong><small>Wyniki pomiarowe nieuzupełnione</small></div><div><small>Interwały</small><strong>48 × 75 m</strong><small>15 s biegu / 18 s marszu na 25 m · protokół roboczy</small></div></div><p class="small">Nie wyliczamy oficjalnych czasów sprintów z chwilowych odczytów GPS. Rejestracja poszczególnych prób i konfiguracja norm zaliczenia należą do kolejnego etapu.</p>`));
  }
  function strengthSelection(){
@@ -646,7 +650,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function revealResult(){
   const result=$("exercise-result");if(!result)return;
   const {top}=result.getBoundingClientRect(),{bottom}=(result.querySelector(".readout")??result.querySelector(".block")).getBoundingClientRect();
-  const move=top<0?top-12:Math.max(0,Math.min(bottom+12-window.innerHeight,top-12));
+  const move=top<0?top-12:Math.max(0,Math.min(bottom+12-visibleHeight(),top-12));
   if(move)window.scrollBy({top:move,behavior:"instant"});
  }
  function chooseExercise(name,source){
@@ -808,7 +812,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    document.body.classList.remove("workout-mode");
   }
   if(!data){
-   $("nav").replaceChildren();$("footer").textContent="";
+   $("nav").replaceChildren();$("subnav").replaceChildren();$("footer").textContent="";
    banner.hidden=true;banner.replaceChildren();
    $("view").innerHTML=entry(phase);
    shown=null;
@@ -825,9 +829,10 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const typing=document.activeElement?.id==="exerciseSearch"?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
   rows=sessions(data,meta);schedule=buildSchedule(meta,rows,day());
   page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;
-  $("nav").innerHTML=nav.map(([k,n],i)=>`<a href="#${k}" class="${k===page||(page==="detail"&&k==="training")?"active":""}" ${k===page?'aria-current="page"':""}><span class="number">${String(i+1).padStart(2,"0")}</span>${esc(n)}</a>`).join("");
+  $("nav").innerHTML=menu(page,navigation.origin()?.view.page);
+  $("subnav").innerHTML=moduleSwitch(page);
   if(page==="workout")renderWorkout(rt.target);
-  else $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Nie znaleziono sesji w dostępnej historii.")+returnLink()):({overview,planner,training,running,speed,strength,recovery,analytics}[page]||overview)();
+  else $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Nie znaleziono sesji w dostępnej historii.")+returnLink()):({overview,planner,training,progress,running,speed,strength,recovery,analytics,referee}[page]||overview)();
   shown=entered;
   if(typing&&$("exerciseSearch")){$("exerciseSearch").focus({preventScroll:true});$("exerciseSearch").setSelectionRange(...typing);}
   if(page!=="workout")restoreDetails(entered);
@@ -876,7 +881,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  // Wyjście bez kliknięcia sesji, np. przez Dalej, zachowuje wcześniejsze miejsce, jeśli nadal je widać.
  function visibleAnchor(anchor){
   const box=findAnchor(anchor,sessionLinks())?.el.getBoundingClientRect();
-  return box?.height&&box.top>=0&&box.bottom<=window.innerHeight?{...anchor,top:box.top}:null;
+  return box?.height&&box.top>=0&&box.bottom<=visibleHeight()?{...anchor,top:box.top}:null;
  }
  function leaveView(entry){
   if(shown!==entry)return null;
@@ -902,7 +907,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    for(let el=target.closest("details");el;el=el.parentElement.closest("details"))el.open=true;
    target.focus({preventScroll:true});
    const box=target.getBoundingClientRect();
-   top=anchorScroll({scroll:window.scrollY,top:box.top,height:box.height,savedTop:returning.anchor.top,viewport:window.innerHeight});
+   top=anchorScroll({scroll:window.scrollY,top:box.top,height:box.height,savedTop:returning.anchor.top,viewport:visibleHeight()});
   }
   window.scrollTo({top,behavior:"instant"});
   returning.position=window.scrollY;
@@ -911,6 +916,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const source=navigation.origin();
   return `<a class="return-link" data-return href="${esc(source?source.hash||"#overview":"#training")}">← ${esc(returnLabel(source??undefined))}</a>`;
  }
+ // Dolne menu telefonu zasłania część okna.
+ const visibleHeight=()=>{const menu=$("nav").closest("aside");return window.innerHeight-(getComputedStyle(menu).position==="fixed"?menu.offsetHeight:0);};
  const plainClick=ev=>ev.button===0&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&!ev.altKey;
  function followLink(ev){
   const el=ev.target.closest("a");
@@ -949,6 +956,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    if(dashboard.current(signal))toast("Nie zapisano zmiany. Sprawdź połączenie i spróbuj ponownie.");
   }
  }
+ document.querySelector(".skip").addEventListener("click",ev=>{ev.preventDefault();$("view").focus();});
  $("view").addEventListener("click",async ev=>{
   const b=ev.target.closest("button[data-action]");if(!b)return;const {action,target,value,name}=b.dataset;
   if(action==="login")return openAccount();

@@ -196,7 +196,7 @@ test('szczegóły pamiętają swoje miejsce, gdy ekran źródłowy zmienił się
 
 test('etykieta wskazuje moduł, a historia ćwiczenia jego nazwę', () => {
   assert.equal(returnLabel(), 'Wróć do Dziennika');
-  assert.equal(returnLabel({ view: { page: 'overview' } }), 'Wróć do Przeglądu');
+  assert.equal(returnLabel({ view: { page: 'overview' } }), 'Wróć do ekranu Dziś');
   assert.equal(returnLabel({ view: { page: 'planner' } }), 'Wróć do planu');
   const strength = region => ({ view: { page: 'strength', settings: { exercise: 'Back squat' } }, anchor: region && { region } });
   assert.equal(returnLabel(strength('Back squat')), 'Wróć do historii ćwiczenia: Back squat');

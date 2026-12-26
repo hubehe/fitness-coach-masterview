@@ -87,14 +87,15 @@ export function createNavigation(history, location, createRun = () => Math.rando
 }
 
 const labels = {
-  overview: 'Wróć do Przeglądu',
+  overview: 'Wróć do ekranu Dziś',
   training: 'Wróć do Dziennika',
   planner: 'Wróć do planu',
   running: 'Wróć do biegania',
-  speed: 'Wróć do szybkości i meczów',
+  speed: 'Wróć do szybkości',
   strength: 'Wróć do siły i mocy',
   recovery: 'Wróć do regeneracji',
   analytics: 'Wróć do analityki',
+  referee: 'Wróć do meczów',
 };
 
 export function returnLabel({ view, anchor } = {}) {
