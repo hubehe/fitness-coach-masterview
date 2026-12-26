@@ -10,6 +10,7 @@ import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
 import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalCoverage,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
+import {detailSections,halvesNote,recordedExercises} from './v3-detail.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,priorityText,selectToday,unitActions} from './v3-today.js';
@@ -751,25 +752,56 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const n=r.s?.user_notes||"",pain=r.s?.pain_report;const fragments=n.split(/\n+/).filter(Boolean);
   return `<div class="note"><p><strong>${rpeSessionLabel}</strong> · ${r.rpe!==null?fmt(r.rpe,1)+"/10":"Brak pomiaru"}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(activityStatusLabel(r))}${r.sets.length?` · ${formatCount(r.sets.length,"recordedSet")}`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p></div>${n?`<details class="original"><summary>Oryginalny raport i analiza trenera (${formatCount(fragments.length,"paragraph")})</summary><pre>${esc(n)}</pre></details>`:empty("Brak dodatkowych notatek.")}`;
  }
+ function setsView(r){
+  const exercises=recordedExercises(r.sets);
+  if(!exercises.length)return section("Ćwiczenia i serie",box(empty("Brak zapisanych serii tego treningu.")));
+  const weight=x=>num(x.load_kg)===null?"—":esc(fmt(x.load_kg,1)+" kg");
+  return section("Ćwiczenia i serie",`<div class="block exercise-log">${exercises.map(({name,sets,timed,repeated})=>`<div><div class="section-title"><h3>${esc(name)}</h3><span class="small">${formatCount(sets.length,"set")}</span></div>${
+   table(["Seria","Ciężar",...(repeated?["Powt."]:[]),...(timed?["Czas"]:[]),"RPE serii"],sets.map(x=>tr([esc(x.set_number),weight(x),...(repeated?[fmt(x.repetitions)]:[]),...(timed?[esc(formatSegmentDuration(x.duration_seconds))]:[]),fmt(x.rpe,1)])).join(""))}${
+   sets.some(x=>x.reported_notes)?`<details class="original"><summary>Notatki do ćwiczenia</summary><div class="note">${sets.filter(x=>x.reported_notes).map(x=>`<p><strong>${esc(x.set_number)}.</strong> ${esc(x.reported_notes)}</p>`).join("")}</div></details>`:""}</div>`).join("")}</div>`,
+   `<span class="small">${formatCount(exercises.length,"exercise")} · ${formatCount(r.sets.length,"set")}</span>`);
+ }
+ function halvesView(r){
+  const halves=r.a.segments??[],note=halvesNote(r);
+  const row=(label,value)=>tr([esc(label),...halves.map(value)]);
+  return section("Zapis meczu · połowy",box((note?`<p class="small warn">${note}</p>`:"")+(halves.length?table(["",...halves.map((_,i)=>halves.length>1?"Połowa "+(i+1):"Dostępna część")],
+   row("Czas",x=>esc(formatDuration(x.duration_s)))+row("Dystans",x=>num(x.distance_m)===null?"—":fmt(x.distance_m/1000,2)+" km")
+   +row("Średnie HR",x=>measured(x.average_hr_bpm,v=>fmt(v)+" bpm"))+row("Obciążenie Garmin",x=>fmt(x.training_load,1))):"")));
+ }
+ function classificationView(r){
+  const options=Object.entries(types).map(([v,t])=>`<option value="${v}" ${v===r.kind?"selected":""}>${esc(t[0])}</option>`).join("");
+  const unknown=r.kind==="unknown";
+  return `<details class="block detail-kind" data-view-key="detail-kind"${unknown?" open":""}><summary><strong>Rodzaj sesji</strong> <span class="small">${esc(r.name)} · klasyfikacja: ${esc(r.classification)}</span></summary>
+   ${unknown?'<p class="small">Rodzaj tej sesji nie jest ustalony. Wybierz go, aby trafiła do właściwego modułu.</p>':""}
+   ${canEditPreferences(meta)?`<div class="detail-actions"><label class="visually-hidden" for="classification">Rodzaj sesji</label><select id="classification">${options}</select><button data-action="classification" class="primary">Zapisz rodzaj</button></div>`:'<p class="small">Zmiana rodzaju jest chwilowo niedostępna.</p>'}</details>`;
+ }
  function detail(r){
-  const a=r.a,s=r.summary?.lap;
-  const classOptions=Object.entries(types).map(([v,t])=>`<option value="${v}" ${v===r.kind?"selected":""}>${esc(t[0])}</option>`).join("");
-  const gs=new Map();for(const x of r.sets.slice().sort((a,b)=>a.exercise_order-b.exercise_order||a.set_number-b.set_number)){const k=x.exercise_name;if(!gs.has(k))gs.set(k,[]);gs.get(k).push(x);}
-  let html=`<div class="detail-head"><div>${returnLink()}<div class="eyebrow">${esc(renderDate(r.date))} · ${esc(r.source)}</div><h1>${esc(r.name)}</h1><p class="small">${esc(a?.activity_name||"Raport treningowy")} · klasyfikacja: ${esc(r.classification)}</p></div><div class="detail-actions"><label class="small" for="classification">Rodzaj sesji</label><select id="classification">${classOptions}</select><button data-action="classification" class="primary">Zapisz rodzaj</button></div></div>`;
+  const a=r.a,s=r.summary?.lap,time=startTime(r),status=activityStatusLabel(r);
   const linkedPlans=schedule.entries.filter(entry=>entry.session?.key===r.key);
-  if(linkedPlans.length)html+=box(linkedPlans.map(({plan})=>
-   `<p><a href="${esc(planHref(plan,schedule.entries))}">Plan · ${esc(plan.title||renderDate(plan.plan_date))}</a></p>`).join(""));
+  const head=`<div class="detail-head">${returnLink()}<div class="eyebrow">${esc([renderDate(r.date),time,r.source].filter(Boolean).join(" · "))}</div><h1>${esc(r.name)}</h1>
+   <p class="small">${esc(a?.activity_name||"Raport treningowy")}${status==="Wykonano"?"":` · <strong>${esc(status)}</strong>`}</p>
+   ${linkedPlans.map(({plan})=>`<p><a class="detail-plan" href="${esc(planHref(plan,schedule.entries))}">Plan · ${esc(plan.title||renderDate(plan.plan_date))}</a></p>`).join("")}</div>`;
   // Wartość uzupełniona z raportu nie jest częścią zapisu Garmin.
   const reported=field=>a&&a[field]==null?fromReport:"",km=value=>value===null?["—",""]:[fmt(value/1000,2),"km"],bpm=value=>[fmt(value),num(value)===null?"":"bpm"];
-  html+=section(a?wholeRecord:fromReport,metrics([["Czas",formatDuration(r.duration),"",r.duration===null?"":reported("duration_s")],["Dystans",...km(r.distance),r.distance===null?"":reported("distance_m")],["Średnie HR",...bpm(a?.average_hr_bpm),""],[rpeSessionLabel,fmt(r.rpe,1),r.rpe===null?"":"/10","Raport zawodnika"]]),a?'<span class="small">Cała aktywność, nie zawsze sama część główna</span>':"");
-  if(s)html+=section(lapScope(r.summary),metrics([["Czas",formatSegmentDuration(s.seconds),"",""],["Dystans",...km(num(s.distance)),""],["Średnie HR",...bpm(s.hr),""],["Tempo",pace(s.seconds/(s.distance/1000)),"",""]]),`<span class="small">${r.summary.quality==="reported_segment"?"Zgodne z zapisanym odcinkiem.":"Wybrane automatycznie, bez potwierdzenia."} Bez pozostałych okrążeń.</span>`);
-  if(a?.segments?.length)html+=section("Zapis meczu · połowy",box(table(["Połowa","Czas","Dystans","HR","Obciążenie Garmin"],a.segments.map((x,i)=>tr([String(i+1),esc(formatDuration(x.duration_s)),num(x.distance_m)===null?"—":fmt(x.distance_m/1000,2)+" km",fmt(x.average_hr_bpm),fmt(x.training_load,1)])).join(""))));
-  if(r.fit)html+=section("Analiza FIT",box(`<div id="fitContent">${empty("Pobieranie szczegółowego zapisu…")}</div>`));
-  else if(r.a&&meta.fit==null)html+=section("Analiza FIT",box(empty("Nie udało się pobrać informacji o FIT.")+retryButton));
-  else if(r.group==="endurance"||r.group==="speed")html+=section("Analiza FIT",box(empty("Brak pliku FIT w bieżącym imporcie. Nie wyznaczamy metryk odcinków z całej aktywności.")));
-  if(gs.size)html+=section("Wykonanie treningu siłowego",box([...gs].map(([n,ss])=>`<div class="section-title" style="margin-top:15px"><h3>${esc(n)}</h3><span class="small">${formatCount(ss.length,"set")}</span></div>${table(["Seria","Powt.","Ciężar","RPE serii","Czas"],ss.map(x=>tr([esc(x.set_number),fmt(x.repetitions),num(x.load_kg)===null?"—":fmt(x.load_kg,1)+" kg",fmt(x.rpe,1),esc(formatSegmentDuration(x.duration_seconds))])).join(""))}${ss.some(x=>x.reported_notes)?`<details class="original"><summary>Notatki do ćwiczenia</summary><div class="note">${ss.filter(x=>x.reported_notes).map(x=>`<p><strong>${esc(x.set_number)}.</strong> ${esc(x.reported_notes)}</p>`).join("")}</div></details>`:""}`).join("")));
-  html+=section("Raport zawodnika",box(noteView(r)));
-  return html;
+  const views={
+   sets:()=>setsView(r),
+   halves:()=>halvesView(r),
+   record:()=>section(a?wholeRecord:fromReport,metrics([["Czas",formatDuration(r.duration),"",r.duration===null?"":reported("duration_s")],
+    ...(r.group==="strength"&&r.distance===null?[]:[["Dystans",...km(r.distance),r.distance===null?"":reported("distance_m")]]),
+    ["Średnie HR",...bpm(a?.average_hr_bpm),""],[rpeSessionLabel,fmt(r.rpe,1),r.rpe===null?"":"/10","Raport zawodnika"]]),a?'<span class="small">Cała aktywność, nie zawsze sama część główna</span>':""),
+   lap:()=>{
+    const range=r.kind==="easy"&&r.summary.timeInRange,share=range&&sampleShare(range.inside,range.valid);
+    return section(lapScope(r.summary),metrics([["Czas",formatSegmentDuration(s.seconds),"",""],["Dystans",...km(num(s.distance)),""],["Średnie HR",...bpm(s.hr),""],["Tempo",pace(s.seconds/(s.distance/1000)),"",""]])
+     +(share?`<p class="small detail-samples">Próbki biegu w zakresie 130–145 bpm: <strong>${fmt(share.percent)}%</strong> (${share.count}, podsumowanie FIT). To udział liczby próbek, nie czasu.</p>`:""),
+     `<span class="small">${r.summary.quality==="reported_segment"?"Zgodne z zapisanym odcinkiem.":"Wybrane automatycznie, bez potwierdzenia."} Bez pozostałych okrążeń.</span>`);
+   },
+   fit:()=>r.fit?section("Analiza FIT",box(`<div id="fitContent">${empty("Pobieranie szczegółowego zapisu…")}</div>`))
+    :a&&meta.fit==null?section("Analiza FIT",box(empty("Nie udało się pobrać informacji o FIT.")+retryButton))
+    :r.group==="endurance"||r.group==="speed"?section("Analiza FIT",box(empty("Brak pliku FIT w bieżącym imporcie. Nie wyznaczamy metryk odcinków z całej aktywności."))):"",
+   report:()=>section("Raport zawodnika",box(noteView(r))),
+  };
+  const kind=classificationView(r);
+  return head+(r.kind==="unknown"?kind:"")+detailSections(r).map(name=>views[name]()).join("")+(r.kind==="unknown"?"":`<div class="section">${kind}</div>`);
  }
  function fitSelection(){
   const el=$("fitContent");if(!el||!fitState||!activeSession)return;
@@ -790,15 +822,21 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   };
   const scope=esc(fragmentScope(fitState.lap,from,to,max,formatClock)).replace(/[\d:]+–[\d:]+/,'<span class="scope-range">$&</span>'),share=sampleShare(inside,hr.length);
   // Only short contiguous, plausible running records; never present the duration as official sprint time.
-  const detected=[];
-  if(activeSession.group==="speed"){
+  const detected=[],speed=activeSession.group==="speed";
+  if(speed){
    let burst=[];
    const flush=()=>{if(burst.length>=2){const a=burst[0],z=burst[burst.length-1];detected.push({offset:(a.t-lap.start)/1000,samples:burst.length,max:Math.max(...burst.map(x=>x.v)),distance:num(a.d)!==null&&num(z.d)!==null?Math.max(0,z.d-a.d):null});}burst=[];};
    for(const x of selected){const good=num(x.v)!==null&&x.v>=5&&x.v<=12&&num(x.c)!==null&&x.c>=120&&x.c<=300;if(!good||(burst.length&&x.t-burst[burst.length-1].t>1500))flush();if(good)burst.push(x);}flush();
   }
-  const sprintHtml=activeSession.group==="speed"&&!lap.invalid?'<h3>Wykryte szybkie fragmenty</h3>'+ (detected.length?table(["Od początku okrążenia","Próbki ≥5 m/s","Szczyt GPS","Dystans fragmentu"],detected.map(x=>tr([esc(formatSegmentDuration(x.offset)),fmt(x.samples),fmt(x.max*3.6,1)+" km/h",x.distance===null?"—":fmt(x.distance,1)+" m"])).join("")):empty("Brak kwalifikujących się fragmentów."))+'<p class="chart-caption">To fragmenty wykryte algorytmicznie, nie pełne powtórzenia. Dystans pomiędzy próbkami nie odpowiada odcinkowi od startu do mety. Nie używaj jako czasu testu 40 m.</p>':"";
+  const sprintHtml=speed&&!lap.invalid?'<h3>Wykryte szybkie fragmenty</h3>'+ (detected.length?table(["Od początku okrążenia","Próbki ≥5 m/s","Szczyt GPS","Dystans fragmentu"],detected.map(x=>tr([esc(formatSegmentDuration(x.offset)),fmt(x.samples),fmt(x.max*3.6,1)+" km/h",x.distance===null?"—":fmt(x.distance,1)+" m"])).join("")):empty("Brak kwalifikujących się fragmentów."))+'<p class="chart-caption">To fragmenty wykryte algorytmicznie, nie pełne powtórzenia. Dystans pomiędzy próbkami nie odpowiada odcinkowi od startu do mety. Nie używaj jako czasu testu 40 m.</p>':"";
   const stats=`<div class="readout"><div><small>Średnie HR</small><strong>${measured(mean(hr.map(x=>x.h)),v=>fmt(v,1)+" bpm")}</strong></div><div><small>Tempo</small><strong>${running.length?esc(pace(1000/mean(running.map(x=>x.v)))):"—"}</strong></div><div><small>Kadencja</small><strong>${measured(mean(running.map(x=>x.c)),v=>fmt(v)+" kroków/min")}</strong></div></div>`;
-  el.innerHTML=`<div class="small">${formatCount(f.recordCount,"record")} · ${formatCount(f.laps.length,"lap")} · bez danych o pozycji GPS</div><h3>Całe okrążenia</h3>${table(["Okrążenie","Czas","Dystans","Śr. HR","Jakość"],f.laps.map((l,i)=>tr([lapLabel(l,i).map((x,n)=>n?`<br><small>${esc(x)}</small>`:esc(x)).join(""),esc(formatSegmentDuration(l.seconds)),num(l.distance)===null?"—":fmt(l.distance/1000,2)+" km",fmt(l.hr),l.invalid?"⚠ Wykluczone":"FIT"])).join(""))}<div class="lapbuttons">${f.laps.map((l,i)=>`<button data-action="lap" data-value="${i}" aria-pressed="${fitState.lap===i}">${esc(lapName(i))}</button>`).join("")}</div>${lap.invalid?`<div class="notice">Prędkość maksymalna przekracza 43,2 km/h. Okrążenie wykluczone z metryk jakości biegu; możliwy błąd lub transport.</div>`:`<div class="selection"><label>Od ${formatClock(from)}<input type="range" id="fitFrom" min="0" max="${max}" step="1" value="${from}"></label><label>Do ${formatClock(to)}<input type="range" id="fitTo" min="0" max="${max}" step="1" value="${to}"></label></div><p class="chart-caption">Zaznacz fragment okrążenia suwakiem.</p><h3>Próbki biegu · ${scope}</h3><p class="small">Obliczone na bieżąco dla zaznaczonego zakresu.${activeSession.summary?.lap?" Gotowe podsumowanie FIT w widoku Bieganie może kwalifikować inne próbki, więc wyniki mogą się różnić.":""}</p><p class="small">Zakwalifikowano ${fmt(running.length)} z ${fmt(selected.length)} próbek. Przy sprintach te metryki nie zastępują czasu 40 m.</p>${stats}${sprintHtml}${activeSession.kind==="easy"?`<p class="small">Próbki w zakresie 130–145 bpm: ${share?`${fmt(share.percent)}% (${share.count} z pomiarem HR). To udział liczby próbek, nie czasu.`:"brak zakwalifikowanych próbek z pomiarem HR."}</p>`:""}<h3>Wykresy · ${scope}</h3><p class="small">Wszystkie próbki, także spoza biegu.</p><h3>Tętno · bpm</h3>${plot(points.map(p=>({label:p.label,y:p.hr})),{title:"HR w zaznaczonym odcinku",unit:"bpm",color:"#8eb8d3",bandRange:activeSession.kind==="easy"?[130,145]:null})}<h3>Prędkość · km/h</h3>${plot(points.map(p=>({label:p.label,y:p.speed===null?null:p.speed*3.6})),{title:"Prędkość",unit:"km/h",lo:0})}<h3>Kadencja · kroków/min</h3>${plot(points.map(p=>({label:p.label,y:p.cadence})),{title:"Kadencja",unit:"kroków/min",color:"#8eb8d3",lo:0})}<h3>Moc · W (jeśli dostępna)</h3>${plot(points.map(p=>({label:p.label,y:p.power})),{title:"Moc",unit:"W",lo:0})}<details class="original"><summary>Tabela zagregowanych próbek</summary>${table(["Czas","HR","km/h","kroków/min","W"],points.map(p=>tr([esc(p.label),fmt(p.hr,1),p.speed===null?"—":fmt(p.speed*3.6,1),fmt(p.cadence),fmt(p.power)])).join(""))}</details>`}`;
+  const lapTable=`<h3>Całe okrążenia</h3>${table(["Okrążenie","Czas","Dystans","Śr. HR","Jakość"],f.laps.map((l,i)=>tr([lapLabel(l,i).map((x,n)=>n?`<br><small>${esc(x)}</small>`:esc(x)).join(""),esc(formatSegmentDuration(l.seconds)),num(l.distance)===null?"—":fmt(l.distance/1000,2)+" km",fmt(l.hr),l.invalid?"⚠ Wykluczone":"FIT"])).join(""))}`;
+  const lapButtons=`<div class="lapbuttons">${f.laps.map((l,i)=>`<button data-action="lap" data-value="${i}" aria-pressed="${fitState.lap===i}">${esc(lapName(i))}</button>`).join("")}</div>`;
+  const samples=`<h3>Próbki biegu · ${scope}</h3><p class="small">Obliczone na bieżąco dla zaznaczonego zakresu.${activeSession.summary?.lap?" Gotowe podsumowanie FIT w widoku Bieganie może kwalifikować inne próbki, więc wyniki mogą się różnić.":""}</p><p class="small">Zakwalifikowano ${fmt(running.length)} z ${fmt(selected.length)} próbek. Przy sprintach te metryki nie zastępują czasu 40 m.</p>${stats}${activeSession.kind==="easy"?`<p class="small">Próbki w zakresie 130–145 bpm: ${share?`${fmt(share.percent)}% (${share.count} z pomiarem HR). To udział liczby próbek, nie czasu.`:"brak zakwalifikowanych próbek z pomiarem HR."}</p>`:""}`;
+  const charts=`<details class="original" data-view-key="fit-charts"${speed?"":" open"}><summary><strong>Wykresy · ${scope}</strong></summary><p class="small">Wszystkie próbki, także spoza biegu.</p><h3>Tętno · bpm</h3>${plot(points.map(p=>({label:p.label,y:p.hr})),{title:"HR w zaznaczonym odcinku",unit:"bpm",color:"#8eb8d3",bandRange:activeSession.kind==="easy"?[130,145]:null})}<h3>Prędkość · km/h</h3>${plot(points.map(p=>({label:p.label,y:p.speed===null?null:p.speed*3.6})),{title:"Prędkość",unit:"km/h",lo:0})}<h3>Kadencja · kroków/min</h3>${plot(points.map(p=>({label:p.label,y:p.cadence})),{title:"Kadencja",unit:"kroków/min",color:"#8eb8d3",lo:0})}<h3>Moc · W (jeśli dostępna)</h3>${plot(points.map(p=>({label:p.label,y:p.power})),{title:"Moc",unit:"W",lo:0})}<details class="original"><summary>Tabela zagregowanych próbek</summary>${table(["Czas","HR","km/h","kroków/min","W"],points.map(p=>tr([esc(p.label),fmt(p.hr,1),p.speed===null?"—":fmt(p.speed*3.6,1),fmt(p.cadence),fmt(p.power)])).join(""))}</details></details>`;
+  const measures=lap.invalid?`<div class="notice">Prędkość maksymalna przekracza 43,2 km/h. Okrążenie wykluczone z metryk jakości biegu; możliwy błąd lub transport.</div>`:`<div class="selection"><label>Od ${formatClock(from)}<input type="range" id="fitFrom" min="0" max="${max}" step="1" value="${from}"></label><label>Do ${formatClock(to)}<input type="range" id="fitTo" min="0" max="${max}" step="1" value="${to}"></label></div><p class="chart-caption">Zaznacz fragment okrążenia suwakiem.</p>${sprintHtml}${samples}${charts}`;
+  // W treningu szybkości najpierw widać szybkie fragmenty, a tabelę okrążeń niżej.
+  el.innerHTML=`<div class="small">${formatCount(f.recordCount,"record")} · ${formatCount(f.laps.length,"lap")} · bez danych o pozycji GPS</div>${speed?lapButtons+measures+lapTable:lapTable+lapButtons+measures}`;
  }
  async function loadFit(r){
   if(!state.signedIn||!r?.fit||!r.a)return;
@@ -906,7 +944,6 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    lastPlanFocus=location.hash;
    focusSection(planDetails);
   }
-  if(activeSession&&!canEditPreferences(meta))$("view").querySelector(".detail-actions")?.remove();
   settleView();
   $("footer").textContent="Athlete Performance Hub 3.0 · "+(demo?"Tryb demonstracyjny":"Prywatne dane · Pobrano (Warszawa) "+stamp(fetchedAt))+" · "+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
   if(activeSession?.fit&&(phase!=="refreshing"||fitCache.has(String(activeSession.a?.garmin_activity_id))))loadFit(activeSession);
