@@ -11,7 +11,7 @@ import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBo
 import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalCoverage,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
-import {detailSections,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
+import {detailSections,fitChoiceFrom,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,priorityText,selectToday,unitActions} from './v3-today.js';
@@ -806,10 +806,6 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const kind=classificationView(r);
   return head+(r.kind==="unknown"?kind:"")+detailSections(r).map(name=>views[name]()).join("")+(r.kind==="unknown"?"":`<div class="section">${kind}</div>`);
  }
- function currentFitChoice(){
-  const lap=fitState?.fit.laps[fitState.lap];
-  return lap?{id:fitState.id,from:fitState.from,to:fitState.to,start:lap.start,end:lap.end}:null;
- }
  function selectFragment(field){
   if(!fitState)return;
   const value=Number(field.value);
@@ -874,12 +870,12 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    if(!dashboard.current(signal)||activeSession!==r)return;
    fitCache.set(id,fit);
    if(!$("fitContent").dataset.painted||fitState?.fit!==fit){
-    const choice=currentFitChoice()??fitChoice;
+    const choice=fitChoiceFrom(fitState)??fitChoice;
     fitState={id,fit,...fitSelectionFor(fit.laps||[],choice?.id===id?choice:null,r.summary?.lap?.index)};
     fitSelection();
    }
    settleView();
-  }catch(e){if(dashboard.current(signal)&&activeSession===r&&$("fitContent")){fitChoice=currentFitChoice()??fitChoice;fitState=null;delete $("fitContent").dataset.painted;$("fitContent").innerHTML=empty("Nie udało się pobrać FIT.")+retryButton;}}
+  }catch(e){if(dashboard.current(signal)&&activeSession===r&&$("fitContent")){fitChoice=fitChoiceFrom(fitState)??fitChoice;fitState=null;delete $("fitContent").dataset.painted;$("fitContent").innerHTML=empty("Nie udało się pobrać FIT.")+retryButton;}}
  }
  function route(){
   const h=location.hash.replace(/^#\/?/,"");
@@ -924,7 +920,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    loading:"Pobieranie…",ready:"Prywatne dane",refreshing:"Odświeżanie…",stale:"Dane nieaktualne",
    error:"Dane niedostępne",authError:"Sesja niepotwierdzona",signingOut:"Wylogowywanie…",logoutError:"Błąd wylogowania",
   };
-  if(data!==state.data){fitCache.clear();fitChoice=currentFitChoice()??fitChoice;}
+  if(data!==state.data){fitCache.clear();fitChoice=fitChoiceFrom(fitState)??fitChoice;}
   ({data,meta}=state);
   $("status").className="status "+(phase==="ready"?"live":"");
   $("status").textContent=status[phase];
@@ -985,7 +981,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  }
  // Każdy moduł przywraca wyłącznie własne ustawienia.
  const viewSettings={
-  detail:[()=>({fitChoice:currentFitChoice()??fitChoice}),v=>{({fitChoice}=v);}],
+  detail:[()=>({fitChoice:fitChoiceFrom(fitState)??fitChoice}),v=>{({fitChoice}=v);}],
   overview:[()=>({overviewDays}),v=>{({overviewDays}=v);}],
   training:[()=>({journal}),v=>{({journal}=v);}],
   strength:[()=>({exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],

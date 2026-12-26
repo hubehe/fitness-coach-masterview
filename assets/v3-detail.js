@@ -41,3 +41,9 @@ export function fitSelectionFor(laps, choice, suggested) {
   const to = kept >= 0 ? Math.min(choice.to, length) : length;
   return { lap: index, from: kept >= 0 ? Math.min(choice.from, to) : 0, to, lost: Boolean(choice) && kept < 0 };
 }
+
+// Odpowiedź bez okrążeń nie daje wyboru do zapamiętania i nie może zatrzymać przejścia do innego widoku.
+export function fitChoiceFrom(state) {
+  const lap = state?.fit?.laps?.[state.lap];
+  return lap ? { id: state.id, from: state.from, to: state.to, start: lap.start, end: lap.end } : null;
+}
