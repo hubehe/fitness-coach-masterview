@@ -6,7 +6,7 @@ const labels = {
 };
 export const reportFields = Object.keys(labels);
 const scales = new Set(['session_rpe', 'pain_level']);
-const limits = { pain_location: 500, notes: 4000 };
+const limits = { pain_location: 500, notes: 20000 };
 const text = value => String(value ?? '').trim() || null;
 
 // Starszy serwer zna tylko tekst o bólu. Nie zgadujemy, która jego część jest liczbą.

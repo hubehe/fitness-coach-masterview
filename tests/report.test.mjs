@@ -21,7 +21,7 @@ test('pusta wartość to brak danych, a wpisane zero jest zerem', () => {
   assert.deepEqual(readField('session_rpe', ' 6,5 '), { value: 6.5 });
   assert.deepEqual(readField('pain_level', '10'), { value: 10 });
   for (const wrong of ['10,1', '11', '-1', '6,55', 'siedem', '7/10', ',5']) assert.ok(readField('session_rpe', wrong).error, wrong);
-  assert.ok(readField('notes', 'x'.repeat(4001)).error);
+  assert.ok(readField('notes', 'x'.repeat(20001)).error);
   assert.deepEqual([fieldState('pain_level', '').text, fieldState('pain_level', '0').text], ['Nie podano.', 'Wpisano 0/10. To zero, a nie brak danych.']);
   assert.deepEqual([valueText('session_rpe', 6.5), valueText('session_rpe', 7), valueText('session_rpe', null)], ['6,5/10', '7/10', 'Brak danych']);
 });
