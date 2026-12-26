@@ -473,3 +473,8 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .week-table .none{display:none}
 }
 @media(max-width:360px){.week-chart .chart-dates .mid{display:none}}
+.fit-parts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.fit-parts button{flex:1 1 130px;max-width:240px;min-height:48px;font-weight:600}
+.fit-parts button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.fit-parts small{display:block;font-size:12px;font-weight:400}
+#fit-scope{margin-bottom:12px}

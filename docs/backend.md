@@ -31,7 +31,7 @@ Frontend nie czyta bazy bezpośrednio. Korzysta z logowania Supabase i dwóch fu
 | `GET fitness-dashboard/api` | start i odświeżenie | `sessions`, `activities`, `daily`, `sets`, `runs`, `imports`. Brak którejkolwiek listy oznacza błąd danych podstawowych. |
 | `GET fitness-dashboard/api?from=&to=&cursor=` | starszy okres w Dzienniku, Sile i mocy lub Analityce, tylko gdy odpowiedź podstawowa ma `capabilities.history = 1` | część historii: `history` (`covered`, `next`, `sources`, `undated_activities`), `sessions`, `activities`, `sets`, `runs`, `metadata`, `fit` |
 | `GET fitness-dashboard-v3/api` | start i odświeżenie | `metadata`, `classifications`, `favorites`, `fit`, `summaries`, `plan` oraz znaczniki błędów `summaryError`, `planError`. Każda część może być niedostępna osobno. |
-| `GET fitness-dashboard-v3/api?activity=<id>` | otwarcie analizy FIT | `laps` i `records` |
+| `GET fitness-dashboard-v3/api?activity=<id>` | otwarcie analizy FIT, w meczu osobno dla wybranej połowy (`id` z `segments`) | `laps` i `records` |
 | `POST fitness-dashboard-v3/api` z `{"action":"favorite","name","value"}` | ulubione ćwiczenie | nowe `favorites` i `classifications` |
 | `POST fitness-dashboard-v3/api` z `{"action":"classify","key","value"}` | zmiana rodzaju sesji | nowe `favorites` i `classifications` |
 | Supabase Auth | logowanie hasłem, kodem lub linkiem, zmiana hasła, wylogowanie | sesja użytkownika |
