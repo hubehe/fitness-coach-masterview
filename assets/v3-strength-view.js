@@ -1,6 +1,7 @@
-import { esc } from './v3-model.js';
+import { esc, num } from './v3-model.js';
+import { formatSegmentDuration } from './v3-format.js';
 import {
-  actualText, draftProgress, exactPlan, fieldValues, hasResult, itemOrder, itemProgress,
+  actualText, decimal, draftProgress, exactPlan, fieldValues, hasResult, itemOrder, itemProgress,
   pendingInput, plannedText, positions, readInput, setLabel, setRecord, strengthReport, strengthSummary,
 } from './v3-strength.js';
 
@@ -120,6 +121,40 @@ function itemList(state, items, reordering) {
    <ol class="workout-steps strength-steps">${rows}</ol></section>`;
 }
 
+const noData = '<span aria-label="brak danych">—</span>';
+const reported = (value, unit = '') => num(value) === null ? noData : `${decimal(num(value))}${unit}`;
+
+function historyTable({ name, sets }, title, several) {
+  const timed = sets.some(set => num(set.duration_seconds) !== null);
+  const rows = sets.map(set => `<tr><th scope="row">${reported(set.set_number)}</th><td>${reported(set.load_kg, ' kg')}</td>
+   <td>${reported(set.repetitions)}</td><td>${reported(set.rpe)}</td>${
+    timed ? `<td>${num(set.duration_seconds) === null ? noData : esc(formatSegmentDuration(set.duration_seconds))}</td>` : ''}</tr>${
+    set.reported_notes ? `<tr class="history-note"><td colspan="${timed ? 5 : 4}">Notatka: ${esc(set.reported_notes)}</td></tr>` : ''}`).join('');
+  // Inna nazwa w raporcie pokazuje, co połączyła dotychczasowa normalizacja.
+  const named = several || name.toLowerCase() !== title.trim().toLowerCase();
+  return `${named ? `<p class="small">Nazwa w raporcie: ${esc(name)}</p>` : ''}<table class="history-table">
+   <thead><tr><th scope="col">Seria</th><th scope="col">Ciężar</th><th scope="col">Powt.</th><th scope="col">RPE serii</th>${timed ? '<th scope="col">Czas</th>' : ''}</tr></thead>
+   <tbody>${rows}</tbody></table>`;
+}
+
+export function historyView(history, incomplete, open, formatDate) {
+  if (!history) return '';
+  const { title, sessions, partial } = history;
+  const session = ({ date, garmin, blocks }) => `<div class="history-session"><p><strong>${formatDate(date)}</strong>
+    <span class="small">Źródło: raport${garmin ? ' powiązany z Garmin' : ''}</span></p>
+   ${blocks.map(block => historyTable(block, title, blocks.length > 1)).join('')}</div>`;
+  const [latest, ...older] = sessions;
+  const notes = [
+    latest && 'Wartości z raportów, bez przeliczania. Warunki treningów mogły się różnić. „—” oznacza brak danych.',
+    partial && 'Historia nie obejmuje treningów wykonanych częściowo.',
+  ].filter(Boolean).join(' ');
+  return `<h3 id="strength-history-title">Poprzednie wykonanie</h3>
+   ${latest ? session(latest) : `<p class="small">${incomplete ? 'Brak wcześniejszych serii w pobranych danych.' : 'Brak wcześniejszych serii tego ćwiczenia w raportach.'}</p>`}
+   ${older.length ? details('history', `Wcześniejsze treningi (${older.length})`, older.map(session).join(''), open) : ''}
+   ${incomplete ? '<p class="small warn">Historia może być niepełna. Aplikacja pobiera ograniczoną liczbę raportów i serii.</p>' : ''}
+   ${notes ? `<p class="small">${notes}</p>` : ''}`;
+}
+
 export function reportCopy(text, value, label) {
   return `<div class="strength-copy">${button('copy', label, { value, primary: value === 'current' })}
    <textarea readonly hidden rows="8" aria-label="Tekst do skopiowania">${esc(text)}</textarea></div>`;
@@ -172,9 +207,11 @@ export function strengthView({ plan, items, sections, back }, { state, persisted
   const place = itemOrder(state, items).indexOf(state.item) + 1;
   const extras = [['technique', 'Technika'], ['adjustment', 'Dostosowanie'], ['notes', 'Uwagi do ćwiczenia']]
     .filter(([key]) => item[key]).map(([key, title]) => details(key, title, helpers.text(item[key]), open)).join('');
+  const history = item.exercise ? helpers.history(item) : '';
   const exercise = `<section class="block workout-current" aria-labelledby="strength-current">
    <div><p class="eyebrow">Pozycja ${place} z ${items.length}</p><h2 id="strength-current" tabindex="-1">${esc(item.title)}</h2></div>
    ${item.type === 'sets' ? setPanel(item, state, errors) : blockPanel(item, state, helpers)}
+   ${history ? `<section id="strength-history" class="strength-history" aria-labelledby="strength-history-title">${history}</section>` : ''}
    ${extras}${item.type === 'sets' ? setList(item, state) : ''}
    ${positions(item) > 1 && todo ? button('skip-item', 'Pomiń pozostałe serie ćwiczenia') : ''}
    ${positions(item) > 1 && skipped ? button('restore-item', 'Przywróć pominięte serie') : ''}</section>`;

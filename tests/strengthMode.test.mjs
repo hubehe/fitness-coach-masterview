@@ -353,7 +353,7 @@ test('niebezpieczna treść planu i wpisów jest pokazana jako tekst', async () 
   type({ load: '"><b>' });
   handle.update('note', `</textarea>${attack}`);
   const esc = value => value.replaceAll('<', '&lt;');
-  const helpers = { text: esc, date: esc, notes: () => '', parameters: () => '' };
+  const helpers = { text: esc, date: esc, history: () => '', notes: () => '', parameters: () => '' };
   const sections = parsePrescription(unit.instructions).sections;
   for (const summary of [false, true]) {
     const html = strengthView({ plan: unit, items: itemsOf(unit), sections, back: '#planner' }, handle,
