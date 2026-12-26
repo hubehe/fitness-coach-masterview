@@ -134,8 +134,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function getInsights(){
   const o=[],d3=daily(3),current=lastDaily(),groups=exerciseGroups(rows),latestDate=day();
   if(d3.length){const s=mean(d3.map(x=>x.sleep_seconds));if(s!==null&&s<7*3600)o.push({title:"Krótki sen w ostatnich 3 nocach",evidence:`Średnia ${sleep(s)} · ${d3.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów.`,action:"Uwzględnij świeżość i samopoczucie przed intensywną jednostką."});}
-  const pain=recentPain(labels(),day());
-  if(pain)o.push({title:pain.none?"Ostatni raport: 0/10 bólu":"Ostatni raport bólu",evidence:`${renderDate(pain.date)} · ${pain.reports.map(x=>`„${x.text.length>180?x.text.slice(0,180).trimEnd()+"…":x.text}”`).join(" · ")}`,action:"Sprawdź aktualne objawy. Ten zapis nie potwierdza gotowości do treningu.",rows:pain.reports.map(x=>x.row)});
+  const pain=recentPain(rows,day());
+  if(pain)o.push({title:pain.none?"Ostatni raport: 0/10 bólu":"Ostatni raport bólu",evidence:`${renderDate(pain.date)} · ${pain.reports.map(x=>`„${x.text.length>180?x.text.slice(0,180).trimEnd()+"…":x.text}”${x.partial?" (trening wykonany częściowo)":""}`).join(" · ")}`,action:"Sprawdź aktualne objawy. Ten zapis nie potwierdza gotowości do treningu.",rows:pain.reports.map(x=>x.row)});
   const comparisons=[...groups].map(([n,g])=>({n,c:compareExercise(g),g})).filter(x=>x.c);
   const changes=comparisons.filter(x=>x.c.delta!==0)
    .sort((a,b)=>b.c.latest.localeCompare(a.c.latest)||Math.abs(b.c.delta)-Math.abs(a.c.delta));
