@@ -4,23 +4,23 @@ Stan na 26.12.2026 (APH-005A). Ten plik jest publiczny. Schemat, polityki RLS, k
 
 Oznaczenia:
 
-- **Potwierdzone** — wynika z kodu frontendu w tym repozytorium.
-- **Deklarowane** — opisuje to dokumentacja projektu, ale nikt nie sprawdził tego w Supabase.
-- **Nieznane** — nie było dostępu.
+- **Potwierdzone** — wynika z kodu frontendu albo z odczytu projektu Supabase 26.12.2026.
+- **Wniosek** — pasuje do odczytu, ale nikt tego nie potwierdził.
+- **Nieznane** — nie sprawdzono.
 
 ## Stan dostępu
 
-| Element | Stan | Czego potrzeba |
+| Element | Stan | Gdzie szczegóły |
 |---|---|---|
-| Kod funkcji `fitness-dashboard` i `fitness-dashboard-v3` | Nieznane. Potwierdzone są tylko adresy i odpowiedzi, których oczekuje frontend. | Odczyt projektu Supabase |
-| Inne funkcje Edge Functions | Nieznane | Odczyt projektu |
-| Tabele, relacje, indeksy, widoki, funkcje bazy | Nieznane. Nazwy pól w API nie dowodzą nazw tabel ani kolumn. | `tools/backend/inventory.sql` |
-| Polityki RLS i uprawnienia | Deklarowane jako włączone | `tools/backend/inventory.sql` |
-| Lista dostępu sprawdzana po stronie serwera | Deklarowane | Kod funkcji i inwentaryzacja |
-| Synchronizacja z Garminem, zadania cykliczne | Nieznane: gdzie działa, jak często i na jakich danych logowania | Inwentaryzacja, kod funkcji i informacja od właściciela |
-| Pliki FIT: Storage czy tabela | Nieznane | Inwentaryzacja |
-| Kto zapisuje raporty, serie i plan | Nieznane. Frontend tego nie robi. | Informacja od właściciela |
-| Prywatne repozytorium backendu | Nie istnieje albo nie jest udostępnione | Zgoda właściciela |
+| Kod funkcji `fitness-dashboard` i `fitness-dashboard-v3` | Potwierdzone, zgodne z opisem poniżej | prywatne repozytorium |
+| Pozostałe funkcje, tabele, relacje, indeksy, migracje | Potwierdzone, zapisane | prywatne repozytorium |
+| Uprawnienia, RLS i lista dostępu po stronie serwera | Potwierdzone | prywatne repozytorium |
+| Synchronizacja z Garminem | Potwierdzone: działa w Supabase jako zadanie cykliczne | prywatne repozytorium |
+| Pliki FIT | Potwierdzone: prywatny magazyn plików Supabase, a odczytane próbki w bazie | prywatne repozytorium |
+| Kto zapisuje raporty, serie i plan | Wniosek: asystent podłączony do bazy. Nie robi tego frontend ani żadna funkcja. | informacja od właściciela |
+| Ustawienia logowania | Nieznane | panel Supabase |
+
+Prywatne repozytorium to `hubehe/fitness-coach-backend`. Agent bez dostępu do niego nie zgaduje, tylko prosi właściciela o dostęp.
 
 ## Powiązania frontendu z backendem
 
@@ -53,26 +53,15 @@ To jedyne dwa zapisy wykonywane przez aplikację. Wykonanie treningu siłowego i
 | `summaries` | `id`, `quality`, `lap` (`index`, `seconds`, `distance`, `hr`, `cadence`), `timeInRange` (`below`, `inside`, `valid`) | Bieganie, Dziś |
 | `plan` | `plan_date`, `slot`, `status`, `kind`, `title`, `duration_label`, `location`, `intensity`, `instructions`, `linked_session_id`, `updated_at` | Dziś, Plan, tryby treningowe |
 
-`max_hr_bpm` i `match_role` pochodzą ze starszego kodu frontendu. Nie wiadomo, czy API nadal je zwraca.
+API zwraca `max_hr_bpm` i `match_role` (potwierdzone w kodzie funkcji). Pusta wartość oznacza, że nie ma jej w bazie.
 
-Limity odpowiedzi, z których korzystają ostrzeżenia w aplikacji: 300 aktywności, 150 raportów, 1000 serii, 90 rekordów dziennych i 20 podsumowań biegów (`assets/v3-coverage.js`). Są deklarowane, a nie odczytane z kodu funkcji.
+Limity odpowiedzi, z których korzystają ostrzeżenia w aplikacji: 300 aktywności, 150 raportów, 1000 serii, 90 rekordów dziennych i 20 podsumowań biegów (`assets/v3-coverage.js`). Potwierdzone w kodzie funkcji. Dodatkowo plan obejmuje 180 dni wstecz i do przodu, a szczegóły biegów z raportów są ograniczone do 150.
 
-## Jak uzupełnić inwentaryzację
+## Jak powtórzyć inwentaryzację
 
-1. Właściciel zakłada prywatne repozytorium albo zgadza się na jego utworzenie. Musi być oddzielne od tego.
-2. Właściciel udostępnia projekt Supabase w trybie tylko do odczytu, ograniczonym do tego jednego projektu. Nie podaje haseł ani kluczy w rozmowie.
-3. Uruchomienie `tools/backend/inventory.sql` w SQL Editor. Zapytanie czyta tylko katalog systemowy. Maskuje adresy, identyfikatory i klucze, a w ostatniej kolumnie wskazuje miejsca, w których były wpisane na stałe.
-4. Pobranie kodu funkcji i schematu bez danych:
+1. Dostęp do Supabase tylko do tego jednego projektu, najlepiej tylko do odczytu. Bez haseł i kluczy w rozmowie.
+2. `tools/backend/inventory.sql` w SQL Editor albo w transakcji `begin transaction read only`. Zapytanie czyta tylko katalog systemowy. Maskuje adresy, identyfikatory i klucze, a w ostatniej kolumnie wskazuje takie miejsca. Może tam trafić także długa nazwa indeksu, więc każde „TAK” trzeba obejrzeć.
+3. Porównanie z prywatnym repozytorium: kod funkcji, migracje, zadania cykliczne i struktura. Różnica oznacza zmianę zrobioną poza repozytorium.
+4. Przegląd przed zapisaniem. Żadnych haseł, tokenów Garmin, kluczy, adresów, identyfikatorów użytkowników ani wierszy z tabel. Jeśli kod lub polityka zawiera taką wartość, plik nie trafia do repozytorium, a usunięcie wartości jest osobnym zadaniem.
 
-```bash
-supabase functions download --use-api --remote=<projekt>
-```
-
-```bash
-supabase db dump --remote=<projekt> -f schema.sql
-```
-
-5. Przegląd przed zapisaniem. Żadnych haseł, tokenów Garmin, kluczy, adresów, identyfikatorów użytkowników ani wierszy z tabel. Jeśli kod lub polityka zawiera taką wartość, plik nie trafia do repozytorium, a usunięcie wartości jest osobnym zadaniem.
-6. Porównanie kodu funkcji z tabelą powiązań powyżej i oznaczenie, które elementy są naprawdę używane. „Brak odczytu” w inwentaryzacji to wskazówka, a nie dowód, bo statystyki można wyzerować.
-
-Układ prywatnego repozytorium: `supabase/functions/`, `supabase/migrations/`, `schema.sql`, `docs/inventory.md`, `docs/configuration.md` (nazwy sekretów i ustawień, bez wartości).
+„Brak odczytu” w inwentaryzacji to wskazówka, a nie dowód, bo statystyki można wyzerować.
