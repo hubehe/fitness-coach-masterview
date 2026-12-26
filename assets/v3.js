@@ -17,7 +17,7 @@ import {volume} from './v3-analytics.js';
 import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
-import {daySummary,isLongText,latestMeasure,priorityText,selectToday,unitActions} from './v3-today.js';
+import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
 import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
@@ -116,8 +116,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function getInsights(){
   const o=[],d3=daily(3),current=lastDaily(),groups=exerciseGroups(rows),latestDate=day();
   if(d3.length){const s=mean(d3.map(x=>x.sleep_seconds));if(s!==null&&s<7*3600)o.push({title:"Krótki sen w ostatnich 3 nocach",evidence:`Średnia ${sleep(s)} · ${d3.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów.`,action:"Uwzględnij świeżość i samopoczucie przed intensywną jednostką."});}
-  const latestPain=labels().find(x=>x.s?.pain_report);
-  if(latestPain)o.push({title:"Ostatni raport bólu",evidence:`${renderDate(latestPain.date)} · ${String(latestPain.s.pain_report).split(/[.\n]/)[0]}.`,action:"Sprawdź aktualne objawy; zapis historyczny nie oznacza gotowości.",row:latestPain});
+  const pain=recentPain(labels(),day());
+  if(pain)o.push({title:pain.none?"Ostatni raport: 0/10 bólu":"Ostatni raport bólu",evidence:`${renderDate(pain.date)} · ${pain.reports.map(x=>`„${x.text.length>180?x.text.slice(0,180).trimEnd()+"…":x.text}”`).join(" · ")}`,action:"Sprawdź aktualne objawy. Ten zapis nie potwierdza gotowości do treningu.",rows:pain.reports.map(x=>x.row)});
   const comparisons=[...groups].map(([n,g])=>({n,c:compareExercise(g),g})).filter(x=>x.c);
   const changes=comparisons.filter(x=>x.c.delta!==0)
    .sort((a,b)=>b.c.latest.localeCompare(a.c.latest)||Math.abs(b.c.delta)-Math.abs(a.c.delta));
@@ -126,7 +126,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(easy.length){const a=easy[0],t=a.summary.timeInRange,share=sampleShare(t.inside,t.valid);if(share)o.push({title:"Intensywność spokojnego biegu",evidence:`${date(a.date)} · ${a.summary.lap?lapName(a.summary.lap.index)+" · ":""}${fmt(share.percent)}% próbek biegu w zakresie 130–145 bpm (${share.count}, podsumowanie FIT).`,action:"Utrzymuj cel orientacyjny i oceniaj wysiłek. Porównuj odcinki biegowe.",row:a});}
   if(!o.length&&comparisons.length)return empty("Brak nowych obserwacji.");
   if(!o.length)o.push({title:"Za mało danych do wniosków",evidence:"Brak porównywalnych serii lub odpowiednich pomiarów.",action:"Uzupełnij raporty treningowe i zsynchronizuj Garmin."});
-  return o.slice(0,3).map(x=>`<article class="insight"><div><strong>${esc(x.title)}</strong><p>${esc(x.evidence)}</p>${x.row?`<p>${link(x.row,"Źródło · "+date(x.row.date))}</p>`:""}</div><div class="next"><div class="eyebrow">Kolejny krok</div><p>${esc(x.action)}</p></div></article>`).join("");
+  return o.slice(0,3).map(x=>`<article class="insight"><div><strong>${esc(x.title)}</strong><p>${esc(x.evidence)}</p>${(x.rows??(x.row?[x.row]:[])).map((r,i,all)=>`<p>${link(r,"Źródło · "+date(r.date)+(all.length>1?" · "+r.name:""))}</p>`).join("")}</div><div class="next"><div class="eyebrow">Kolejny krok</div><p>${esc(x.action)}</p></div></article>`).join("");
  }
  const weekdayNames=["Niedziela","Poniedziałek","Wtorek","Środa","Czwartek","Piątek","Sobota"];
  const weekday=d=>weekdayNames[new Date(d+"T12:00:00Z").getUTCDay()];
@@ -760,7 +760,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",meta.fit==null?"Niedostępny":formatCount(meta.fit.length,"record")]),tr(["Analiza spokojnych biegów",meta.summaryError||meta.summaries==null?"Odczyt niepełny":`${formatCount(meta.summaries.length,"summary")} · maks. 20`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),tr(["Historia API","Do 300 aktywności, 150 raportów, 1000 serii, 90 dni metryk dziennych"]),tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
  }
  function noteView(r){
-  const n=r.s?.user_notes||"",pain=r.s?.pain_report;const fragments=n.split(/\n+/).filter(Boolean);
+  const n=r.s?.user_notes||"",pain=painText(r.s);const fragments=n.split(/\n+/).filter(Boolean);
   return `<div class="note"><p><strong>${rpeSessionLabel}</strong> · ${r.rpe!==null?fmt(r.rpe,1)+"/10":"Brak pomiaru"}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(activityStatusLabel(r))}${r.sets.length?` · ${formatCount(r.sets.length,"recordedSet")}`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p></div>${n?`<details class="original"><summary>Oryginalny raport i analiza trenera (${formatCount(fragments.length,"paragraph")})</summary><pre>${esc(n)}</pre></details>`:empty("Brak dodatkowych notatek.")}`;
  }
  function setsView(r){
