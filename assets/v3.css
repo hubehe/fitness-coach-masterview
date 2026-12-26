@@ -340,3 +340,26 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .journal-dates{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .journal-month+.sessionrow{padding-top:8px}
 }
+
+/* Szczegóły sesji */
+.detail-head{display:block;padding-bottom:14px;margin-bottom:0}
+.detail-head h1{margin-top:4px;font-size:clamp(25px,3vw,36px);overflow-wrap:anywhere}
+.detail-plan{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+.detail-samples{margin-top:10px}
+.exercise-log{display:grid;gap:22px 32px}
+.exercise-log>*{min-width:0}
+.exercise-log .section-title{margin-bottom:2px;flex-wrap:nowrap}
+.exercise-log h3{overflow-wrap:anywhere}
+.exercise-log .section-title .small{flex:none}
+.exercise-log .table td{padding:8px 10px 8px 0;font-size:15px}
+.exercise-log .table th{padding:6px 10px 6px 0}
+.exercise-log .table th,.exercise-log .table td{width:25%}
+.exercise-log .table th:first-child,.exercise-log .table td:first-child{width:15%}
+.detail-kind summary{cursor:pointer;min-height:44px;padding:10px 0;overflow-wrap:anywhere}
+.detail-kind{padding-top:8px;padding-bottom:8px}
+.detail-head+.detail-kind{margin-top:18px}
+.detail-kind .detail-actions{margin:8px 0}
+#fitContent h3{margin-top:16px;overflow-wrap:anywhere}
+@media(max-width:760px){#fitContent .table th{white-space:normal}#fitContent .table th,#fitContent .table td{padding-left:0;padding-right:8px}}
+@media(min-width:1050px){.exercise-log:has(>:nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.detail-kind .detail-actions select,.detail-kind .detail-actions button{width:100%;max-width:none}}
