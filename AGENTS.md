@@ -12,6 +12,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
 - Kod funkcji, schemat bazy, reguły RLS i synchronizacja z Garminem nie są w tym repozytorium.
 - Powiązania frontendu z backendem i listę niesprawdzonych elementów opisuje `docs/backend.md`. Inwentaryzację bazy wykonuje `tools/backend/inventory.sql` (tylko odczyt). Jej wynik, schemat i kod funkcji zapisuj wyłącznie w prywatnym repozytorium.
+- Kopie, odtwarzanie i wycofywanie zmian backendu opisuje `docs/backup.md`. Istnienie kopii prawdziwych danych nie jest potwierdzone, więc nie zmieniaj backendu przed jej sprawdzeniem.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.
 
@@ -73,6 +74,7 @@ Podaj też: zmienione pliki, wynik testów, czego nie sprawdzono, znane ogranicz
 ## Znane problemy
 
 - [ ] Backend poza kontrolą wersji.
+- [ ] Brak potwierdzonej kopii zapasowej i próby odtworzenia prawdziwej bazy.
 - [x] `compareExercise` uwzględnia spadek, wzrost i brak zmiany względem najbliższej wcześniejszej porównywalnej sesji.
 - [ ] `canonical` rozdziela historię tego samego ćwiczenia („Romanian deadlift” i „Rumuński martwy ciąg”, „Hip thrust” i „hip thrust”).
 - [x] Widoki ostrzegają o limicie pobierania przy wyniku, którego dotyczy. Pobieranie pełnej historii (APH-003B) wymaga zmiany backendu.
