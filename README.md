@@ -4,12 +4,12 @@ Prywatna aplikacja jednego sędziego piłkarskiego: plan treningu, wykonanie, an
 
 - Aplikacja: https://hubehe.github.io/fitness-coach-masterview/
 - Zasady pracy, zakazy i wymagane zgody: [`AGENTS.md`](AGENTS.md). Ten plik ma pierwszeństwo przed README.
-- Stan opisu: 26.12.2026. Zdania o backendzie są **deklarowane**, jeśli nie zaznaczono inaczej, bo jego kodu tu nie ma.
+- Stan opisu: 26.12.2026. Backend opisano na podstawie odczytu projektu Supabase z tego dnia. Jego kod i struktura są w prywatnym repozytorium `hubehe/fitness-coach-backend`.
 
 ## Architektura
 
 ```text
-Garmin ──(synchronizacja: miejsce i harmonogram nieznane)──▶ Supabase: baza, logowanie, funkcje
+Garmin ──(zadania cykliczne w Supabase)───────────────────▶ Supabase: baza, logowanie, funkcje
 Raporty, serie, plan ──(zapis poza tą aplikacją)──────────▶        │
                                                                    ▼
 Przeglądarka ◀── fitness-dashboard/api ─────── dane podstawowe
@@ -19,7 +19,7 @@ Przeglądarka ◀── fitness-dashboard/api ─────── dane podstaw
 
 - **Frontend (potwierdzone):** statyczne pliki HTML, CSS i moduły JavaScript. Bez frameworka i kroku budowania. Jedyna zewnętrzna biblioteka to `@supabase/supabase-js`, pobierana z `esm.sh` przy otwarciu strony. Gdy `esm.sh` nie działa, aplikacja się nie uruchomi.
 - **Supabase:** logowanie, dwie funkcje API i baza. Klucz w `assets/v3.js` jest kluczem publicznym. Ochrona danych zależy od logowania, listy dostępu po stronie serwera i RLS.
-- **Garmin:** źródło aktywności, plików FIT i danych dziennych. Frontend nie łączy się z Garminem.
+- **Garmin:** źródło aktywności, plików FIT i danych dziennych. Pobierają je funkcje w Supabase. Frontend nie łączy się z Garminem.
 - **Pamięć przeglądarki:** postęp rozpoczętego treningu jest w `sessionStorage` bieżącej karty. Nie trafia do bazy.
 
 Wywołania, pola i lista niewiadomych: [`docs/backend.md`](docs/backend.md).
@@ -99,9 +99,10 @@ Zgody właściciela wymagają między innymi: scalenie do `main`, każda zmiana 
 
 **Niezweryfikowane**
 
-- Schemat bazy, RLS, lista dostępu, kod funkcji, synchronizacja z Garminem i rzeczywiste limity API.
-- Istnienie kopii zapasowej prawdziwych danych i możliwość jej odtworzenia.
+- Istnienie kopii zapasowej prawdziwych danych i możliwość jej odtworzenia. Strukturę odtworzono w próbie, danych nie.
+- Kto zapisuje raporty, serie i plan. Nie robi tego aplikacja ani funkcje API.
+- Ustawienia logowania w Supabase i kompletność historii względem Garmina.
 
 ## Bezpieczeństwo
 
-W repozytorium nie może być danych treningowych i zdrowotnych, plików FIT, adresów e-mail, identyfikatorów użytkowników, kluczy prywatnych ani haseł. Schemat i kod backendu należą do osobnego, prywatnego repozytorium. `.gitignore` blokuje typowe nazwy kopii, ale nie zastępuje przeglądu zmian.
+W repozytorium nie może być danych treningowych i zdrowotnych, plików FIT, adresów e-mail, identyfikatorów użytkowników, kluczy prywatnych ani haseł. Schemat i kod backendu trafiają tylko do prywatnego repozytorium. `.gitignore` blokuje typowe nazwy kopii, ale nie zastępuje przeglądu zmian.
