@@ -50,6 +50,14 @@ async function fingerprint(value) {
   }
 }
 
+const instructionVersion = plan => fingerprint(JSON.stringify(['instructions', plan.instructions]));
+
+// Sam odczyt. Rozpoczęty szkic ma oznaczenia lub wyniki w bieżącej wersji instrukcji.
+export async function isWorkoutStarted(store, plan) {
+  const [record, version] = await Promise.all([store.find(plan), instructionVersion(plan)]);
+  return Boolean(version && record?.version === version && (record.report || record.done?.length));
+}
+
 // Lokalny zapis przypisany do konta, jednostki i wersji instrukcji.
 export function createUnitStore({
   storageKey, initial, restore, update, started, derive = () => ({}), revise = () => ({}),
@@ -112,7 +120,7 @@ export function createUnitStore({
     const [owner, unit, version] = await Promise.all([
       current.ready,
       unitKey(plan),
-      fingerprint(JSON.stringify(['instructions', plan.instructions])),
+      instructionVersion(plan),
     ]);
     if (account !== current || !isCurrent()) return null;
     // W niezabezpieczonym kontekście Web Crypto może być niedostępne.
