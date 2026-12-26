@@ -368,3 +368,15 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .selection input[type=range]{min-height:44px;touch-action:pan-y}
 .exercise-missing{margin:10px 0 0}
 .today-period h2{min-width:7.5em}
+
+/* Okno konta */
+#accountStatus{margin-top:8px}
+.dialog input{width:100%}
+.dialog button{min-height:44px}
+.dialog .message:empty{display:none}
+.dialog .message.done{color:var(--accent)}
+.dialog details p,.dialog details>button{margin-top:10px}
+.account-email{margin:14px 0 16px;font-weight:600;overflow-wrap:anywhere}
+#accountEmail[hidden]+#setPassword{margin-top:16px}
+.account-exit{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.account-exit p{margin-top:10px}
