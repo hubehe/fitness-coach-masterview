@@ -1,14 +1,15 @@
 # Kopie zapasowe, odtwarzanie i wycofywanie zmian
 
-Stan na 26.12.2026 (APH-005B). **Backend nie jest jeszcze zabezpieczony.** Nie potwierdzono istnienia żadnej kopii prawdziwych danych ani możliwości jej odtworzenia.
+Stan na 26.12.2026 (APH-005B). **Backend nie jest jeszcze zabezpieczony.** Kod i struktura są zapisane w prywatnym repozytorium, a ich odtworzenie sprawdzono. Nadal nie ma potwierdzonej kopii prawdziwych danych.
 
 ## Co jest potwierdzone
 
 | Pytanie | Odpowiedź | Status |
 |---|---|---|
-| Czy istnieje kopia prawdziwych danych? | Nie wiadomo. Brak dostępu do projektu Supabase. | Niepotwierdzone |
-| Kiedy powstała ostatnia kopia? | Nie wiadomo | Niepotwierdzone |
-| Czy da się odtworzyć prawdziwą bazę? | Nie próbowano | Niepotwierdzone |
+| Czy istnieje kopia prawdziwych danych? | Żadnej nie znaleziono. Szczegóły są w prywatnym repozytorium. | Niepotwierdzone |
+| Czy da się odtworzyć prawdziwą strukturę bazy? | Tak, z migracji, na lokalnym PostgreSQL 16 i zmyślonych danych | Potwierdzone |
+| Czy kod funkcji jest zapisany? | Tak, w prywatnym repozytorium | Potwierdzone |
+| Czy da się odtworzyć prawdziwe dane? | Nie próbowano, bo nie ma kopii | Niepotwierdzone |
 | Czy procedura kopii i odtworzenia działa? | Tak, na zastępczym schemacie i zmyślonych danych, PostgreSQL 16 | Potwierdzone tylko w tym zakresie |
 | Czy polecenia z tej strony mają poprawną składnię? | Tak, sprawdzone w pomocy Supabase CLI 3.8.0. Nie uruchomiono ich na projekcie. | Procedura przygotowana, niesprawdzona |
 
@@ -32,13 +33,12 @@ Według dokumentacji Supabase, sprawdzonej 26.12.2026 w wynikach wyszukiwarki:
 | Pliki FIT, jeśli leżą w Storage | nie | osobna kopia plików |
 | Nazwy sekretów i ustawienia logowania | nie | lista w prywatnym repozytorium, bez wartości |
 | Wartości sekretów i dostęp do Garmina | nie | menedżer haseł właściciela |
-| Zadania cykliczne | do sprawdzenia | opis w prywatnym repozytorium |
+| Zadania cykliczne | nie zakładaj, że tak | polecenia w prywatnym repozytorium |
 
 ## Decyzje właściciela
 
-1. **Plan Supabase i ostatnia kopia.** Panel Supabase → Database → Backups. Wystarczy odczytać, czy lista jest pusta i jaka jest data ostatniej pozycji.
-2. **Miejsce kopii danych.** To dane zdrowotne. Zalecane: zaszyfrowany dysk na własnym komputerze i druga zaszyfrowana kopia poza nim. Nie GitHub, nie rozmowa z asystentem, nie niezaszyfrowany dysk w chmurze.
-3. **Automatyczne kopie.** Wymagają płatnego planu. Bez niego kopię trzeba robić ręcznie przed każdą zmianą backendu i regularnie, np. raz w tygodniu.
+1. **Miejsce kopii danych.** To dane zdrowotne. Zalecane: zaszyfrowany dysk na własnym komputerze i druga zaszyfrowana kopia poza nim. Nie GitHub, nie rozmowa z asystentem, nie niezaszyfrowany dysk w chmurze.
+2. **Automatyczne kopie.** Wymagają płatnego planu. Bez niego kopię trzeba robić ręcznie przed każdą zmianą backendu i regularnie, np. raz w tygodniu.
 
 ## Kopia przed zmianą backendu
 
@@ -108,6 +108,8 @@ psql --single-transaction --variable ON_ERROR_STOP=1 \
 
 `--single-transaction` sprawia, że błąd w środku nie zostawia połowy danych. `session_replication_role` wyłącza wyzwalacze na czas wczytywania, żeby nie zmieniły odtwarzanych wierszy. Lokalna baza musi mieć tę samą główną wersję PostgreSQL co projekt.
 
+**Pułapka:** Supabase domyślnie daje rolom `anon` i `authenticated` prawa do nowych tabel w `public`, a zwykły `schema.sql` z `pg_dump` ich nie odbiera. Dla tego projektu bezpieczniej jest odtworzyć strukturę z migracji, a potem wczytać same dane. Jeśli używasz `schema.sql`, odbierz te prawa przed wczytaniem danych i sprawdź uprawnienia inwentaryzacją.
+
 Jeśli produkcja jest utracona: nowy projekt → baza → funkcje → pliki → sekrety z menedżera haseł → ustawienia logowania i adresy powrotu → zadania cykliczne → adres projektu i klucz publiczny w `assets/v3.js`. Każdy krok na produkcji wymaga zgody właściciela.
 
 ## Zmiana backendu i jej wycofanie
@@ -145,10 +147,12 @@ bash tools/backend/restore-drill.sh
 
 Próba wykryła też każdą z czterech celowo podstawionych usterek: usuniętą politykę, zmieniony wiersz, zmienioną treść funkcji i wyłączone RLS.
 
-**Czego próba nie dowodzi:** `tools/backend/synthetic.sql` to schemat wymyślony na podstawie pól API. Próba nie objęła prawdziwego schematu, rozszerzeń Supabase, Edge Functions, Storage, zadań cyklicznych ani kopii zrobionej przez Supabase CLI.
+`tools/backend/synthetic.sql` to schemat wymyślony na podstawie pól API. Druga próba, na prawdziwej strukturze i nadal na zmyślonych danych, jest w prywatnym repozytorium i też się powiodła. To ona wykryła pułapkę z `schema.sql`.
+
+**Czego obie próby nie dowodzą:** nie objęły prawdziwych danych, rozszerzeń Supabase, wdrożenia Edge Functions, Storage, działania zadań cyklicznych ani kopii zrobionej przez Supabase CLI.
 
 ## Pozostałe ryzyka
 
 - Awaria lub błędna zmiana w Supabase może dziś oznaczać trwałą utratę historii.
 - Nie wiadomo, czy Garmin pozwoli ponownie pobrać całą historię. Raporty, serie i plan nie pochodzą z Garmina, więc stamtąd ich nie odzyskasz.
-- Do czasu próby na prawdziwym schemacie i sprawdzonej kopii danych nie należy zmieniać backendu.
+- Do czasu sprawdzonej kopii danych nie należy zmieniać backendu.
