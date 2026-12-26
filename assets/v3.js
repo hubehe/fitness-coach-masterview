@@ -13,6 +13,7 @@ import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope
 import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-account.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitSelectionFor,halvesNote,lapLength,recordedExercises} from './v3-detail.js';
+import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,priorityText,selectToday,unitActions} from './v3-today.js';
@@ -63,6 +64,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const metrics=(values)=>`<div class="metrics">${values.map(([l,v,u,f])=>`<div class="metric"><div class="eyebrow">${esc(l)}</div><span class="value">${esc(v)}${u?` <span class="unit">${esc(u)}</span>`:""}</span><div class="foot">${esc(f||"")}</div></div>`).join("")}</div>`;
  const table=(headers,trs)=>`<div class="tablewrap"><table class="table"><thead><tr>${headers.map(x=>`<th scope="col">${esc(x)}</th>`).join("")}</tr></thead><tbody>${trs}</tbody></table></div>`;
  const tr=cells=>`<tr>${cells.map(c=>`<td>${c}</td>`).join("")}</tr>`;
+ const setsTable=sets=>{const columns=setColumns(sets);return `<div class="set-list">${table(columns.map(x=>x.label),sets.map(s=>tr(columns.map(x=>esc(x.value(s)??"—")))).join(""))}</div>`;};
  const link=(r,txt,className="")=>`<a${className?` class="${className}"`:""} href="#session/${encodeURIComponent(r.key)}">${esc(txt||r.name)}</a>`;
  const rpeSessionLabel="Odczuwany wysiłek (RPE sesji)";
  const scopeLine=(label,duration,distance)=>`<span class="scope"><small>${esc(label)}</small> <span>${esc((distance===null?"":fmt(distance/1000,2)+" km · ")+duration)}</span></span>`;
@@ -683,13 +685,14 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   return {groups,names,selection};
  }
  function exerciseResult(name,groups,{only,phrase}){
-  const all=groups.get(name),gs=all.filter(g=>inRange(g.row.date,strengthDays)),latest=gs[0],best=bestSet(latest),compare=compareExercise(gs);
+  const all=groups.get(name),gs=all.filter(g=>inRange(g.row.date,strengthDays)),latest=gs[0],compare=compareExercise(gs);
   const ranges=availableRanges(groups,strengthDays);
   const chartPoints=gs.slice().reverse().map(g=>({label:date(g.row.date),y:bestSet(g)?.load_kg??null}));
-  const hist=gs.map(g=>`<details class="original" data-view-key="${esc(JSON.stringify([name,g.row.key]))}" ${g===latest?"open":""}><summary><strong>${esc(renderDate(g.row.date))}</strong> · ${esc(g.row.name)} · ${formatCount(g.sets.length,"set")}</summary>${table(["Seria","Powt.","Ciężar","RPE serii","Czas"],g.sets.map(s=>tr([esc(s.set_number),fmt(s.repetitions),num(s.load_kg)===null?"—":esc(fmt(s.load_kg,1)+" kg"),fmt(s.rpe,1),esc(formatSegmentDuration(s.duration_seconds))])).join(""))}${g.sets.some(s=>s.reported_notes)?`<div class="note">${g.sets.filter(s=>s.reported_notes).map(s=>`<p><strong>Seria ${esc(s.set_number)}:</strong> ${esc(s.reported_notes)}</p>`).join("")}</div>`:""}<p class="small">${link(g.row,"Pełny trening →")}</p></details>`).join("");
+  const weighted=gs.some(g=>g.sets.some(s=>num(s.load_kg)!==null));
+  const hist=gs.map(g=>`<details class="original" data-view-key="${esc(JSON.stringify([name,g.row.key]))}" ${g===latest?"open":""}><summary><strong>${esc(renderDate(g.row.date))}</strong> · ${esc(g.row.name)} · ${formatCount(g.sets.length,"set")}</summary>${setsTable(g.sets)}${g.sets.some(s=>s.reported_notes)?`<div class="note">${g.sets.filter(s=>s.reported_notes).map(s=>`<p><strong>Seria ${esc(s.set_number)}:</strong> ${esc(s.reported_notes)}</p>`).join("")}</div>`:""}<p class="small">${link(g.row,"Pełny trening →")}</p></details>`).join("");
   const incomplete=historyIncomplete(data)?`<p class="small warn">Pobrano ograniczoną liczbę raportów lub serii. Starsze wykonania mogą nie być widoczne.</p>`:"";
   const wider=widerRange(all[0].row.date,ranges);
-  const body=latest?`${strengthDays===wholeHistory?incomplete:""}`+`<div class="readout"><div><small>Ostatni ciężar maks.</small><strong>${best?esc(fmt(best.load_kg,1)+" kg"):"—"}</strong></div><div><small>Powtórzenia / RPE serii</small><strong>${best?`${fmt(best.repetitions)} / ${fmt(best.rpe,1)}`:"—"}</strong></div><div><small>Ostatnia data</small><strong>${esc(date(latest.row.date))}</strong></div></div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${chartPoints.filter(x=>num(x.y)!==null).length>=2?plot(chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"}):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem.")}<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>${hist}`
+  const body=latest?`${strengthDays===wholeHistory?incomplete:""}`+`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?plot(chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"}):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${hist}`
    :`<p><strong>Brak wykonań w wybranym okresie (${esc(ranges.find(([n])=>n===strengthDays)?.[1])}).</strong></p><p class="small">Ostatnie zapisane wykonanie: ${esc(renderDate(all[0].row.date))}.</p>${incomplete}${wider?`<div class="actions exercise-wider"><button class="primary" data-action="range" data-target="strength" data-value="${wider[0]}">Rozszerz zakres: ${esc(wider[1])}</button></div>`:""}`;
   return `<section class="section" id="exercise-result"><div class="section-title exercise-title"><div><p class="small">${only?`Jedyne dopasowanie do „${esc(phrase)}”`:"Wybrane ćwiczenie"}</p><h2 id="exercise-title" tabindex="-1">${esc(name)}</h2></div><div class="actions">${only?`<button class="primary" data-action="exercise" data-name="${esc(name)}">Wybierz</button>`:""}${canEditPreferences(meta)?favoriteButton(name,meta.favorites,true):""}</div></div>${box(body)}<p class="exercise-more"><button data-action="exercise-browse">Inne ćwiczenia ↑</button></p></section>`;
  }
@@ -759,9 +762,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function setsView(r){
   const exercises=recordedExercises(r.sets);
   if(!exercises.length)return section("Ćwiczenia i serie",box(empty("Brak zapisanych serii tego treningu.")));
-  const weight=x=>num(x.load_kg)===null?"—":esc(fmt(x.load_kg,1)+" kg");
-  return section("Ćwiczenia i serie",`<div class="block exercise-log">${exercises.map(({name,sets,timed,repeated})=>`<div><div class="section-title"><h3>${esc(name)}</h3><span class="small">${formatCount(sets.length,"set")}</span></div>${
-   table(["Seria","Ciężar",...(repeated?["Powt."]:[]),...(timed?["Czas"]:[]),"RPE serii"],sets.map(x=>tr([esc(x.set_number),weight(x),...(repeated?[fmt(x.repetitions)]:[]),...(timed?[esc(formatSegmentDuration(x.duration_seconds))]:[]),fmt(x.rpe,1)])).join(""))}${
+  return section("Ćwiczenia i serie",`<div class="block exercise-log">${exercises.map(({name,sets})=>`<div><div class="section-title"><h3>${esc(name)}</h3><span class="small">${formatCount(sets.length,"set")}</span></div>${
+   setsTable(sets)}${
    sets.some(x=>x.reported_notes)?`<details class="original"><summary>Notatki do ćwiczenia</summary><div class="note">${sets.filter(x=>x.reported_notes).map(x=>`<p><strong>${esc(x.set_number)}.</strong> ${esc(x.reported_notes)}</p>`).join("")}</div></details>`:""}</div>`).join("")}</div>`,
    `<span class="small">${formatCount(exercises.length,"exercise")} · ${formatCount(r.sets.length,"set")}</span>`);
  }
