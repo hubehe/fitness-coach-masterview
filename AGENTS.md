@@ -11,6 +11,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Hosting: GitHub Pages. Repozytorium jest publiczne, a zmiana na `main` trafia na produkcję.
 - Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
 - Kod funkcji, schemat bazy, reguły RLS i synchronizacja z Garminem nie są w tym repozytorium.
+- Powiązania frontendu z backendem i listę niesprawdzonych elementów opisuje `docs/backend.md`. Inwentaryzację bazy wykonuje `tools/backend/inventory.sql` (tylko odczyt). Jej wynik, schemat i kod funkcji zapisuj wyłącznie w prywatnym repozytorium.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.
 
