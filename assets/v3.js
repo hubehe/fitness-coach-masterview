@@ -5,10 +5,11 @@ import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStat
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {parsePrescription} from './v3-prescription.js';
 import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
-import {exerciseHistory,historyIncomplete} from './v3-history.js';
+import {coverageNotes,historyIncomplete,limits,sourceCoverage} from './v3-coverage.js';
+import {exerciseHistory} from './v3-history.js';
 import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
-import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
-import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalCoverage,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
+import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,widerRange} from './v3-exercises.js';
+import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
 import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-account.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
@@ -131,6 +132,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const weekdayNames=["Niedziela","Poniedziałek","Wtorek","Środa","Czwartek","Piątek","Sobota"];
  const weekday=d=>weekdayNames[new Date(d+"T12:00:00Z").getUTCDay()];
  const planMessages={unavailable:"Nie udało się pobrać planu",empty:"Brak ustalonego planu"};
+ // Uwaga o zakresie danych stoi przy wyniku, który z nich korzysta. Demo nie pobiera danych.
+ const coverageNote=(keys,days=null)=>state.phase==="demo"?"":coverageNotes(data,meta,keys,{days,formatDate:renderDate}).map(x=>`<p class="small coverage${x.warn?" warn":""}">${esc(x.text)}</p>`).join("");
  const retryButton='<button data-action="retry">Spróbuj ponownie</button>';
  const fulfillmentLabels={
   completed:"Wykonano w całości",partial:"Wykonano częściowo",pending:"Do wykonania",
@@ -272,7 +275,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   return `<section class="block today-period" aria-labelledby="period-heading"><div class="section-title"><h2 id="period-heading">Ostatnie ${overviewDays} dni</h2>${
    range("overview",periodOptions,overviewDays,"Okres podsumowania")}</div>
    <dl><div><dt>Sesje</dt><dd><strong>${rs.length}</strong><span>Bez duplikatów</span></dd></div>
-   <div><dt>Obciążenie Garmin</dt><dd><strong>${fmt(sum(rs.map(r=>r.load)),1)}</strong><span>Sesje z pomiarem: ${load}/${rs.length}</span></dd></div></dl></section>`;
+   <div><dt>Obciążenie Garmin</dt><dd><strong>${fmt(sum(rs.map(r=>r.load)),1)}</strong><span>Sesje z pomiarem: ${load}/${rs.length}</span></dd></div></dl>${coverageNote(["activities","sessions"],overviewDays)}</section>`;
  }
  function planSummary(totals){
   if(!totals)return "";
@@ -586,7 +589,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
     :wider);
  }
  function training(){
-  const result=journalResult(rows,journal),custom=journal.period===customPeriod,{limited,oldest}=journalCoverage(data,rows);
+  const result=journalResult(rows,journal),custom=journal.period===customPeriod;
   const select=(id,key,label,options)=>`<div><label for="${id}">${label}</label><select id="${id}" data-journal="${key}">${options.map(([v,t])=>`<option value="${esc(v)}" ${v===journal[key]?"selected":""}>${esc(t)}</option>`).join("")}</select></div>`;
   const dateField=(key,label)=>`<div><label for="journal-${key}">${label}</label><input id="journal-${key}" type="date" data-journal="${key}" value="${esc(journal[key])}" aria-describedby="journal-status"></div>`;
   return titleText("Dziennik","Wykonane treningi z Garmina i raportów.")
@@ -596,7 +599,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
      <div class="journal-dates" id="journal-dates"${custom?"":" hidden"}>${dateField("from","Od")}${dateField("to","Do")}</div></div>
     <div class="journal-summary"><p id="journal-status" role="status" tabindex="-1"${result.reason==="invalid"?' class="warn"':""}>${esc(journalStatus(result))}</p><button class="plain" id="journal-clear" data-action="journal-clear"${isFiltered(journal)?"":" hidden"}>Wyczyść filtry</button></div>
     <div id="journal-list">${journalList(result)}</div>
-    <p class="chart-caption">Przeglądasz pobrane dane${oldest?`, od ${esc(renderDate(oldest))}`:""}. ${limited.length?`<span class="warn">Osiągnięto limit pobierania (${limited.join(", ")}), więc części starszych treningów może tu nie być.</span>`:"Wcześniejsze treningi mogą nie być pobrane."}</p>`));
+    <p class="chart-caption">Przeglądasz tylko pobrane dane.</p>${coverageNote(["activities","sessions"])}`));
  }
  // Formularz zostaje na miejscu, więc pola nie tracą fokusu ani klawiatury telefonu.
  function paintJournal(){
@@ -661,20 +664,20 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const comp=p.length?table(["Data i okrążenie","Tempo","Śr. HR","Kadencja","Próbki biegu"],p.slice().reverse().map(x=>tr([link(x.r,date(x.r.date))+`<br><small>${esc(x.scope)}</small>`,esc(pace(x.y)),fmt(x.hr,1),fmt(x.cadence,0),fmt(x.n)])).join("")):empty(classificationPartial()?"Brak spokojnych biegów z FIT w dostępnej klasyfikacji.":"Potrzebne sklasyfikowane spokojne biegi z FIT.");
   return titleText("Bieganie i wydolność","Baza tlenowa i porównania przy podobnym HR. Sprinty i mecze analizowane osobno.",range("running",[[28,"28 dni"],[90,"90 dni"],[180,"6 mies."]],runDays))
    +metrics([["Spokojne biegi",categoryCount(e.length),"",classificationPartial()?classificationMessage:"Tylko sklasyfikowane sesje"],[lapLabel+" · czas",last?formatSegmentDuration(last.seconds):"—","",about(last&&lapRole(latest.run.summary))],[lapLabel+" · średnie HR",fmt(last?.hr),num(last?.hr)===null?"":"bpm",about(last&&lapRole(latest.run.summary))],["Próbki w zakresie 130–145 bpm",share?fmt(share.percent)+"%":"—","",about(share?share.count+" · podsumowanie FIT":noSamples(t))]])
-   +section("Tempo przy porównywalnym tętnie",box(classificationNotice()+`<div class="filters"><label for="hrBand">Zakres HR</label><select id="hrBand">${[120,125,130,135,140,145,150,155,160].map(n=>`<option value="${n}" ${band===n?"selected":""}>${n}–${n+4} bpm</option>`).join("")}</select><span class="small">${summariesUnavailable?"Odczyt podsumowań FIT niepełny":formatCount(classifiedCount(meta,qualified.length),"qualifyingSession")}</span></div><p class="small">Wykres i tabela: gotowe podsumowanie FIT, próbki biegu z podanego okrążenia, HR ${band}–${band+4} bpm.</p>${qualified.length>=2?plot(p,{title:"Tempo przy porównywalnym HR",unit:"pace",reverse:true}):empty("Trend wymaga co najmniej dwóch sesji z ≥60 próbkami w wybranym zakresie.")}${comp}<p class="chart-caption">Metoda v3.1: Dla spokojnych biegów uwzględniamy wybrane okrążenie po pominięciu pierwszych 5 minut, przy prędkości 1,5–5,5 m/s i kadencji 120–220 kroków/min. Średnia prędkość przeliczona na tempo. Dopasowanie odcinka może być kandydatem, nie ręcznym potwierdzeniem. Warunki, teren i czujnik tętna wpływają na wynik.</p>`))
+   +section("Tempo przy porównywalnym tętnie",box(classificationNotice()+`<div class="filters"><label for="hrBand">Zakres HR</label><select id="hrBand">${[120,125,130,135,140,145,150,155,160].map(n=>`<option value="${n}" ${band===n?"selected":""}>${n}–${n+4} bpm</option>`).join("")}</select><span class="small">${summariesUnavailable?"Odczyt podsumowań FIT niepełny":formatCount(classifiedCount(meta,qualified.length),"qualifyingSession")}</span></div><p class="small">Wykres i tabela: gotowe podsumowanie FIT, próbki biegu z podanego okrążenia, HR ${band}–${band+4} bpm.</p>${qualified.length>=2?plot(p,{title:"Tempo przy porównywalnym HR",unit:"pace",reverse:true}):empty("Trend wymaga co najmniej dwóch sesji z ≥60 próbkami w wybranym zakresie.")}${coverageNote(["activities","sessions","summaries"],runDays)}${comp}<p class="chart-caption">Metoda v3.1: Dla spokojnych biegów uwzględniamy wybrane okrążenie po pominięciu pierwszych 5 minut, przy prędkości 1,5–5,5 m/s i kadencji 120–220 kroków/min. Średnia prędkość przeliczona na tempo. Dopasowanie odcinka może być kandydatem, nie ręcznym potwierdzeniem. Warunki, teren i czujnik tętna wpływają na wynik.</p>`))
    +`<div class="section layout"><section><div class="section-title"><h2>Ostatni spokojny bieg</h2></div>${box(latestRunCard(latest))}</section><section><div class="section-title"><h2>Progi i strefy HR</h2></div>${box(`<div class="readout"><div><small>Orientacyjny cel spokojnego biegu</small><strong>130–145</strong><small>bpm</small></div><div><small>LT1 / VT1</small><strong>—</strong><small>Brak testu</small></div><div><small>LT2 / VT2</small><strong>—</strong><small>Brak testu</small></div></div><p class="small">Strefa robocza, nie zmierzony próg. Nie wyznaczamy LT1/LT2 automatycznie ze spokojnego biegu.</p>`)}</section></div>`
-   +section("Sesje tlenowe",box(categoryList(rs)));
+   +section("Sesje tlenowe",box(categoryList(rs)+coverageNote(["activities","sessions"],runDays)));
  }
  function progress(){return titleText("Postępy","Wybierz moduł, aby zobaczyć wyniki.")+box(moduleList());}
  function speed(){const rs=period(90).filter(x=>x.group==="speed");
   return titleText("Szybkość","Sprinty, przyspieszenia i zmiany kierunku z ostatnich 90 dni.")
    +metrics([["Szybkość",categoryCount(rs.length),"",classificationPartial()?classificationMessage:"90 dni"],["FIT",meta.fit==null?"—":categoryCount(rs.filter(x=>x.fit).length),"",meta.fit==null?"Analiza FIT niedostępna":classificationPartial()?classificationMessage:"Sesje z zapisem"],["Czas 40 m","—","","Brak wiarygodnych czasów"]])
-   +section("Sprinty i technika",box(categoryList(rs,"Brak sklasyfikowanych sprintów.")))
+   +section("Sprinty i technika",box(categoryList(rs,"Brak sklasyfikowanych sprintów.")+coverageNote(["activities","sessions"],90)))
    +'<p class="section"><a href="#referee">Mecze i testy sędziowskie →</a></p>';
  }
  function referee(){const rs=period(90).filter(x=>x.group==="match");
   return titleText("Sędzia","Mecze i testy sędziowskie z dostępnych danych.")
-   +section("Mecze",box(categoryList(rs,"Brak zapisanych meczów w ostatnich 90 dniach.")),`<span class="small">Ostatnie 90 dni · ${classificationPartial()&&!rs.length?"—":formatCount(rs.length,"match")}</span>`)
+   +section("Mecze",box(categoryList(rs,"Brak meczów w pobranych danych z ostatnich 90 dni.")+coverageNote(["activities","sessions"],90)),`<span class="small">Ostatnie 90 dni · ${classificationPartial()&&!rs.length?"—":formatCount(rs.length,"match")}</span>`)
    +section("Testy sędziowskie",box(`<div class="readout"><div><small>Sprint</small><strong>6 × 40 m</strong><small>Wyniki pomiarowe nieuzupełnione</small></div><div><small>Interwały</small><strong>48 × 75 m</strong><small>15 s biegu / 18 s marszu na 25 m · protokół roboczy</small></div></div><p class="small">Nie wyliczamy oficjalnych czasów sprintów z chwilowych odczytów GPS. Rejestracja poszczególnych prób i konfiguracja norm zaliczenia należą do kolejnego etapu.</p>`));
  }
  function strengthSelection(){
@@ -691,10 +694,10 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const chartPoints=gs.slice().reverse().map(g=>({label:date(g.row.date),y:bestSet(g)?.load_kg??null}));
   const weighted=gs.some(g=>g.sets.some(s=>num(s.load_kg)!==null));
   const hist=gs.map(g=>`<details class="original" data-view-key="${esc(JSON.stringify([name,g.row.key]))}" ${g===latest?"open":""}><summary><strong>${esc(renderDate(g.row.date))}</strong> · ${esc(g.row.name)} · ${formatCount(g.sets.length,"set")}</summary>${setsTable(g.sets)}${g.sets.some(s=>s.reported_notes)?`<div class="note">${g.sets.filter(s=>s.reported_notes).map(s=>`<p><strong>Seria ${esc(s.set_number)}:</strong> ${esc(s.reported_notes)}</p>`).join("")}</div>`:""}<p class="small">${link(g.row,"Pełny trening →")}</p></details>`).join("");
-  const incomplete=historyIncomplete(data)?`<p class="small warn">Pobrano ograniczoną liczbę raportów lub serii. Starsze wykonania mogą nie być widoczne.</p>`:"";
+  const coverage=coverageNote(["sessions","sets"],strengthDays);
   const wider=widerRange(all[0].row.date,ranges);
-  const body=latest?`${strengthDays===wholeHistory?incomplete:""}`+`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?plot(chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"}):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${hist}`
-   :`<p><strong>Brak wykonań w wybranym okresie (${esc(ranges.find(([n])=>n===strengthDays)?.[1])}).</strong></p><p class="small">Ostatnie zapisane wykonanie: ${esc(renderDate(all[0].row.date))}.</p>${incomplete}${wider?`<div class="actions exercise-wider"><button class="primary" data-action="range" data-target="strength" data-value="${wider[0]}">Rozszerz zakres: ${esc(wider[1])}</button></div>`:""}`;
+  const body=latest?`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${coverage}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?plot(chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"}):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${hist}`
+   :`<p><strong>Brak wykonań w wybranym okresie (${esc(ranges.find(([n])=>n===strengthDays)?.[1])}).</strong></p><p class="small">Ostatnie pobrane wykonanie: ${esc(renderDate(all[0].row.date))}.</p>${coverage}${wider?`<div class="actions exercise-wider"><button class="primary" data-action="range" data-target="strength" data-value="${wider[0]}">Rozszerz zakres: ${esc(wider[1])}</button></div>`:""}`;
   return `<section class="section" id="exercise-result"><div class="section-title exercise-title"><div><p class="small">${only?`Jedyne dopasowanie do „${esc(phrase)}”`:"Wybrane ćwiczenie"}</p><h2 id="exercise-title" tabindex="-1">${esc(name)}</h2></div><div class="actions">${only?`<button class="primary" data-action="exercise" data-name="${esc(name)}">Wybierz</button>`:""}${canEditPreferences(meta)?favoriteButton(name,meta.favorites,true):""}</div></div>${box(body)}<p class="exercise-more"><button data-action="exercise-browse">Inne ćwiczenia ↑</button></p></section>`;
  }
  const exercisePanel=({groups,selection})=>`<div id="exercise-options">${pickerBody(selection,{open:exercisesOpen,favorites:meta.favorites,editable:canEditPreferences(meta),expanded:favoritesOpen})}</div>${selection.shown?exerciseResult(selection.shown,groups,selection):""}`;
@@ -702,8 +705,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const view=strengthSelection(),{groups,names,selection}=view,toggle=pickerToggle(selection,exercisesOpen,names.length);
   return titleText("Siła i moc","",range("strength",availableRanges(groups,strengthDays),strengthDays))
   +(names.length?`<div class="exercise-picker"><label class="visually-hidden" for="exerciseSearch">Znajdź ćwiczenie</label><div class="exercise-search"><input id="exerciseSearch" type="search" value="${esc(search)}" placeholder="Znajdź ćwiczenie" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button id="exercise-toggle" data-action="${toggle.action}" aria-expanded="${toggle.picking}" aria-controls="exercise-options">${toggle.label}</button></div><p id="exercise-status" role="status">${esc(exerciseStatus(selection))}</p>${missingExercise?`<p class="notice exercise-missing">Ćwiczenia „${esc(missingExercise)}” nie ma już w pobranych danych. Wybierz inne.</p>`:""}</div><div id="exercise-panel">${exercisePanel(view)}</div>`
-   :section("Ćwiczenia",box(`<p><strong>Brak historii ćwiczeń siłowych.</strong></p><p class="small">Ćwiczenia pojawią się tutaj po zapisaniu ukończonego treningu z seriami.</p>${historyIncomplete(data)?'<p class="small warn">Pobrano ograniczoną liczbę raportów lub serii. Starsze wykonania mogą nie być widoczne.</p>':""}<p><a class="return-link" href="#training">Przejdź do Dziennika →</a></p>`)))
-  +section("Sesje siłowe",box(categoryList(period(strengthDays).filter(x=>x.group==="strength"))));
+   :section("Ćwiczenia",box(`<p><strong>Brak ćwiczeń siłowych w pobranych danych.</strong></p><p class="small">Ćwiczenia pojawią się tutaj po zapisaniu ukończonego treningu z seriami.</p>${coverageNote(["sessions","sets"])}<p><a class="return-link" href="#training">Przejdź do Dziennika →</a></p>`)))
+  +section("Sesje siłowe",box(categoryList(period(strengthDays).filter(x=>x.group==="strength"))+coverageNote(["activities","sessions"],strengthDays)));
  }
  // Pole wyszukiwania zostaje na miejscu, dlatego nie traci fokusu ani klawiatury telefonu.
  function paintExercises(){
@@ -746,6 +749,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const h=series("hrv_last_night_ms"),s=series("sleep_seconds",3600),r=series("resting_hr_bpm");const b0=num(latest?.hrv_baseline_low_ms),b1=num(latest?.hrv_baseline_high_ms);
   return titleText("Regeneracja","Ostatnie trzy noce do bieżących decyzji. Dłuższy kontekst HRV, snu i RHR.",range("recovery",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"],[90,"90 dni"]],recDays))
    +metrics([["Sen · 3 noce",sleep(mean(r3.map(x=>x.sleep_seconds))),"",`${r3.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów`],["HRV ostatnie",fmt(latest?.hrv_last_night_ms),"ms",hrvStatusLabel(latest?.hrv_status)],["RHR ostatnie",fmt(latest?.resting_hr_bpm),"bpm",latest?.calendar_date?date(latest.calendar_date):"Brak pomiaru"],["HRV · 7 dni",fmt(mean(daily(7).map(x=>x.hrv_last_night_ms))),"ms","Średnia dostępnych pomiarów"]])
+   +coverageNote(["daily"],recDays)
    +section("Ostatnie 72 godziny",box(r3.length?table(["Noc","Sen","HRV","RHR"],r3.slice().reverse().map(x=>tr([esc(renderDate(x.calendar_date)),esc(sleep(x.sleep_seconds)),fmt(x.hrv_last_night_ms)+" ms",fmt(x.resting_hr_bpm)+" bpm"])).join("")):empty("Brak aktualnych pomiarów.")))
    +`<div class="section layout"><section><div class="section-title"><h2>HRV · ms</h2></div>${box(plot(h,{unit:"ms",title:"HRV nocne",color:"#8eb8d3",bandRange:b0!==null&&b1!==null?[b0,b1]:null})+`<p class="chart-caption">Zakres bazowy Garmin ${fmt(b0)}–${fmt(b1)} ms. Zielone pasmo przedstawia ostatni dostępny zakres, nie historyczne zakresy każdego dnia.</p>`+dataTable(h,"ms"))}</section><section><div class="section-title"><h2>Sen · godziny</h2></div>${box(plot(s,{unit:"h",title:"Czas snu",color:"#cce38a",lo:0})+dataTable(s,"h"))}</section></div>`
    +section("Tętno spoczynkowe",box(plot(r,{unit:"bpm",title:"RHR",color:"#8eb8d3"})+dataTable(r,"bpm")))
@@ -753,11 +757,15 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  }
  function analytics(){
   const {categories,total}=volume(period(28));
+  const sourceRows=[["activities","Aktywności Garmin"],["sessions","Raporty"],["sets","Serie siłowe"],["daily","Dane dzienne"]].map(([key,label])=>{
+   const {count,limited,oldest}=sourceCoverage(data,meta,key);
+   return tr([label,`${fmt(count)} · limit ${limits[key]}${limited?' <span class="warn">osiągnięty</span>':""}${oldest?`<br><small>Najstarszy pobrany wpis: ${esc(renderDate(oldest))}</small>`:""}`]);
+  });
   const partly=(known,count)=>known&&known<count?`<br><small>z ${fmt(known)} z ${fmt(count)} sesji</small>`:"";
   const row=({label,count,duration,timed,load,loaded,unknown},shown)=>tr([esc(label)+(unknown?`<br><small>w tym nieustalony rodzaj: ${fmt(unknown)}</small>`:""),shown,esc(formatDuration(duration))+partly(timed,count),fmt(load,1)+partly(loaded,count)]);
   return titleText("Analityka","Objętość w porównywalnych kategoriach oraz kompletność źródeł.")
-   +section("Objętość · 28 dni",box(classificationNotice()+'<div class="volume">'+table(["Rodzaj","Sesje","Czas sesji","Obciążenie Garmin"],categories.map(x=>row(x,categoryCount(x.count))).join("")+row({label:"Razem",...total},fmt(total.count)).replace("<tr>",'<tr class="total">'))+'</div>'+`<p class="chart-caption">Czas sesji to suma z dostępnych źródeł: zapisu Garmin, a gdy go brak, z raportu. Obciążenie Garmin pochodzi tylko z zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i spokojnego biegu jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
-   +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",meta.fit==null?"Niedostępny":formatCount(meta.fit.length,"record")]),tr(["Analiza spokojnych biegów",meta.summaryError||meta.summaries==null?"Odczyt niepełny":`${formatCount(meta.summaries.length,"summary")} · maks. 20`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),tr(["Historia API","Do 300 aktywności, 150 raportów, 1000 serii, 90 dni metryk dziennych"]),tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
+   +section("Objętość · 28 dni",box(classificationNotice()+'<div class="volume">'+table(["Rodzaj","Sesje","Czas sesji","Obciążenie Garmin"],categories.map(x=>row(x,categoryCount(x.count))).join("")+row({label:"Razem",...total},fmt(total.count)).replace("<tr>",'<tr class="total">'))+'</div>'+coverageNote(["activities","sessions"],28)+`<p class="chart-caption">Czas sesji to suma z dostępnych źródeł: zapisu Garmin, a gdy go brak, z raportu. Obciążenie Garmin pochodzi tylko z zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i spokojnego biegu jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
+   +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",meta.fit==null?"Niedostępny":formatCount(meta.fit.length,"record")]),tr(["Analiza spokojnych biegów",meta.summaryError||meta.summaries==null?"Odczyt niepełny":`${formatCount(meta.summaries.length,"summary")} · limit ${limits.summaries}`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),...sourceRows,tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
  }
  function noteView(r){
   const n=r.s?.user_notes||"",pain=painText(r.s);const fragments=n.split(/\n+/).filter(Boolean);

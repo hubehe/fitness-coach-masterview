@@ -146,7 +146,7 @@ export function historyView(history, incomplete, open, formatDate) {
     partial && 'Historia nie obejmuje treningów wykonanych częściowo.',
   ].filter(Boolean).join(' ');
   return `<h3 id="strength-history-title">Poprzednie wykonanie</h3>
-   ${latest ? session(latest) : `<p class="small">${incomplete ? 'Brak wcześniejszych serii w pobranych danych.' : 'Brak wcześniejszych serii tego ćwiczenia w raportach.'}</p>`}
+   ${latest ? session(latest) : `<p class="small">${`Brak wcześniejszych serii tego ćwiczenia w pobranych raportach.${incomplete ? ' To nie potwierdza pierwszego wykonania.' : ''}`}</p>`}
    ${older.length ? details('history', `Wcześniejsze treningi (${older.length})`, older.map(session).join(''), open) : ''}
    ${incomplete ? '<p class="small warn">Historia może być niepełna. Aplikacja pobiera ograniczoną liczbę raportów i serii.</p>' : ''}
    ${notes ? `<p class="small">${notes}</p>` : ''}`;

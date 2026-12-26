@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { byMonth, isFiltered, journalCoverage, journalDefaults, journalRange, journalResult, portion, statusOptions } from '../assets/v3-journal.js';
+import { byMonth, isFiltered, journalDefaults, journalRange, journalResult, portion, statusOptions } from '../assets/v3-journal.js';
 import { day, sessions } from '../assets/v3-model.js';
 
 const today = '2026-12-26';
@@ -94,12 +94,6 @@ test('domyślne ustawienia nie są filtrem, a każda zmiana nim jest', () => {
   assert(!isFiltered(journalDefaults));
   assert(!isFiltered({ ...journalDefaults, search: '  ', count: 90 }));
   for (const change of [{ search: 'a' }, { period: 7 }, { group: 'match' }, { status: 'Wykonano' }]) assert(isFiltered({ ...journalDefaults, ...change }));
-});
-
-test('osiągnięty limit pobierania jest nazwany', () => {
-  assert.deepEqual(journalCoverage({ activities: Array(299), sessions: Array(150) }, rows), { limited: ['150 raportów'], oldest: ago(60) });
-  assert.deepEqual(journalCoverage({ activities: Array(300), sessions: [] }, []), { limited: ['300 aktywności'], oldest: null });
-  assert.deepEqual(journalCoverage({}, []).limited, []);
 });
 
 test('miesiące rozdzielają także ten sam miesiąc w różnych latach', () => {

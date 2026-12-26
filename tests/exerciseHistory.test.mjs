@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions as buildRows } from '../assets/v3-model.js';
-import { exerciseHistory, historyIncomplete } from '../assets/v3-history.js';
+import { historyIncomplete } from '../assets/v3-coverage.js';
+import { exerciseHistory } from '../assets/v3-history.js';
 import { historyView } from '../assets/v3-strength-view.js';
 import { createStrengthDrafts, parseExercise, strengthItems } from '../assets/v3-strength.js';
 import { parsePrescription } from '../assets/v3-prescription.js';
@@ -112,9 +113,9 @@ test('niepełne pobranie jest pokazane, także przy braku historii', () => {
   assert.equal(historyIncomplete({ sessions: reports(1), sets: [{ session_id: 9 }] }), true);
   assert.equal(historyIncomplete({ sessions: [{ id: 1 }], sets: [{ session_id: '1' }] }), false);
   const none = history('Front squat', squat);
-  assert.match(view(none), /Brak wcześniejszych serii tego ćwiczenia w raportach/);
+  assert.match(view(none), /Brak wcześniejszych serii tego ćwiczenia w pobranych raportach/);
   assert.ok(!view(none).includes('niepełna'));
-  assert.match(view(none, true), /w pobranych danych[\s\S]*Historia może być niepełna/);
+  assert.match(view(none, true), /nie potwierdza pierwszego wykonania[\s\S]*Historia może być niepełna/);
   assert.match(view(history('Back squat', squat), true), /67,5 kg[\s\S]*Historia może być niepełna/);
 });
 
