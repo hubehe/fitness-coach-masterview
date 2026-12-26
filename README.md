@@ -1,36 +1,108 @@
-# Fitness Coach — MasterView v1
+# Athlete Performance Hub
 
-A personal fitness dashboard frontend, made of a single static HTML file.
+Prywatna aplikacja jednego sędziego piłkarskiego: plan treningu, wykonanie, analiza i regeneracja. Działa w przeglądarce, na telefonie i komputerze. Zawartość repozytorium jest publiczna, a dane treningowe są dostępne tylko po zalogowaniu.
 
-## Hosting (free)
+- Aplikacja: https://hubehe.github.io/fitness-coach-masterview/
+- Zasady pracy, zakazy i wymagane zgody: [`AGENTS.md`](AGENTS.md). Ten plik ma pierwszeństwo przed README.
+- Stan opisu: 26.12.2026. Backend opisano na podstawie odczytu projektu Supabase z tego dnia. Jego kod i struktura są w prywatnym repozytorium `hubehe/fitness-coach-backend`.
 
-**Cloudflare Pages direct upload**: Open https://dash.cloudflare.com/ → Workers & Pages → Create application → Drag and drop your files. Upload `fitness-masterview-site.zip`. The website will be served at `https://<your-project>.pages.dev`.
+## Architektura
 
-**GitHub Pages**: Push `index.html` to a public repository and enable Pages in Settings. Only static HTML, CSS and client JavaScript appear in the public repo; do not add secrets or private health data.
-
-## First-time authorization
-
-1. Supabase Dashboard → Authentication → URL Configuration → add the final public dashboard URL under Redirect URLs (including optional trailing slash if needed).
-2. Open the dashboard and click `Zaloguj się`. Authenticate using the email link / OTP.
-3. Signing in does not grant access to Garmin data. An administrator must approve the resulting Supabase Auth user ID in the protected table `public.fitness_dashboard_access`. Keep the allowlist empty until the intended user is verified. Example SQL (after verifying the user ID):
-
-```sql
-insert into public.fitness_dashboard_access (user_id, note)
-values ('<VERIFIED_AUTH_USER_ID>', 'Athlete owner')
-on conflict (user_id) do nothing;
+```text
+Garmin ──(zadania cykliczne w Supabase)───────────────────▶ Supabase: baza, logowanie, funkcje
+Raporty, serie, plan ──(zapis poza tą aplikacją)──────────▶        │
+                                                                   ▼
+Przeglądarka ◀── fitness-dashboard/api ─────── dane podstawowe
+             ◀── fitness-dashboard-v3/api ──── FIT, plan, rodzaje sesji, ulubione
+             ──▶ fitness-dashboard-v3/api ──── tylko ulubione i rodzaj sesji
 ```
 
-4. Reload the page after approval. The client calls `https://ajleirrusjtxsalisfqq.supabase.co/functions/v1/fitness-dashboard/api` with the user's authenticated JWT. The API checks the allowlist server-side and returns only authorized data.
+- **Frontend (potwierdzone):** statyczne pliki HTML, CSS i moduły JavaScript. Bez frameworka i kroku budowania. Jedyna zewnętrzna biblioteka to `@supabase/supabase-js`, pobierana z `esm.sh` przy otwarciu strony. Gdy `esm.sh` nie działa, aplikacja się nie uruchomi.
+- **Supabase:** logowanie, dwie funkcje API i baza. Klucz w `assets/v3.js` jest kluczem publicznym. Ochrona danych zależy od logowania, listy dostępu po stronie serwera i RLS.
+- **Garmin:** źródło aktywności, plików FIT i danych dziennych. Pobierają je funkcje w Supabase. Frontend nie łączy się z Garminem.
+- **Pamięć przeglądarki:** postęp rozpoczętego treningu jest w `sessionStorage` bieżącej karty. Nie trafia do bazy.
 
-## Architecture / security
+Wywołania, pola i lista niewiadomych: [`docs/backend.md`](docs/backend.md).
 
-- Supabase Edge Function `fitness-dashboard` v2 is an authenticated **API only**. Supabase's default Edge domain rewrites HTML responses to text/plain, so it is not the frontend hosting location.
-- The bundled `index.html` embeds only a **publishable** Supabase key, which is expected to be publicly visible. It does not contain the Garmin API key, Supabase secret keys, or any real health data.
-- Real activities, sleep and HRV are returned by an API gated by Supabase Auth and the explicit `fitness_dashboard_access` allowlist. Database RLS is enabled on the underlying tables.
-- The dashboard checks the session before displaying training data. Signed-out users can explicitly select **Wypróbuj demo** for labeled synthetic examples. A failed private request never opens demo mode.
-- Garmin sessions and manually reported workouts are shown together; linked Garmin activity IDs prevent double-counting.
-- Submitting a daily subjective report is optional.
+### Przepływ w kodzie
 
-## Updating the site
+1. `assets/v3-state.js` sprawdza sesję, pobiera oba źródła i czyści dane po wylogowaniu, odmowie dostępu lub zmianie konta.
+2. `sessions()` w `assets/v3-model.js` łączy aktywności Garmin z raportami w jedną listę. Korzystają z niej wszystkie widoki.
+3. Małe moduły `assets/v3-*.js` zawierają reguły i testuje się je bez przeglądarki.
+4. `assets/v3.js` składa widoki, obsługuje kliknięcia i adresy `#...`.
 
-Edit `index.html` locally and re-deploy the folder/ZIP. The API backend and database remain in Supabase.
+Rolę każdego pliku opisuje `AGENTS.md`.
+
+## Funkcje i źródła danych
+
+| Obszar | Co pokazuje | Dane |
+|---|---|---|
+| Dziś | dzisiejsza jednostka, sen i HRV, tydzień, ostatni raport bólu z 14 dni | plan, dane dzienne, sesje |
+| Plan | tydzień lub 7 dni, instrukcje trenera, realizacja | plan, sesje |
+| Dziennik | wyszukiwanie, filtry i historia sesji | aktywności, raporty |
+| Postępy → Siła i moc | ćwiczenia, serie, porównanie ciężaru | serie, raporty |
+| Postępy → Bieganie | ostatni spokojny bieg, tempo przy podobnym tętnie | aktywności, podsumowania FIT |
+| Postępy → Szybkość | sprinty i technika | aktywności, FIT |
+| Postępy → Regeneracja | sen, HRV, tętno spoczynkowe | dane dzienne |
+| Postępy → Analityka | tydzień do tygodnia, objętość z 28 dni, stan źródeł | aktywności, raporty |
+| Sędzia | obciążenie meczów, protokoły testów | aktywności, raporty |
+| Szczegóły sesji | wynik zależny od rodzaju, raport, rodzaj sesji | wszystkie powyższe |
+| Analiza FIT | okrążenia, wybrany fragment, próbki tętna | plik FIT jednej aktywności |
+| Tryb treningowy | bieg i szybkość etapami, siła seria po serii, historia ćwiczenia, tekst do skopiowania | instrukcja planu, pamięć karty |
+| Konto | logowanie hasłem, kodem lub linkiem, zmiana hasła, wylogowanie | Supabase Auth |
+
+Instrukcje dla trybu treningowego mają format [APH PLAN V1](docs/training-plan-format.md). Demo korzysta wyłącznie ze zmyślonych danych i nie zawiera planu ani meczów.
+
+## Rozwój
+
+Potrzebne są Git i Node.js 22 (na tej wersji uruchamiano testy). Niczego nie trzeba instalować.
+
+Uruchomienie lokalne, potem adres `http://localhost:8000`:
+
+```bash
+python3 -m http.server 8000
+```
+
+Otwarcie samego pliku `index.html` nie wystarczy, bo przeglądarka blokuje wtedy moduły. Demo działa od razu. Lokalnie loguj się hasłem lub kodem, bo link z e-maila wymaga adresu dopuszczonego w ustawieniach Supabase.
+
+Testy:
+
+```bash
+node --test
+```
+
+- Każda reguła obliczeń ma test w `tests/`. Dane w testach są zawsze zmyślone.
+- Zmiany widoku sprawdź przy 390 i 1280 px, w demo i po zalogowaniu na podstawionym API. Scenariusze przeglądarkowe nie są częścią repozytorium.
+- Nowa gałąź z aktualnego `main`, jedna zmiana w jednym pull requeście. Kroki i wzór raportu są w `AGENTS.md`.
+- GitHub nie uruchamia testów przed scaleniem. Trzeba to zrobić ręcznie.
+
+## Wdrożenie i wycofanie
+
+1. Właściciel akceptuje pull request.
+2. Scalenie do `main` publikuje stronę przez GitHub Pages, zwykle w kilka minut. Nie ma środowiska pośredniego.
+3. Sprawdź zakończenie publikacji w zakładce Actions, potem otwórz stronę i odśwież ją. Przejdź demo, logowanie i zmieniony ekran.
+4. Gdy coś nie działa, cofnij scalenie nowym pull requestem (przycisk „Revert”). Kilka zależnych zmian cofaj od ostatniej. Dane w bazie się nie zmieniają.
+
+Frontend zależy od obu funkcji API. Zmiana ich odpowiedzi może popsuć działającą stronę bez żadnego wdrożenia tutaj, dlatego nowe pola najpierw dodaje się w backendzie, a potem używa we frontendzie.
+
+Zgody właściciela wymagają między innymi: scalenie do `main`, każda zmiana w Supabase, metodologia, nowa zależność lub koszt. Pełna lista jest w `AGENTS.md`. Kopie i wycofywanie zmian backendu: [`docs/backup.md`](docs/backup.md).
+
+## Znane ograniczenia
+
+**Potwierdzone w kodzie**
+
+- Aplikacja nie pobiera kolejnych stron historii. Ostrzega przy 300 aktywnościach, 150 raportach, 1000 seriach, 90 rekordach dziennych i 20 podsumowaniach biegów. Mniejsza liczba nie dowodzi pełnej historii.
+- Na stałe wpisane są między innymi: zakres spokojnego biegu 130–145 bpm, progi kwalifikowania próbek FIT, okno 14 dni dla bólu i protokoły testów sędziowskich.
+- Różne nazwy tego samego ćwiczenia mogą dzielić jego historię.
+- Mecz z dwóch osobnych zapisów Garmin to jedno spotkanie w zakładce Sędzia i dwie sesje w Analityce.
+- Zamknięcie karty usuwa niedokończony szkic treningu.
+
+**Niezweryfikowane**
+
+- Istnienie kopii zapasowej prawdziwych danych i możliwość jej odtworzenia. Strukturę odtworzono w próbie, danych nie.
+- Kto zapisuje raporty, serie i plan. Nie robi tego aplikacja ani funkcje API.
+- Ustawienia logowania w Supabase i kompletność historii względem Garmina.
+
+## Bezpieczeństwo
+
+W repozytorium nie może być danych treningowych i zdrowotnych, plików FIT, adresów e-mail, identyfikatorów użytkowników, kluczy prywatnych ani haseł. Schemat i kod backendu trafiają tylko do prywatnego repozytorium. `.gitignore` blokuje typowe nazwy kopii, ale nie zastępuje przeglądu zmian.
