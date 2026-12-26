@@ -5,7 +5,7 @@ Wspiera decyzje w pętli: PLAN → EXECUTE → ANALYZE → COMPARE → ADAPT.
 
 Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: co się zmieni, jakie jest ryzyko, jak to sprawdzić na ekranie.
 
-## Stan systemu (sprawdzony 24.12.2026)
+## Stan systemu (sprawdzony 26.12.2026)
 
 - Frontend: `index.html`, `assets/v3.js` (widoki, API, logowanie), `assets/v3-state.js` (sesja i stan danych), `assets/v3-model.js` (logika i obliczenia), `assets/v3-plan.js` (plan i rozliczanie realizacji), `assets/v3-prescription.js` (interpretacja instrukcji APH PLAN V1), `assets/v3-workout.js` (etapy i lokalny zapis postępu), `assets/v3-strength.js` (ćwiczenia, serie i szkic wykonania treningu siłowego), `assets/v3-strength-view.js` (widok trybu siłowego), `assets/v3-history.js` (poprzednie wykonania ćwiczenia w trybie siłowym), `assets/v3-today.js` (wybór jednostki i akcji w karcie Dzisiaj), `assets/v3-running.js` (wybór ostatniego spokojnego biegu, stan jego analizy FIT i nazwy zakresów danych biegowych), `assets/v3-exercises.js` (wybór ćwiczenia, wyszukiwanie, ulubione i zakresy w widoku Siła i moc), `assets/v3-sets.js` (podsumowanie wykonania i wspólna kolejność danych serii), `assets/v3-journal.js` (wyszukiwanie, filtry i zakres dat Dziennika), `assets/v3-chart.js` (wykresy z osią czasu i odczyt wybranego pomiaru), `assets/v3-coverage.js` (limity pobierania i uwagi o niepełnych danych), `assets/v3-analytics.js` (objętość według kategorii), `assets/v3-weeks.js` (obciążenie tydzień do tygodnia w Analityce), `assets/v3-matches.js` (mecze w zakładce Sędzia: pomiary, rola i kompletność zapisu), `assets/v3-account.js` (stan okna konta oraz komunikaty logowania i zmiany hasła), `assets/v3-detail.js` (kolejność sekcji i dane w szczegółach sesji), `assets/v3-sections.js` (pięć obszarów menu i moduły Postępów), `assets/v3-navigation.js` (miejsce wejścia do szczegółów sesji i powrót), `assets/v3-focus.js` (utrzymanie fokusu i miejsca na stronie przy odświeżeniu widoku), `assets/v3-format.js` (formatowanie widoków) i `assets/v3.css`. Bez frameworka i bez kroku budowania.
 - Hosting: GitHub Pages. Repozytorium jest publiczne, a zmiana na `main` trafia na produkcję.
@@ -79,4 +79,4 @@ Podaj też: zmienione pliki, wynik testów, czego nie sprawdzono, znane ogranicz
 - [ ] `canonical` rozdziela historię tego samego ćwiczenia („Romanian deadlift” i „Rumuński martwy ciąg”, „Hip thrust” i „hip thrust”).
 - [x] Widoki ostrzegają o limicie pobierania przy wyniku, którego dotyczy. Pobieranie pełnej historii (APH-003B) wymaga zmiany backendu.
 - [ ] Strefa easy 130–145 bpm wpisana na stałe w kilku miejscach kodu.
-- [ ] README opisuje wersję 1 (jeden plik HTML, jedna funkcja API).
+- [x] README opisuje aktualną architekturę, uruchomienie i wdrożenie.
