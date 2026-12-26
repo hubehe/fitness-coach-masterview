@@ -1,4 +1,4 @@
-import { local, num } from './v3-model.js';
+import { fmt, local, num } from './v3-model.js';
 
 // Godzinę rozpoczęcia zna tylko Garmin. Raport ma jedynie czas zapisania, więc nie służy za godzinę biegu.
 export function startedAt(row) {
@@ -62,3 +62,43 @@ export const fitReasons = {
 };
 
 export const measured = (value, format) => num(value) === null ? '—' : format(num(value));
+
+// Zakres danych: jedno nazewnictwo we wszystkich widokach.
+export const wholeRecord = 'Cały zapis';
+export const fromReport = 'Z raportu';
+
+// Czas i dystans z Garmina to cały zapis. Wartość uzupełniona z raportu dostaje własny podpis.
+export function recordedScopes(row) {
+  if (!row.a) return [{ label: fromReport, duration: row.duration, distance: row.distance }];
+  const ownDuration = row.a.duration_s != null, ownDistance = row.a.distance_m != null;
+  const scopes = [{
+    label: wholeRecord, duration: ownDuration ? row.duration : null, distance: ownDistance ? row.distance : null,
+  }];
+  const reported = {
+    label: fromReport, duration: ownDuration ? null : row.duration, distance: ownDistance ? null : row.distance,
+  };
+  if (reported.duration !== null || reported.distance !== null) scopes.push(reported);
+  return scopes;
+}
+
+export function lapName(index) {
+  const value = num(index);
+  return Number.isInteger(value) && value >= 0 ? `Okrążenie ${value + 1}` : 'Wybrane okrążenie';
+}
+
+// Tylko zgodność z odcinkiem z raportu pozwala nazwać okrążenie częścią główną.
+export const lapRole = summary => summary.quality === 'reported_segment' ? 'część główna' : 'kandydat na część główną';
+
+export const lapScope = summary => `${lapName(summary.lap.index)} · ${lapRole(summary)}`;
+
+// Udział liczby próbek, nie czasu. Bez próbek nie ma wyniku, a zero w zakresie jest wynikiem.
+export function sampleShare(inside, valid) {
+  const part = num(inside), all = num(valid);
+  if (part === null || all === null || all <= 0) return null;
+  return { percent: part / all * 100, count: `${fmt(part)} z ${fmt(all)} ${all === 1 ? 'próbki' : 'próbek'}` };
+}
+
+export function fragmentScope(index, from, to, max, clock) {
+  return from <= 0 && to >= max ? `całe ${lapName(index).toLowerCase()}` :
+    `wybrany fragment ${clock(from)}–${clock(to)}, ${lapName(index).toLowerCase()}`;
+}
