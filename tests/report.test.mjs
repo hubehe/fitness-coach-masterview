@@ -5,15 +5,22 @@ import { createDashboard } from '../assets/v3-state.js';
 import { recentPain } from '../assets/v3-today.js';
 import { buildSchedule } from '../assets/v3-plan.js';
 import {
-  canReport, createReportDrafts, fieldState, missingFields, readField, reportAction, reportForm, reportNotes, reportTarget, saveFailure, submission, valueText, withReports,
+  canReport, confirmView, createReportDrafts, editAction, fieldState, isCorrection, missingFields, readField, rebase, reportAction, reportForm, reportHistory, reportNotes, reportTarget, saveBody, saveFailure, submission, valueText, withReports,
 } from '../assets/v3-report.js';
 
 const day = '2026-12-24';
 const session = (id, extra = {}) => ({ id, session_date: day, session_type: 'strength', status: 'completed', source: 'user_report', ...extra });
 const activity = (id, extra = {}) => ({ garmin_activity_id: id, activity_name: 'Próba', activity_type: 'running', started_at_utc: `${day}T16:00:00Z`, duration_s: 1800, ...extra });
 const report = (values = {}, extra = {}) => ({ values: { session_rpe: null, pain_level: null, pain_location: null, notes: null, ...values }, pain_report: null, saved_at: null, version: 0, ...extra });
-const rows = (data, saved) => withReports(sessions(data, { metadata: [] }), saved);
-const fields = (extra = {}) => ({ session_rpe: '', pain_level: '', pain_location: '', notes: '', ...extra });
+const rows = (data, saved, fetched) => withReports(sessions(data, { metadata: [] }), saved, fetched);
+// Szkic po otwarciu formularza i wpisaniu podanych pól.
+const draftOf = (base, typed = {}) => {
+  const drafts = createReportDrafts(() => 'id');
+  drafts.setAccount('a');
+  const draft = drafts.open('s:a', base);
+  Object.assign(draft.fields, typed);
+  return draft;
+};
 
 test('pusta wartość to brak danych, a wpisane zero jest zerem', () => {
   assert.deepEqual(readField('session_rpe', '  '), { value: null });
@@ -45,19 +52,65 @@ test('akcja zależy od istniejących danych i niezapisanego szkicu', () => {
   assert.deepEqual(missingFields(report({ pain_level: 3 })), ['session_rpe', 'pain_location', 'notes']);
 });
 
-test('wysyłane są tylko wypełnione pola, których raport jeszcze nie ma', () => {
-  const known = report({ session_rpe: 7 });
-  assert.deepEqual(submission(fields({ session_rpe: '6', pain_level: '0', notes: ' Ok ' }), known), { values: { pain_level: 0, notes: 'Ok' }, errors: {}, left: { session_rpe: '6' } });
-  assert.deepEqual(submission(fields({ session_rpe: '7' }), known), { values: {}, errors: {}, left: {} });
-  assert.deepEqual(Object.keys(submission(fields({ pain_level: '12' }), known).errors), ['pain_level']);
+test('uzupełnienie wysyła tylko pola, których raport jeszcze nie ma', () => {
+  const known = report({ session_rpe: 7 }), draft = draftOf(known, { session_rpe: '6', pain_level: '0', notes: ' Ok ' }), sent = submission(draft, false);
+  assert.deepEqual(sent, { before: { pain_level: null, notes: null }, values: { pain_level: 0, notes: 'Ok' }, errors: {}, left: { session_rpe: '6' } });
+  assert.deepEqual(saveBody('s:a', draft, sent), { action: 'report', target: 's:a', values: { pain_level: 0, notes: 'Ok' } });
+  assert.deepEqual(submission(draftOf(known), false), { before: {}, values: {}, errors: {}, left: {} });
+  assert.deepEqual(Object.keys(submission(draftOf(known, { pain_level: '12' }), false).errors), ['pain_level']);
+});
+
+test('korekta wysyła tylko zmienione pola razem z wersją i poprzednią wartością', () => {
+  const known = report({ session_rpe: 7, pain_level: 0, notes: 'Długa\r\nnotatka ' }, { version: 4 }), draft = draftOf(known, { session_rpe: '6,5' }), sent = submission(draft, true);
+  assert.equal(isCorrection(sent), true);
+  assert.deepEqual(saveBody('s:a', draft, sent), { action: 'correct', target: 's:a', version: 4, before: { session_rpe: 7 }, values: { session_rpe: 6.5 } });
+  assert.deepEqual(submission(draftOf(known, { session_rpe: '7,0', notes: 'Długa\nnotatka' }), true).values, {}, 'inny zapis tej samej treści nie jest zmianą');
+  assert.equal(isCorrection(submission(draftOf(known, { pain_location: 'kolano' }), true)), false, 'dopisanie pustego pola nie jest korektą');
+});
+
+test('wyczyszczenie pola to brak danych, a zero pozostaje zerem', () => {
+  const known = report({ session_rpe: 7, pain_level: 3 }, { version: 1 });
+  assert.deepEqual(submission(draftOf(known, { session_rpe: '', pain_level: '0' }), true).values, { session_rpe: null, pain_level: 0 });
+  assert.equal(fieldState('session_rpe', '', 7).text, 'Zapisane: 7/10. Po zapisaniu będzie tu brak danych.');
+  assert.equal(fieldState('pain_level', '0', 3).text, 'Zapisane: 3/10. Wpisano 0/10. To zero, a nie brak danych.');
+  const view = confirmView(submission(draftOf(known, { session_rpe: '', pain_level: '0' }), true));
+  assert.ok(view.includes('7/10 → <strong>Brak danych</strong>') && view.includes('3/10 → <strong>0/10</strong>') && !view.includes('Notatka'));
+});
+
+test('konflikt zachowuje wpisy, a nieruszone pola pokazują aktualną wersję', () => {
+  const draft = draftOf(report({ session_rpe: 7, pain_level: 0 }, { version: 1 }), { session_rpe: '6' }), newer = report({ session_rpe: 8, pain_level: 2 }, { version: 2 });
+  assert.equal(rebase(draft, newer), true);
+  assert.deepEqual([draft.fields.session_rpe, draft.fields.pain_level, draft.clash], ['6', '2', ['session_rpe']]);
+  assert.ok(reportForm(draft, true).includes('Aktualnie zapisane: 8/10'));
+  const { version, before, values } = saveBody('s:a', draft, submission(draft, true));
+  assert.deepEqual({ version, before, values }, { version: 2, before: { session_rpe: 8 }, values: { session_rpe: 6 } });
+  assert.equal(rebase(draft, newer), false);
+});
+
+test('edycja jest dostępna tylko dla istniejącego raportu wykonanego treningu', () => {
+  const row = (values, extra) => rows({ sessions: [session('a', { report: report(values), ...extra })] })[0], full = { session_rpe: 7, pain_level: 0, notes: 'Ok' };
+  assert.deepEqual([editAction(row(full), false), editAction(row(full), true), editAction(row({}), false), editAction(row(full, { status: 'planned' }), false)], ['Edytuj raport', 'Dokończ raport', '', '']);
+});
+
+test('historia pokazuje datę korekty i poprzednie wartości, najnowsze najpierw', () => {
+  const entry = (version, changed, previous, values) => ({ version, saved_at: `T${version}`, changed, previous, values });
+  const first = entry(1, ['session_rpe', 'pain_level'], { session_rpe: null, pain_level: null }, { session_rpe: 7, pain_level: 0 });
+  const second = entry(2, ['session_rpe'], { session_rpe: 7 }, { session_rpe: 6.5, pain_level: 0 });
+  assert.equal(reportHistory(report({}, { history: [first], corrected_at: null }), String), '');
+  assert.equal(reportHistory(report(), String), '', 'starszy serwer nie zna historii');
+  const html = reportHistory(report({}, { history: [first, second], corrected_at: 'T2' }), String);
+  assert.ok(html.includes('Ostatnia korekta: T2') && html.includes('Historia zmian (2)') && html.includes('7/10 → <strong>6,5/10</strong>') && html.includes('Brak danych → <strong>0/10</strong>'));
+  assert.ok(html.indexOf('<strong>T2') < html.indexOf('<strong>T1') && !html.includes('<details open'));
+  assert.ok(!reportHistory(report({}, { history: [entry(1, ['notes'], { notes: '<i>' }, { notes: '<b>' })], corrected_at: 'T1' }), String).match(/<[ib]>/));
 });
 
 test('zapisany raport widać od razu, a nowsze dane z serwera mają pierwszeństwo', () => {
-  const saved = new Map([['g:2', report({ session_rpe: 6, pain_level: 0 }, { pain_report: '0/10', version: 3 })]]), data = { sessions: [], activities: [activity(2)] };
-  const [row] = rows(data, saved);
+  const saved = new Map([['g:2', { report: report({ session_rpe: 6, pain_level: 0 }, { pain_report: '0/10', version: 3 }), fetched: 1 }]]), data = { sessions: [], activities: [activity(2)] };
+  const [row] = rows(data, saved, 1);
   assert.deepEqual([row.rpe, row.report.pain_report, row.source, row.duration, row.status], [6, '0/10', 'Garmin + raport', 1800, 'completed']);
-  assert.equal(rows({ ...data, activities: [activity(2, { report: report({ session_rpe: 8 }, { version: 4 }) })] }, saved)[0].rpe, 8);
-  assert.equal(rows(data, saved).length, 1);
+  const server = version => ({ ...data, activities: [activity(2, { report: report({ session_rpe: 8 }, { version }) })] });
+  assert.deepEqual([rows(server(4), saved, 1)[0].rpe, rows(server(3), saved, 2)[0].rpe, rows(server(2), saved, 2)[0].rpe], [8, 8, 6]);
+  assert.equal(rows(data, saved, 1).length, 1);
 });
 
 test('starszy serwer: dawny raport pozostaje widoczny bez zgadywania liczb', () => {
@@ -77,11 +130,11 @@ test('ból z aplikacji trafia na ekran Dziś w tym samym oknie 14 dni i nie rozl
 test('szkic należy do konta: wygaśnięcie go ukrywa, a wylogowanie i inne konto usuwają', () => {
   let n = 0;
   const drafts = createReportDrafts(() => `id-${++n}`);
-  assert.equal(drafts.open('g:1'), null);
-  const type = () => { drafts.open('g:1').fields.notes = 'Zmyślone'; };
+  assert.equal(drafts.open('g:1', report()), null);
+  const type = () => { drafts.open('g:1', report()).fields.notes = 'Zmyślone'; };
   drafts.setAccount('a'); type();
   drafts.suspend();
-  assert.deepEqual([drafts.started('g:1'), drafts.open('g:1')], [false, null]);
+  assert.deepEqual([drafts.started('g:1'), drafts.open('g:1', report())], [false, null]);
   drafts.setAccount('a');
   assert.equal(drafts.started('g:1'), true);
   drafts.suspend(); drafts.setAccount('b'); assert.equal(drafts.started('g:1'), false);
@@ -93,7 +146,7 @@ test('ponowienie tej samej treści zachowuje numer zapisu, a zmieniona treść d
   let n = 0;
   const drafts = createReportDrafts(() => `id-${++n}`);
   drafts.setAccount('a');
-  const draft = drafts.open('g:1'), body = values => ({ action: 'report', target: 'g:1', values });
+  const draft = drafts.open('g:1', report()), body = values => ({ action: 'report', target: 'g:1', values });
   assert.equal(drafts.request(draft, body({ session_rpe: 7 })).request_id, 'id-1');
   assert.equal(drafts.request(draft, body({ session_rpe: 7 })).request_id, 'id-1');
   assert.equal(drafts.request(draft, body({ session_rpe: 8 })).request_id, 'id-2');
@@ -101,16 +154,18 @@ test('ponowienie tej samej treści zachowuje numer zapisu, a zmieniona treść d
 
 test('komunikat nie udaje zapisu ani odmowy, gdy wynik jest nieznany', () => {
   for (const error of [new TypeError('offline'), { name: 'TimeoutError' }, { status: 500 }, { status: 504 }, undefined]) assert.match(saveFailure(error).text, /^Nie wiadomo, czy/);
-  for (const [status, error] of [[400, 'invalid_values'], [404, 'not_found'], [409, 'not_performed'], [409, 'already_reported'], [409, 'busy'], [401], [403]]) assert.match(saveFailure({ status, body: { error, report: report() } }).text, /^Nie zapisano/);
+  for (const [status, error] of [[400, 'invalid_values'], [404, 'not_found'], [409, 'not_performed'], [409, 'already_reported'], [409, 'busy'], [409, 'conflict'], [409, 'no_report'], [401], [403]]) assert.match(saveFailure({ status, body: { error, report: report() } }).text, /^Nie zapisano/);
 });
 
 test('formularz nie podstawia wartości, pokazuje istniejące i zabezpiecza treść', () => {
-  const empty = reportForm(fields(), report());
+  const empty = reportForm(draftOf(report()), false);
   assert.ok(!/value="[^"]+"[^>]*aria-describedby/.test(empty));
   assert.ok(!empty.includes('aria-pressed="true"'));
-  const html = reportForm(fields({ session_rpe: '5' }), report({ session_rpe: 7, notes: '<img src=x>' }));
+  const html = reportForm(draftOf(report({ session_rpe: 7, notes: '<img src=x>' }), { session_rpe: '5' }), false);
   assert.ok(html.includes('7/10') && html.includes('Twój niezapisany wpis: 5') && html.includes('&lt;img src=x&gt;'));
   assert.ok(!html.includes('id="report-session_rpe"') && html.includes('id="report-pain_level"'));
+  const edit = reportForm(draftOf(report({ session_rpe: 7, notes: '</textarea><b>' })), true);
+  assert.ok(edit.includes('value="7"') && edit.includes('&lt;/textarea&gt;&lt;b&gt;') && !edit.includes('Już zapisane'));
   assert.ok(!reportNotes(report({ notes: '<b>x</b>' }, { version: 1 }), '1 akapit').includes('<b>'));
 });
 

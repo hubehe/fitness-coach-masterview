@@ -23,7 +23,7 @@ import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
-import {createReportDrafts,fieldState,reportAction,reportFields,reportForm,reportNotes,reportTarget,saveFailure,submission,withReports} from './v3-report.js';
+import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
 import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
@@ -180,8 +180,9 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const confirmedReport=session=>["completed","partial"].includes(session?.s?.status);
  // Zapis działa tylko na prywatnych danych i na serwerze, który go obsługuje.
  const reportsEnabled=()=>state.signedIn&&data?.capabilities?.reports===1;
- function reportButton(r,className="plain"){
-  const target=r&&reportTarget(r),label=target&&reportsEnabled()?reportAction(r,reportDrafts.started(target)):"";
+ const correctionsEnabled=()=>reportsEnabled()&&data.capabilities.corrections===1;
+ function reportButton(r,className="plain",action=reportAction){
+  const target=r&&reportTarget(r),label=target&&reportsEnabled()?action(r,reportDrafts.started(target)):"";
   return label?`<button data-action="report" data-target="${esc(target)}" class="${className}">${label}</button>`:"";
  }
  function reportLink({plan,session},className=""){
@@ -854,7 +855,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  }
  function noteView(r){
   const {report}=r,pain=painText(report),fragments=(report.values.notes??"").split(/\n+/).filter(Boolean);
-  return `<div class="note"><p><strong>${rpeSessionLabel}</strong> · ${r.rpe!==null?fmt(r.rpe,1)+"/10":"Brak pomiaru"}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(activityStatusLabel(r))}${r.sets.length?` · ${formatCount(r.sets.length,"recordedSet")}`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p>${report.saved_at?`<p><strong>Zapisano w aplikacji:</strong> ${esc(stamp(report.saved_at))}.</p>`:""}</div>${reportNotes(report,formatCount(fragments.length,"paragraph"))}${reportNote(r)}`;
+  return `<div class="note"><p><strong>${rpeSessionLabel}</strong> · ${r.rpe!==null?fmt(r.rpe,1)+"/10":"Brak pomiaru"}</p><p><strong>Ból / ograniczenia:</strong> ${pain?esc(pain):"Nie zgłoszono danych (nie oznacza 0/10)."}</p><p><strong>Wykonanie:</strong> ${esc(activityStatusLabel(r))}${r.sets.length?` · ${formatCount(r.sets.length,"recordedSet")}`:""}.</p><p><strong>Źródło:</strong> ${esc(r.source)}.</p>${report.saved_at?`<p><strong>Zapisano w aplikacji:</strong> ${esc(stamp(report.saved_at))}.</p>`:""}</div>${reportNotes(report,formatCount(fragments.length,"paragraph"))}${reportHistory(report,stamp)}${reportNote(r)}`;
  }
  function reportNote(r){
   if(state.phase==="demo")return '<p class="small">W trybie demonstracyjnym nie zapiszesz raportu.</p>';
@@ -921,7 +922,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
     :a&&meta.fit==null?section("Analiza FIT",box(empty("Nie udało się pobrać informacji o FIT.")+retryButton))
     :r.group==="match"&&a?section("Analiza FIT",box(empty(fitParts(r).length>1?`Brak plików FIT: ${esc(fitParts(r).map(x=>x.name).join(", "))}. Wyniki części z Garmina są wyżej.`:"Brak pliku FIT tego zapisu.")))
     :r.group==="endurance"||r.group==="speed"?section("Analiza FIT",box(empty("Brak pliku FIT w bieżącym imporcie. Nie wyznaczamy metryk odcinków z całej aktywności."))):"",
-   report:()=>section("Raport zawodnika",box(noteView(r))).replace("<section","<section id=\"report-section\" tabindex=\"-1\""),
+   report:()=>section("Raport zawodnika",box(noteView(r)),correctionsEnabled()?reportButton(r,"plain",editAction):"").replace("<section","<section id=\"report-section\" tabindex=\"-1\""),
   };
   const kind=classificationView(r);
   return head+(r.kind==="unknown"?kind:"")+detailSections(r).map(name=>views[name]()).join("")+(r.kind==="unknown"?"":`<div class="section">${kind}</div>`);
@@ -1107,7 +1108,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const sameSession=shown===entered&&rt.page==="detail"&&rt.id===activeSession?.key;
   const keptFit=sameSession&&fitState?$("fitContent"):null;
   const chosenKind=sameSession?$("classification")?.value:null,previousKind=activeSession?.kind;
-  rows=withReports(sessions(data,meta),sentReports);schedule=buildSchedule(meta,rows,day());
+  rows=withReports(sessions(data,meta),sentReports,state.fetchedAt);schedule=buildSchedule(meta,rows,day());
   page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;
   if(activeSession&&setsUncertain(activeSession))dashboard.history.want(activeSession.date);
   $("nav").innerHTML=menu(page,navigation.origin()?.view.page);
@@ -1136,7 +1137,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const paint=page==="training"&&$("journal-list")?paintJournal:page==="strength"&&$("exercise-panel")&&document.activeElement===$("exerciseSearch")?paintExercises:null;
   if(!paint||shown?.hash!==location.hash)return render();
   ({data,meta}=state);
-  rows=withReports(sessions(data,meta),sentReports);schedule=buildSchedule(meta,rows,day());
+  rows=withReports(sessions(data,meta),sentReports,state.fetchedAt);schedule=buildSchedule(meta,rows,day());
   const release=returning?null:holdView();
   paint();
   release?.();
@@ -1274,40 +1275,46 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  // Okno raportu stoi poza widokiem, więc odświeżenie danych nie przerywa wpisywania.
  const reportOf=target=>rows.find(r=>reportTarget(r)===target);
  function openReport(target){
-  const row=reportOf(target),draft=row&&reportsEnabled()?reportDrafts.open(target):null;
+  const row=reportOf(target),draft=row&&reportsEnabled()?reportDrafts.open(target,row.report):null;
   if(!draft)return;
   if(reportBusy)return toast("Poprzedni raport jest jeszcze zapisywany. Poczekaj na wynik.");
-  reportOpen={target,draft,report:row.report};
+  // Dane mogły się odświeżyć od czasu, gdy szkic powstał.
+  const moved=row.report.version>=draft.base.version&&rebase(draft,row.report);
+  reportOpen={target,draft,editable:correctionsEnabled(),confirming:false};
   const time=startTime(row),parts=row.a?.segments?.length,recorded=row.a?.activity_name,name=row.kind==="unknown"&&recorded?recorded:row.name;
-  $("reportTitle").textContent=reportAction(row,false)||"Raport";
+  $("reportTitle").textContent=reportOpen.editable&&editAction(row,false)?"Raport zawodnika":reportAction(row,false)||"Raport zawodnika";
   $("reportContext").innerHTML=`<p class="report-context"><strong>${esc(name)}</strong><span>${esc([weekday(row.date)+", "+renderDate(row.date),time].filter(Boolean).join(" · "))}</span>${
    recorded&&recorded!==name?`<span class="small">${esc(recorded)}</span>`:""}${
    parts>1?`<span class="small">Jeden raport dla całego ${row.group==="match"?"meczu":"treningu"}, wszystkie części razem (${parts}).</span>`:""}</p>`;
-  paintReport();
+  paintReport(moved&&reportDrafts.started(target)?"Raport zmienił się od czasu, gdy powstał ten szkic. Sprawdź aktualne wartości.":"");
   reportDialog.showModal();
   $("reportForm").querySelector("input,textarea")?.focus({preventScroll:true});
   reportDialog.scrollTop=0;
  }
  function paintReport(message=""){
-  const {draft,report}=reportOpen;
-  $("reportForm").innerHTML=`<fieldset${reportBusy?" disabled":""}>${reportForm(draft.fields,report)}</fieldset>
-   <div class="report-save"><p class="message" id="reportMessage" role="alert">${esc(message)}</p><button class="primary" type="submit"${reportBusy?" disabled":""}>${reportBusy?"Zapisywanie…":"Zapisz raport"}</button></div>`;
+  const {draft,editable,confirming}=reportOpen,known=reportFields.some(field=>draft.base.values[field]!==null);
+  const body=confirming?confirmView(submission(draft,editable)):reportForm(draft,editable);
+  const label=reportBusy?"Zapisywanie…":confirming?"Zatwierdź zmiany":editable&&known?"Zapisz zmiany":"Zapisz raport";
+  $("reportForm").innerHTML=`<fieldset${reportBusy?" disabled":""}>${body}</fieldset>
+   <div class="report-save"><p class="message" id="reportMessage" role="alert">${esc(message)}</p><button class="primary" type="submit"${reportBusy?" disabled":""}>${label}</button>${
+   confirming?`<button type="button" id="reportBack"${reportBusy?" disabled":""}>Wróć do edycji</button>`:""}</div>`;
  }
+ const focusSave=()=>reportDialog.querySelector(".report-save button").focus({preventScroll:true});
  function closeReport(){
   reportOpen=null;reportBusy=false;
   if(reportDialog.open)reportDialog.close();
   for(const id of ["reportTitle","reportContext","reportForm"])$(id).replaceChildren();
  }
  function reportInput(field,value){
-  const el=$("report-"+field),status=fieldState(field,value);
-  reportOpen.draft.fields[field]=value;
+  const {draft}=reportOpen,el=$("report-"+field),status=fieldState(field,value,draft.base.values[field]);
+  draft.fields[field]=value;
   $(`report-${field}-state`).textContent=status.text;
   el.setAttribute("aria-invalid",String(Boolean(status.error)));
   for(const b of $("reportForm").querySelectorAll(`[data-report-pick="${field}"]`))b.setAttribute("aria-pressed",String(!status.error&&value.trim()!==""&&Number(value.replace(",","."))===Number(b.dataset.value)));
   $("reportMessage").textContent="";
  }
- async function sendReport(target,draft,values){
-  const account=dashboard.account,body=reportDrafts.request(draft,{action:"report",target,values});
+ async function sendReport(target,draft,changes){
+  const account=dashboard.account,body=reportDrafts.request(draft,saveBody(target,draft,changes));
   // Odświeżenie danych lub logowania przerywa zapytanie. Powtórka ma ten sam numer, więc jest bezpieczna.
   for(let attempt=0;;attempt++){
    const signal=dashboard.signal;
@@ -1317,14 +1324,15 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  }
  async function saveReport(){
   if(!reportOpen||reportBusy)return;
-  const {target,draft,report}=reportOpen,account=dashboard.account,{values,errors}=submission(draft.fields,report);
+  const {target,draft,editable}=reportOpen,account=dashboard.account,changes=submission(draft,editable),{values,errors}=changes;
   const wrong=reportFields.find(field=>errors[field]);
   if(wrong){reportInput(wrong,draft.fields[wrong]);$("reportMessage").textContent="Popraw zaznaczone pole.";return $("report-"+wrong).focus();}
-  if(!Object.keys(values).length)return void($("reportMessage").textContent="Wypełnij co najmniej jedno pole.");
+  if(!Object.keys(values).length)return void($("reportMessage").textContent=reportFields.some(field=>draft.base.values[field]!==null)?"Nie ma nowych zmian do zapisania.":"Wypełnij co najmniej jedno pole.");
+  if(isCorrection(changes)&&!reportOpen.confirming){reportOpen.confirming=true;paintReport();reportDialog.scrollTop=0;return focusSave();}
   reportBusy=true;paintReport();
   const still=()=>dashboard.account===account&&account;
   try{
-   const answer=await sendReport(target,draft,values);
+   const answer=await sendReport(target,draft,changes);
    if(!still())return;
    if(!answer.report?.values)throw new Error();
    keepReport(target,answer);
@@ -1337,20 +1345,20 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    reportBusy=false;
    if(failure.signedOut)return toast(failure.text);
    if(failure.renew)draft.request=null;
-   if(failure.report){keepReport(target,error.body);if(here)reportOpen.report=error.body.report;}
-   // Zapisane wartości zgodne z wpisanymi nie są już częścią szkicu.
    if(failure.report){
-    const {values:rest,errors:invalid,left}=submission(draft.fields,failure.report);
-    for(const field of reportFields)if(!(field in rest)&&!(field in invalid)&&!(field in left))draft.fields[field]="";
+    keepReport(target,error.body);
+    rebase(draft,failure.report);
+    if(here)reportOpen.confirming=false;
+    // Aktualny raport ma już wszystkie wpisane wartości.
     if(!reportDrafts.started(target)){reportDrafts.remove(target);return finishReport(target);}
    }
    if(!here&&reportOpen?.target===target)closeReport();
    render();
-   if(here){paintReport(failure.text);reportDialog.querySelector(".report-save button").focus({preventScroll:true});}
+   if(here){paintReport(failure.text);if(failure.report)reportDialog.scrollTop=0;focusSave();}
    else toast(failure.text+" Wpisane wartości czekają w formularzu.");
   }
  }
- function keepReport(target,answer){for(const key of [target,answer.target])if(key)sentReports.set(key,answer.report);}
+ function keepReport(target,answer){for(const key of [target,answer.target])if(key)sentReports.set(key,{report:answer.report,fetched:state.fetchedAt});}
  function finishReport(target){
   if(reportOpen?.target===target)closeReport();
   reportBusy=false;
@@ -1374,6 +1382,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  $("reportForm").addEventListener("submit",ev=>{ev.preventDefault();void saveReport();});
  $("reportForm").addEventListener("input",ev=>{const field=ev.target.dataset.reportField;if(field&&reportOpen)reportInput(field,ev.target.value);});
  $("reportForm").addEventListener("click",ev=>{
+  if(ev.target.id==="reportBack"&&reportOpen){reportOpen.confirming=false;paintReport();return $("reportForm").querySelector("input,textarea").focus();}
   const pick=ev.target.closest("[data-report-pick]");
   if(!pick||!reportOpen)return;
   const field=pick.dataset.reportPick,value=pick.getAttribute("aria-pressed")==="true"?"":pick.dataset.value;
