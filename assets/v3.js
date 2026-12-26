@@ -8,6 +8,7 @@ import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,se
 import {exerciseHistory,historyIncomplete} from './v3-history.js';
 import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
+import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalCoverage,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
@@ -43,7 +44,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   })
  });
  const {state}=dashboard;
- let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,trainingFilter="all",strengthDays=180,runDays=90,recDays=28,overviewDays=7,trainingDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null;
+ let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,fitState=null,fitCache=new Map(),toastTimer=null;
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
@@ -65,15 +66,16 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  // Każda para czasu i dystansu pochodzi z jednego, podpisanego zakresu.
  const scopeLines=(r,withDistance)=>recordedScopes(r).map(x=>({...x,distance:withDistance?x.distance:null}))
   .filter(x=>x.duration!==null||x.distance!==null).map(x=>scopeLine(x.label,formatDuration(x.duration),x.distance));
- const sessionRow=r=>{
+ // W Dzienniku wiersz ma też godzinę i nazwę z Garmina, bo po niej można szukać.
+ const sessionRow=(r,{journal=false}={})=>{
   const lap=r.group==="endurance"&&r.summary?.lap;
   const scopes=r.group==="strength"?[]:scopeLines(r,r.group==="endurance");
   if(lap)scopes.push(scopeLine(lapScope(r.summary),formatSegmentDuration(lap.seconds),num(lap.distance)));
   let right=scopes.join("")||"—";
   if(r.group==="strength")right=esc(r.sets.length?formatCount(r.sets.length,"set")+(r.rpe===null?"":" · RPE sesji "+fmt(r.rpe,1)):formatDuration(r.duration));
-  return `<a class="sessionrow${scopes.length>1?" scoped":""}" href="#session/${encodeURIComponent(r.key)}"><div><div class="mono">${esc(date(r.date))}</div><span class="type ${esc(r.group)}">${esc(r.group==="endurance"?"TLEN":r.group==="speed"?"SZYBKOŚĆ":r.group==="strength"?"SIŁA":r.group==="match"?"MECZ":"INNE")}</span></div><div><strong>${esc(r.name)}</strong><span class="meta">${esc(r.source)}${r.fit?" · FIT":""}${r.status!=="completed"?" · "+esc(sessionStatusLabel(r.status)):""}</span></div><div class="data"><div>${right}</div><span class="muted">›</span></div></a>`;
+  return `<a class="sessionrow${scopes.length>1?" scoped":""}" href="#session/${encodeURIComponent(r.key)}"><div><div class="mono">${esc(date(r.date))}${journal&&startTime(r)?` <small>${esc(startTime(r))}</small>`:""}</div><span class="type ${esc(r.group)}">${esc(r.group==="endurance"?"TLEN":r.group==="speed"?"SZYBKOŚĆ":r.group==="strength"?"SIŁA":r.group==="match"?"MECZ":"INNE")}</span></div><div><strong>${esc(r.name)}</strong>${journal&&r.a?.activity_name?`<span class="meta">${esc(r.a.activity_name)}</span>`:""}<span class="meta">${esc(r.source)}${r.fit?" · FIT":""}${journal&&activityStatusLabel(r)!=="Wykonano"?" · "+esc(activityStatusLabel(r)):r.status!=="completed"?" · "+esc(sessionStatusLabel(r.status)):""}</span></div><div class="data"><div>${right}</div><span class="muted">›</span></div></a>`;
  };
- const list=(rs,msg="Brak sesji w tym zakresie.")=>rs.length?rs.map(sessionRow).join(""):empty(msg);
+ const list=(rs,msg="Brak sesji w tym zakresie.")=>rs.length?rs.map(r=>sessionRow(r)).join(""):empty(msg);
  const classificationPartial=()=>!hasClassificationSources(meta);
  const classificationMessage="Niepełna klasyfikacja sesji.";
  const classificationNotice=()=>classificationPartial()?'<p class="notice">'+classificationMessage+' Zestawienie obejmuje dostępne dane.</p>':"";
@@ -561,7 +563,66 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +section("Tydzień treningowy",week(today,true),`<a class="small" href="#training">Dziennik →</a>`)
    +`<div class="section layout"><section><div class="section-title"><h2>Co się zmieniło</h2><span class="small">Obserwacja / dowód / działanie</span></div>${box(classificationNotice()+getInsights())}</section><section><div class="section-title"><h2>Ostatnie sesje</h2><a href="#training" class="small">Wszystkie →</a></div>${box(list(labels().slice(0,6)))}</section></div>`;
  }
- function training(){const opts=[["all","Wszystkie"],["endurance","Biegi"],["speed","Szybkość"],["strength","Siła"],["match","Mecze"],["other","Inne"]];const rs=rows.filter(r=>inRange(r.date,trainingDays)&&(trainingFilter==="all"||r.group===trainingFilter));return titleText("Dziennik","Wykonane treningi z Garmina i raportów zawodnika.",range("training",periodOptions,trainingDays,"Okres historii sesji"))+week()+section("Historia sesji",box(`<div class="filters"><label for="trainingFilter">Rodzaj treningu</label><select id="trainingFilter">${opts.map(([v,t])=>`<option value="${v}" ${v===trainingFilter?"selected":""}>${esc(t)}</option>`).join("")}</select><span class="small">${formatCount(trainingFilter==="all"?rs.length:classifiedCount(meta,rs.length),"session")}</span></div>${trainingFilter==="all"?list(rs):categoryList(rs)}`));}
+ const monthName=month=>{const name=new Date(month+"-15T12:00:00Z").toLocaleDateString("pl-PL",{month:"long",year:"numeric",timeZone:"UTC"});return name[0].toUpperCase()+name.slice(1);};
+ function journalStatus({range,reason,total}){
+  if(reason==="invalid")return range.error;
+  const from=range.from?renderDate(range.from):"",to=range.to?renderDate(range.to):"";
+  return `${formatCount(journal.group==="all"?total:classifiedCount(meta,total),"session")} · ${from&&to?`${range.from.slice(0,4)===range.to.slice(0,4)?date(range.from):from} – ${to}`:from?`od ${from}`:`do ${to}`}`;
+ }
+ function journalList(result){
+  const {reason,shown:visible,total,outside}=result;
+  const message={noData:"Brak treningów w pobranych danych.",noMatch:"Brak sesji pasujących do filtrów w tym okresie.",emptyPeriod:"Brak treningów w tym okresie."}[reason];
+  const wider=outside?`<div class="journal-outside"><p>Poza wybranym okresem: ${formatCount(outside.count,"matchingSession")}.</p><button data-action="journal-wider" data-from="${outside.from}" data-to="${outside.to}">Pokaż wszystkie pasujące</button></div>`:"";
+  const rest=total-visible.length;
+  return (journal.group!=="all"||journal.search.trim()?classificationNotice():"")+(message?empty(message):"")
+   +byMonth(visible).map(({month,rows})=>`<h3 class="journal-month">${esc(monthName(month))}</h3>${rows.map(r=>sessionRow(r,{journal:true})).join("")}`).join("")
+   +(rest?`<div class="journal-more"><button data-action="journal-more">Pokaż kolejne ${fmt(Math.min(portion,rest))}</button><span class="small">Widoczne ${fmt(visible.length)} z ${fmt(total)}</span></div>`
+    :wider);
+ }
+ function training(){
+  const result=journalResult(rows,journal),custom=journal.period===customPeriod,{limited,oldest}=journalCoverage(data,rows);
+  const select=(id,key,label,options)=>`<div><label for="${id}">${label}</label><select id="${id}" data-journal="${key}">${options.map(([v,t])=>`<option value="${esc(v)}" ${v===journal[key]?"selected":""}>${esc(t)}</option>`).join("")}</select></div>`;
+  const dateField=(key,label)=>`<div><label for="journal-${key}">${label}</label><input id="journal-${key}" type="date" data-journal="${key}" value="${esc(journal[key])}" aria-describedby="journal-status"></div>`;
+  return titleText("Dziennik","Wykonane treningi z Garmina i raportów.")
+   +`<details class="block journal-week" data-view-key="journal-week"${window.matchMedia("(min-width:761px)").matches?" open":""}><summary><h2>Plan i wykonanie tygodnia</h2></summary>${week()}<p class="small"><a href="#planner">Pełny plan →</a></p></details>`
+   +section("Historia wykonania",box(`<div class="journal-filters"><div class="journal-search"><label for="journalSearch">Szukaj po nazwie lub rodzaju</label><input id="journalSearch" type="search" data-journal="search" value="${esc(journal.search)}" placeholder="np. mecz" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+     ${select("journalPeriod","period","Okres",journalPeriods)}${select("trainingFilter","group","Rodzaj",journalGroups)}${select("journalState","status","Status",statusOptions(rows,journal.status).map(v=>[v,v==="all"?"Wszystkie":v]))}
+     <div class="journal-dates" id="journal-dates"${custom?"":" hidden"}>${dateField("from","Od")}${dateField("to","Do")}</div></div>
+    <div class="journal-summary"><p id="journal-status" role="status" tabindex="-1"${result.reason==="invalid"?' class="warn"':""}>${esc(journalStatus(result))}</p><button class="plain" id="journal-clear" data-action="journal-clear"${isFiltered(journal)?"":" hidden"}>Wyczyść filtry</button></div>
+    <div id="journal-list">${journalList(result)}</div>
+    <p class="chart-caption">Przeglądasz pobrane dane${oldest?`, od ${esc(renderDate(oldest))}`:""}. ${limited.length?`<span class="warn">Osiągnięto limit pobierania (${limited.join(", ")}), więc części starszych treningów może tu nie być.</span>`:"Wcześniejsze treningi mogą nie być pobrane."}</p>`));
+ }
+ // Formularz zostaje na miejscu, więc pola nie tracą fokusu ani klawiatury telefonu.
+ function paintJournal(){
+  const result=journalResult(rows,journal);
+  for(const field of $("view").querySelectorAll("[data-journal]")){
+   const value=String(journal[field.dataset.journal]);
+   if(field.value!==value&&field!==document.activeElement)field.value=value;
+  }
+  $("journal-dates").hidden=journal.period!==customPeriod;
+  const status=$("journal-status"),text=journalStatus(result);
+  if(status.textContent!==text)status.textContent=text;
+  status.classList.toggle("warn",result.reason==="invalid");
+  $("journal-clear").hidden=!isFiltered(journal);
+  $("journal-list").innerHTML=journalList(result);
+ }
+ function changeJournal(change){
+  if(change.period&&change.period!==customPeriod)change.period=Number(change.period);
+  // Własny zakres zaczyna się od dat, które użytkownik właśnie ogląda.
+  if(change.period===customPeriod&&!change.from){const {from,to}=journalRange(journal);Object.assign(change,{from,to});}
+  journal={...journal,count:portion,...change};
+  paintJournal();
+ }
+ function journalAction(action,{from,to}){
+  if(action==="more"){
+   const seen=journal.count;
+   journal={...journal,count:seen+portion};
+   paintJournal();
+   return $("journal-list").querySelectorAll(".sessionrow")[seen]?.focus({preventScroll:true});
+  }
+  changeJournal(action==="clear"?{...journalDefaults}:{period:customPeriod,from,to});
+  $("journal-status").focus({preventScroll:true});
+ }
  const noSamples=t=>num(t?.valid)===0?"Brak zakwalifikowanych próbek biegu.":"Brak danych o próbkach biegu.";
  function latestRunCard({run,unordered,analyzed}){
   if(!run)return classificationNotice()+empty(classificationPartial()?"Brak spokojnych biegów w dostępnej klasyfikacji.":`Brak spokojnych biegów w wybranym okresie (${runDays} dni).`);
@@ -766,7 +827,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   data=null;meta=null;rows=[];activeSession=null;
   fitCache.clear();fitState=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
-  exercise="";search="";exercisesOpen=false;favoritesOpen=false;trainingFilter="all";strengthDays=180;runDays=90;recDays=28;overviewDays=7;trainingDays=7;band=140;
+  exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   if(dialog.open)dialog.close();
   $("loginForm").reset();$("otp").value="";$("authMessage").textContent="";
@@ -826,7 +887,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(meta.summaryError)warnings.push("Podsumowania spokojnych biegów są niepełne.");
   banner.hidden=!warnings.length;
   banner.innerHTML=warnings.map(w=>`<p>${esc(w)}</p>`).join("")+(phase==="stale"?'<button data-action="retry">Spróbuj ponownie</button>':"");
-  const typing=document.activeElement?.id==="exerciseSearch"?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
+  const field=document.activeElement;
+  const typing=["exerciseSearch","journalSearch"].includes(field?.id)?[field.id,field.selectionStart,field.selectionEnd]:null;
   rows=sessions(data,meta);schedule=buildSchedule(meta,rows,day());
   page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;
   $("nav").innerHTML=menu(page,navigation.origin()?.view.page);
@@ -834,7 +896,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(page==="workout")renderWorkout(rt.target);
   else $("view").innerHTML=page==="detail"?(activeSession?detail(activeSession):titleText("Szczegóły niedostępne","Nie znaleziono sesji w dostępnej historii.")+returnLink()):({overview,planner,training,progress,running,speed,strength,recovery,analytics,referee}[page]||overview)();
   shown=entered;
-  if(typing&&$("exerciseSearch")){$("exerciseSearch").focus({preventScroll:true});$("exerciseSearch").setSelectionRange(...typing);}
+  if(typing&&$(typing[0])){$(typing[0]).focus({preventScroll:true});$(typing[0]).setSelectionRange(typing[1],typing[2]);}
   if(page!=="workout")restoreDetails(entered);
   if(page==="overview")void markStartedWorkouts();
   const planDetails=$("plan-details");
@@ -852,7 +914,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  // Każdy moduł przywraca wyłącznie własne ustawienia.
  const viewSettings={
   overview:[()=>({overviewDays}),v=>{({overviewDays}=v);}],
-  training:[()=>({trainingDays,trainingFilter}),v=>{({trainingDays,trainingFilter}=v);}],
+  training:[()=>({journal}),v=>{({journal}=v);}],
   strength:[()=>({exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
   running:[()=>({runDays,band}),v=>{({runDays,band}=v);}],
   recovery:[()=>({recDays}),v=>{({recDays}=v);}],
@@ -981,7 +1043,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
   if(action==="plan-day")return selectPlanLocation("#planner/"+value);
   if(action==="plan-select")return selectPlanLocation(value);
-  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="training")trainingDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();if(target==="strength")refocus(actionButton({action,target,value}));}
+  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);render();if(target==="strength")refocus(actionButton({action,target,value}));}
+  if(action.startsWith("journal-"))return journalAction(action.slice(8),b.dataset);
   if(action==="exercise")return chooseExercise(name,b.dataset.source);
   if(action==="exercise-browse")return browseExercises();
   if(action==="exercise-clear"){pickExercises();return $("exerciseSearch").focus({preventScroll:true});}
@@ -991,13 +1054,14 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="classification"&&activeSession){b.disabled=true;await savePref({action:"classify",key:activeSession.key,value:$("classification").value});b.disabled=false;}
   if(action==="lap"&&fitState){const l=fitState.fit.laps[Number(value)];if(l){fitState.lap=Number(value);fitState.from=0;fitState.to=Math.max(0,Math.floor((l.end-l.start)/1000));fitSelection();}}
  });
- $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(id==="trainingFilter"){trainingFilter=v;render();}if(id==="fitFrom"&&fitState){fitState.from=Math.min(Number(v),fitState.to);fitSelection();}if(id==="fitTo"&&fitState){fitState.to=Math.max(Number(v),fitState.from);fitSelection();}});
+ $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(ev.target.dataset.journal&&id!=="journalSearch")changeJournal({[ev.target.dataset.journal]:v});if(id==="fitFrom"&&fitState){fitState.from=Math.min(Number(v),fitState.to);fitSelection();}if(id==="fitTo"&&fitState){fitState.to=Math.max(Number(v),fitState.from);fitSelection();}});
  $("view").addEventListener("toggle",ev=>{
   const key=ev.target.dataset.detail;
   if(key&&workout?.items)workout.ui.open[ev.target.open?"add":"delete"](key);
  },true);
  $("view").addEventListener("input",ev=>{
   if(ev.target.dataset.strengthField||ev.target.id==="strength-note")return strengthInput(ev.target);
+  if(ev.target.id==="journalSearch")return changeJournal({search:ev.target.value});
   if(ev.target.id==="exerciseSearch"){search=ev.target.value;paintExercises();}});
  $("view").addEventListener("keydown",ev=>{
   if(!$("exercise-panel")||ev.isComposing)return;

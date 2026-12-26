@@ -34,6 +34,7 @@ const plurals = new Intl.PluralRules('pl-PL');
 const countForms = {
   match: ['mecz', 'mecze', 'meczów'],
   session: ['sesja', 'sesje', 'sesji'],
+  matchingSession: ['pasująca sesja', 'pasujące sesje', 'pasujących sesji'],
   qualifyingSession: ['kwalifikująca się sesja', 'kwalifikujące się sesje', 'kwalifikujących się sesji'],
   exercise: ['ćwiczenie', 'ćwiczenia', 'ćwiczeń'],
   set: ['seria', 'serie', 'serii'],
