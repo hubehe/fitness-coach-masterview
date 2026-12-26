@@ -1,11 +1,14 @@
 import { num, sum } from './v3-model.js';
 import { groups } from './v3-journal.js';
 
+// Raport wspólny dla kilku aktywności opisuje je razem, więc nie jest pomiarem żadnej z nich.
+const ownDuration = row => num(row.sharedReport ? row.a?.duration_s : row.duration);
+
 const totals = rows => ({
   count: rows.length,
-  duration: sum(rows.map(row => row.duration)),
+  duration: sum(rows.map(ownDuration)),
   load: sum(rows.map(row => row.load)),
-  timed: rows.filter(row => num(row.duration) !== null).length,
+  timed: rows.filter(row => ownDuration(row) !== null).length,
   loaded: rows.filter(row => num(row.load) !== null).length,
 });
 

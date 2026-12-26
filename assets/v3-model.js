@@ -36,6 +36,8 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
   const byGarmin=new Map((data.sessions||[]).filter(s=>s.garmin_activity_id!=null).map(s=>[String(s.garmin_activity_id),s]));
   const byId=new Map((data.sessions||[]).map(s=>[String(s.id),s]));
   const used=new Set();
+  const reportOf=a=>byGarmin.get(String(a.garmin_activity_id))||byId.get(String(a.session_id));
+  const shares=new Map();for(const a of data.activities||[]){const s=reportOf(a);if(s)shares.set(s,(shares.get(s)||0)+1);}
   function build(a,s){
    const key=a?"g:"+a.garmin_activity_id:"s:"+s.id;
    const md=s?metadata.get(String(s.id)):null;
@@ -50,10 +52,10 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
     else if(s?.session_type==="recovery")kind="recovery";else kind="unknown";
    }
    const display=types[kind]||types.unknown, fit=a?fits.has(String(a.garmin_activity_id)):false;
-   return {key,kind,name:display[0],group:display[1],a,s,r,fit,summary:a?summaries.get(String(a.garmin_activity_id)):null,sets:s?(sets.get(String(s.id))||[]):[],date:s?.session_date||local(a?.started_at_utc),status:s?.status||"completed",source:a?(s?"Garmin + raport":"Garmin"):"Raport",rpe:num(s?.session_rpe),duration:num(a?.duration_s??r?.duration_seconds),distance:num(a?.distance_m??r?.distance_m),load:num(a?.training_load),classification:labels[key]?"użytkownik":md?.kind&&md.kind!=="unknown"?"raport / typ":"typ podstawowy"};
+   return {key,kind,name:display[0],group:display[1],a,s,r,sharedReport:Boolean(a&&shares.get(s)>1),fit,summary:a?summaries.get(String(a.garmin_activity_id)):null,sets:s?(sets.get(String(s.id))||[]):[],date:s?.session_date||local(a?.started_at_utc),status:s?.status||"completed",source:a?(s?"Garmin + raport":"Garmin"):"Raport",rpe:num(s?.session_rpe),duration:num(a?.duration_s??r?.duration_seconds),distance:num(a?.distance_m??r?.distance_m),load:num(a?.training_load),classification:labels[key]?"użytkownik":md?.kind&&md.kind!=="unknown"?"raport / typ":"typ podstawowy"};
   }
   const out=[];
-  for(const a of data.activities||[]){const s=byGarmin.get(String(a.garmin_activity_id))||byId.get(String(a.session_id));if(s)used.add(String(s.id));out.push(build(a,s));}
+  for(const a of data.activities||[]){const s=reportOf(a);if(s)used.add(String(s.id));out.push(build(a,s));}
   for(const s of data.sessions||[])if(!used.has(String(s.id)))out.push(build(null,s));
   return out.sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.a?.started_at_utc||b.s?.recorded_at||"").localeCompare(String(a.a?.started_at_utc||a.s?.recorded_at||"")));
  }
