@@ -1,4 +1,4 @@
-import { esc, num, time } from './v3-model.js';
+import { esc, num, pace, sleep, time } from './v3-model.js';
 
 const dayMs = 86400000;
 const dayNumber = date => Date.parse(`${date}T00:00:00Z`) / dayMs;
@@ -36,30 +36,84 @@ export function valueAxis(values, { unit = '', lo = null, include = [] } = {}) {
   return { min: ticks[0], max: ticks.at(-1), ticks };
 }
 
-export const valueText = (value, unit) => unit === 'pace' ? `${time(value)} /km`
+export const valueText = (value, unit) => unit === 'pace' ? pace(value) : unit === 'h' ? sleep(value * 3600)
   : `${value.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ${unit}`;
 
-export function timeChart(points, { unit = '', title = '', color = '#cce38a', lo = null, reverse = false, band = null } = {}) {
-  const measured = points.filter(point => num(point.y) !== null);
-  if (!measured.length) return '<p class="empty">Brak pomiarów do wykresu.</p>';
+const fullDate = date => new Date(`${date}T12:00:00Z`).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const pointKey = point => String(point.key ?? point.date);
+
+// Miejsca pomiarów na wykresie w procentach. Punkty bez wartości nie mają miejsca, tylko przerwę.
+function layout(points, { unit = '', lo = null, reverse = false, band = null }) {
+  const measured = points.flatMap((point, i) => num(point.y) === null ? [] : [i]);
+  if (!measured.length) return null;
   const x = timeAxis(points.map(point => point.date));
-  const y = valueAxis(measured.map(point => num(point.y)), { unit, lo, include: band ?? [] });
-  const left = i => round(x.positions[i] * 100);
+  const y = valueAxis(measured.map(i => num(points[i].y)), { unit, lo, include: band ?? [] });
   const top = value => round((reverse ? value - y.min : y.max - value) / (y.max - y.min) * 100);
-  const known = i => num(points[i]?.y) !== null && points[i] !== undefined;
+  return { measured, x, y, top, left: i => round(x.positions[i] * 100) };
+}
+
+// Bez wyboru czytamy najnowszy pomiar. Wybór, którego nie ma w tym widoku, jest nazwany, a nie po cichu zamieniony.
+export function pickedPoint(points, pick) {
+  const measured = points.filter(point => num(point.y) !== null);
+  const found = pick ? measured.findIndex(point => pointKey(point) === pick.key) : -1;
+  const index = found < 0 ? measured.length - 1 : found;
+  return { index, total: measured.length, point: measured[index] ?? null, missing: pick && found < 0 ? pick.date : null };
+}
+
+export function stepPick(points, pick, step) {
+  const measured = points.filter(point => num(point.y) !== null);
+  if (!measured.length) return null;
+  const { index } = pickedPoint(points, pick);
+  const point = measured[Math.max(0, Math.min(measured.length - 1, step === 'first' ? 0 : step === 'last' ? measured.length - 1 : index + step))];
+  return { key: pointKey(point), date: point.date };
+}
+
+// x i y to udziały szerokości i wysokości wykresu. O wyborze decyduje data, a przy tej samej dacie wysokość.
+export function nearestPick(points, options, x, y) {
+  const place = layout(points, options);
+  if (!place) return null;
+  const distance = i => [Math.abs(place.x.positions[i] - x), Math.abs(place.top(num(points[i].y)) / 100 - y)];
+  const [best] = place.measured.map(i => ({ i, d: distance(i) })).sort((a, b) => Math.abs(a.d[0] - b.d[0]) > 1e-9 ? a.d[0] - b.d[0] : a.d[1] - b.d[1]);
+  return { key: pointKey(points[best.i]), date: points[best.i].date };
+}
+
+// Części, które zmienia wybór pomiaru. Reszta wykresu zostaje na miejscu, więc nie traci fokusu.
+export function readingParts(points, options, pick) {
+  const { index, total, point, missing } = pickedPoint(points, pick);
+  const place = layout(points, options);
+  const i = points.indexOf(point);
+  const value = valueText(num(point.y), options.unit);
+  return {
+    index, total, left: place.left(i), top: place.top(num(point.y)), text: `${fullDate(point.date)}, ${value}`,
+    html: `${missing ? `<p class="small warn">Wybranego wcześniej pomiaru z ${esc(missing.split('-').reverse().join('.'))} nie ma w tym widoku.</p>` : ''}
+     <p><strong>${esc(value)}</strong> <span>${esc(fullDate(point.date))}</span></p>
+     <p class="small">Pomiar ${index + 1} z ${total}${point.source ? ` · ${esc(point.source)}` : ''}</p>${
+      point.href ? `<p><a href="${esc(point.href)}">Zobacz trening →</a></p>` : ''}`,
+  };
+}
+
+export function timeChart(points, options = {}, pick = null) {
+  const { id = 'chart', unit = '', title = '', color = '#cce38a', band = null } = options;
+  const place = layout(points, options);
+  if (!place) return '<p class="empty">Brak pomiarów do wykresu.</p>';
+  const { measured, x, y, top, left } = place;
+  const known = i => points[i] !== undefined && num(points[i].y) !== null;
   // Odcinek łączy tylko sąsiednie pomiary. Brak wartości pomiędzy nimi przerywa linię.
-  const lines = points.map((point, i) => i && known(i - 1) && known(i)
+  const lines = points.map((point, i) => known(i - 1) && known(i)
     ? `<line x1="${left(i - 1)}" y1="${top(num(points[i - 1].y))}" x2="${left(i)}" y2="${top(num(point.y))}" stroke="${color}"/>` : '').join('');
   const dense = measured.length > 40;
   // Przy wielu pomiarach zostają punkty bez sąsiadów, bo linia by ich nie pokazała.
   const dots = points.map((point, i) => known(i) && (!dense || (!known(i - 1) && !known(i + 1)))
     ? `<i style="left:${left(i)}%;top:${top(num(point.y))}%;background:${color}"></i>` : '').join('');
   const bandTop = band && Math.min(top(band[0]), top(band[1]));
-  const label = `${title}. Pomiary: ${measured.length}, od ${measured[0].date} do ${measured.at(-1).date}.`;
-  return `<div class="time-chart" role="img" aria-label="${esc(label)}"><div class="chart-unit">${unit === 'pace' ? 'min/km' : esc(unit)}</div>
-   <div class="chart-values">${y.ticks.map(value => `<span style="top:${top(value)}%">${unit === 'pace' ? time(value) : value.toLocaleString('pl-PL', { useGrouping: false })}</span>`).join('')}</div>
-   <div class="chart-area"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${
+  const reading = readingParts(points, options, pick);
+  const step = (value, label, sign, end) => `<button class="plain" data-action="chart-step" data-target="${id}" data-value="${value}" aria-label="${label}" aria-disabled="${end}">${sign}</button>`;
+  return `<div class="time-chart" data-chart="${id}"><div class="chart-unit">${unit === 'pace' ? 'min/km' : unit === 'h' ? 'godziny' : esc(unit)}</div>
+   <div class="chart-values" aria-hidden="true">${y.ticks.map(value => `<span style="top:${top(value)}%">${unit === 'pace' ? time(value) : value.toLocaleString('pl-PL', { useGrouping: false })}</span>`).join('')}</div>
+   <div class="chart-area" id="chart-${id}" role="slider" tabindex="0" aria-label="${esc(title)}. Wybór pomiaru" aria-valuemin="1" aria-valuemax="${measured.length}" aria-valuenow="${reading.index + 1}" aria-valuetext="${esc(reading.text)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${
     band ? `<rect x="0" y="${bandTop}" width="100" height="${round(Math.abs(top(band[0]) - top(band[1])))}" fill="#809c66" opacity=".14"/>` : ''}${
-    y.ticks.map(value => `<line class="axis" x1="0" x2="100" y1="${top(value)}" y2="${top(value)}"/>`).join('')}${lines}</svg>${dots}</div>
-   <div class="chart-dates">${x.ticks.map(tick => `<span class="${tick.at === 0 ? 'first' : tick.at === 1 ? 'last' : ''}${tick.wide ? ' wide' : ''}" style="left:${round(tick.at * 100)}%">${tick.label}</span>`).join('')}</div></div>`;
+    y.ticks.map(value => `<line class="axis" x1="0" x2="100" y1="${top(value)}" y2="${top(value)}"/>`).join('')}${lines}</svg>${dots}<b class="chart-guide" style="left:${reading.left}%"></b><b class="chart-pick" style="left:${reading.left}%;top:${reading.top}%;border-color:${color}"></b></div>
+   <div class="chart-dates" aria-hidden="true">${x.ticks.map(tick => `<span class="${tick.at === 0 ? 'first' : tick.at === 1 ? 'last' : ''}${tick.wide ? ' wide' : ''}" style="left:${round(tick.at * 100)}%">${tick.label}</span>`).join('')}</div>
+   <div class="chart-reading"><div class="chart-reading-text">${reading.html}</div>${measured.length > 1 ? `<div class="chart-steps">${
+    step(-1, 'Poprzedni pomiar', '←', reading.index === 0)}${step(1, 'Następny pomiar', '→', reading.index === measured.length - 1)}</div>` : ''}</div></div>`;
 }
