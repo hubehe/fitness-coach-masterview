@@ -15,6 +15,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Kopie, odtwarzanie i wycofywanie zmian backendu opisuje `docs/backup.md`. Istnienie kopii prawdziwych danych nie jest potwierdzone, więc nie zmieniaj backendu przed jej sprawdzeniem.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.
+- Frontend, `assets/v3-awake.js`: przełącznik „Nie wygaszaj ekranu podczas treningu”. Pokazuje rzeczywisty stan blokady w przeglądarce i zwalnia ją przy każdym wyjściu z trybu treningowego.
 
 Jeżeli kod mówi co innego niż ten plik, wierz kodowi i popraw ten plik w tej samej zmianie.
 
