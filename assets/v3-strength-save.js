@@ -77,6 +77,10 @@ export const setsStep = (id, { target, session }, sets) => ({ id, target, sessio
 export const doneStep = save => ({ ...save, pending: null, conflict: false, done: true });
 export const releasedSave = ({ id }) => ({ id, target: null, session: null });
 
+// Wybór innego treningu po odmowie. Szkic trzyma poprzednią próbę do chwili wysłania, więc rezygnacja niczego nie odblokowuje.
+export const otherChoice = (save, targets) => ({ save: releasedSave(save), targets: targets.filter(row => `s:${row.s.id}` !== save.target) });
+export const firstChoice = targets => targets.some(row => !row.sets.length) ? '' : 'new';
+
 // Stan po nieudanym kroku. `before` to stan sprzed niego: odmowa rozstrzyga tylko tę próbę, a nie wcześniejszą bez odpowiedzi.
 export function settleSave(save, failure, before) {
   const made = save.target === `s:${save.id}`, free = made ? createdStep(save.id, save.session) : releasedSave(save);

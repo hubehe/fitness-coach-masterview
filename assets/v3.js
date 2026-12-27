@@ -39,7 +39,7 @@ import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
 import {createBody,createManualDraft,describe,isManual,manualFailure,manualForm,readManual,sameDayNote} from './v3-manual.js';
 import {candidateList,canLink,isSession,linkBody,linkCandidates,linkFailure,linkSummary} from './v3-link.js';
-import {createStep,createdStep,doneStep,newSession,releasedSave,saveForm,saveOverview,saveProblem,saveTargets,setsBody,setsStep,settleSave,strengthFailure} from './v3-strength-save.js';
+import {createStep,createdStep,doneStep,newSession,firstChoice,otherChoice,releasedSave,saveForm,saveOverview,saveProblem,saveTargets,setsBody,setsStep,settleSave,strengthFailure} from './v3-strength-save.js';
 import {createDemo,demoStorage} from './v3-demo.js';
 import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
@@ -1818,7 +1818,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const overview=saveOverview(progress.state,items),targets=saveTargets(rows,plan);
   if(!overview.sets.length&&save?.pending!=="sets")return toast("Nie ma wykonanych serii do zapisania. Trening bez serii dodasz w Dzienniku.");
   saveOpen={workout,overview,targets,save,busy:false,show:save?.conflict?save.target:"",
-   fields:{choice:bound?bound.target??"new":targets.some(row=>!row.sets.length)?"":"new",date:save?.session?.date??day(),status:save?.session?.status??""}};
+   fields:{choice:bound?bound.target??"new":firstChoice(targets),date:save?.session?.date??day(),status:save?.session?.status??""}};
   workout.ui.summary=true;
   paintSave();
   saveDialog.showModal();
@@ -1914,9 +1914,18 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(!saveOpen||saveOpen.busy)return;
   if(saveRelease!==undefined){
    if(!window.confirm("Zapisać to wykonanie do innego treningu? Jeżeli serie we wskazanym treningu pochodzą z tego szkicu, policzą się dwa razy."))return;
-   saveOpen.workout.progress.update("saving",releasedSave(saveOpen.save));
-   closeSave();paintStrength();openSave();
-   return;
+   const {workout:{progress},overview,save,targets}=saveOpen;
+   if(!overview.sets.length){
+    progress.update("saving",releasedSave(save));
+    closeSave();paintStrength("strength-title");
+    return toast("Nie ma wykonanych serii do zapisania.");
+   }
+   // Treść zmienia się w otwartym oknie: zdarzenie „close” przychodzi z opóźnieniem i zamknęłoby okno otwarte od nowa.
+   Object.assign(saveOpen,otherChoice(save,targets),{show:""});
+   saveOpen.fields={choice:firstChoice(saveOpen.targets),date:day(),status:""};
+   paintSave();
+   saveDialog.scrollTop=0;
+   return ($("saveForm").querySelector("[name=save-target]")??$("saveTitle")).focus();
   }
   if(saveStatus){saveOpen.fields.status=saveStatus;paintSave();$("saveForm").querySelector(`[data-save-status="${saveStatus}"]`).focus({preventScroll:true});}
   if(saveShow){closeSave();location.hash="#session/"+encodeURIComponent(saveShow);void dashboard.load();}
