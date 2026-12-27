@@ -24,7 +24,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Frontend, `assets/v3-status.js`: wspólne znaki i podpisy statusów realizacji. Nowy widok bierze je stąd. Znak nie wpływa na rozliczanie planu, które liczy `assets/v3-plan.js`.
 - Frontend, `assets/v3-week-view.js`: tydzień na ekranie Dziś i w Dzienniku oraz lista tygodnia w Planie. Tętno i RPE bierze tylko z jednoznacznych wierszy `[PARAMETRY]`.
 - Frontend, `assets/v3-recent.js`: lista „Ostatnie sesje” i nazwa treningu na ekranie: tytuł powiązanego planu, nazwa z Garmina, rozpoznany rodzaj, typ źródłowy. Nazwa nie zmienia klasyfikacji (`kind`).
-- „Do sprawdzenia” (`suggestMatches` w `assets/v3-plan.js`) to tylko podpowiedź na ekranie: jedna jednostka i jedna aktywność Garmin bez raportu, ten sam dzień i ustalony rodzaj. Status planu, podsumowania i dane pozostają bez zmian.
+- „Do sprawdzenia” (`suggestMatches` w `assets/v3-plan.js`) to tylko podpowiedź na ekranie: jedna jednostka i jedna aktywność Garmin bez raportu (także zapisanego wprost przy aktywności), ten sam dzień i ustalony rodzaj. Status planu, podsumowania i dane pozostają bez zmian.
 - Frontend, `assets/v3-unit.js`: parametry planu i wyniki wykonania w szczegółach jednostki. Kolejność informacji zależy od statusu, a każdy wynik ma podany zakres i źródło.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Frontend, `assets/v3-freshness.js`: panel „Aktualność danych” otwierany przy stanie danych w nagłówku. Godzina pobrania przez aplikację i godzina synchronizacji Garmina to dwie różne informacje.
