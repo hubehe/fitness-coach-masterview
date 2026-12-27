@@ -45,7 +45,7 @@ test('jedna dostępna połowa nie jest wynikiem całego meczu', () => {
   }
   const three = one({ segments_expected: 3 });
   assert.equal(three.record.text, 'Zapis niepełny: brakuje 1 z 3 części');
-  assert.deepEqual(three.notes.duration, ['Dostępna część 1: 46 min', 'Dostępna część 2: 46 min']);
+  assert.deepEqual(three.notes.duration, ['Dostępna część 1: 46:00', 'Dostępna część 2: 46:00']);
   assert.equal(three.values.distance, null);
 });
 
@@ -60,7 +60,7 @@ test('raport nie wypełnia pomiarów Garmin i stoi osobno', () => {
   const rows = extra => sessions({ activities: [activity(1, '2026-12-20T12:00:00Z', extra)], sessions: [report('a', '2026-12-20', { garmin_activity_id: 1 })], runs: [{ session_id: 'a', duration_seconds: 5400, distance_m: 10000 }] });
   const match = describeMatch(meetings(rows({ duration_s: null, distance_m: null, segments: [] }))[0]);
   assert.deepEqual([match.values.duration, match.values.distance], [null, null]);
-  assert.equal(match.report, 'Według raportu, osobno od pomiarów Garmin: 1 h 30 min · 10,00 km');
+  assert.equal(match.report, 'Według raportu, osobno od pomiarów Garmin: 01:30:00 · 10,00 km');
   assert.equal(describeMatch(meetings(rows({}))[0]).report, '');
   const [manual] = meetings(sessions({ sessions: [report('a', '2026-12-20')], runs: [{ session_id: 'a', duration_seconds: 5400, distance_m: 10000 }] }));
   const only = describeMatch(manual);
@@ -138,16 +138,16 @@ const sharedMatch = (first, second) => {
 test('wspólny raport nie jest dodawany do zapisu Garmin jako brakująca część', () => {
   const { match, html } = sharedMatch([2700, 5000], [null, null]);
   assert.deepEqual([match.values.duration, match.values.distance], [null, null]);
-  assert.deepEqual([match.notes.duration, match.notes.distance], [['Zapis 1: 45 min', 'Zapis 2: brak'], ['Zapis 1: 5,00 km', 'Zapis 2: brak']]);
-  assert.match(html, /Według raportu, osobno od pomiarów Garmin: 1 h 30 min · 10,00 km/);
-  assert.doesNotMatch(html, /2 h 15|15,00 km/);
+  assert.deepEqual([match.notes.duration, match.notes.distance], [['Zapis 1: 45:00', 'Zapis 2: brak'], ['Zapis 1: 5,00 km', 'Zapis 2: brak']]);
+  assert.match(html, /Według raportu, osobno od pomiarów Garmin: 01:30:00 · 10,00 km/);
+  assert.doesNotMatch(html, /02:15|15,00 km/);
 });
 
 test('przy dwóch brakach wspólny raport nie jest podwajany', () => {
   const { match, html } = sharedMatch([null, null], [null, null]);
   assert.deepEqual([match.values.duration, match.values.distance], [null, null]);
-  assert.equal(html.match(/1 h 30 min/g).length, 1);
-  assert.doesNotMatch(html, /3 h|20,00 km/);
+  assert.equal(html.match(/01:30:00/g).length, 1);
+  assert.doesNotMatch(html, /03:00|20,00 km/);
 });
 
 test('dwa pełne zapisy sumują się bez raportu, a zero pozostaje pomiarem', () => {

@@ -32,7 +32,7 @@ test('lista zawiera tylko wolne aktywności z tego samego dnia w Warszawie, od n
 test('podobne aktywności odróżnia godzina, nazwa, czas i dystans, a brak pomiaru nie jest zerem', () => {
   const rows = model({ sessions: [manual()], activities: [activity(5, '08'), activity(6, '17', { duration_s: null, distance_m: null, activity_name: '<b>x</b>' })] });
   const html = candidateList(own(rows), linkCandidates(rows, own(rows)));
-  assert.match(html, /09:00 · Bieg 5<\/strong>\s*<span>[^<]*30 min · 5,00 km/);
+  assert.match(html, /09:00 · Bieg 5<\/strong>\s*<span>[^<]*30:00 · 5,00 km/);
   assert.match(html, /18:00 · &lt;b&gt;x.*\s*<span>[^<]*bez czasu i dystansu/);
   assert.match(candidateList(own(rows), []), /Nie ma wolnej aktywności.*po synchronizacji/);
   assert.match(candidateList(own(rows), [], { limited: true }), /tylko pobrane/);
@@ -41,7 +41,7 @@ test('podobne aktywności odróżnia godzina, nazwa, czas i dystans, a brak pomi
 test('podsumowanie pokazuje oba zapisy, wynik i brak możliwości cofnięcia', () => {
   const data = { sessions: [manual()], activities: [activity(5, '08')], runs: [{ session_id: id(1), duration_seconds: 1900, distance_m: null, effort_category: 'tempo' }] };
   const rows = model(data), row = own(rows), [other] = linkCandidates(rows, row), html = linkSummary(row, other);
-  assert.match(html, /Twój zapis.*tempowy.*Wykonano częściowo.*31 min 40 s.*RPE sesji 7\/10.*Aktywność Garmin.*Bieg 5.*20\.12\.2026, godz\. 09:00.*30 min · 5,00 km/s);
+  assert.match(html, /Twój zapis.*tempowy.*Wykonano częściowo.*31:40.*RPE sesji 7\/10.*Aktywność Garmin.*Bieg 5.*20\.12\.2026, godz\. 09:00.*30:00 · 5,00 km/s);
   assert.match(html, /jeden trening: Bieg tempowy.*nie da się cofnąć/s);
   assert.deepEqual(linkBody(row, other), { action: 'link', target: `s:${id(1)}`, activity: 'g:5' });
   const chosen = model(data, { classifications: { 'g:5': 'easy' } });

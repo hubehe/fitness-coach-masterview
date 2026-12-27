@@ -100,7 +100,7 @@ test('raport wspólny dla dwóch aktywności nie zawyża czasu tygodnia ani 28 d
       assert.deepEqual([total.count, total.duration, total.timed, total.load, total.loaded], [2, duration, timed, 100, 2], String(durations));
     }
   }
-  assert.match(weekReading(weeks(sharedRows([2700, null])), 'duration', { key: '2026-12-14' }).html, /<strong>45 min<\/strong>[\s\S]*warn">Suma pomiarów z 1 z 2 sesji/);
+  assert.match(weekReading(weeks(sharedRows([2700, null])), 'duration', { key: '2026-12-14' }).html, /<strong>45:00<\/strong>[\s\S]*warn">Suma pomiarów z 1 z 2 sesji/);
 });
 
 test('wspólny raport jest rozpoznany także przy różnych rodzajach aktywności', () => {
