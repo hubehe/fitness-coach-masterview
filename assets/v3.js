@@ -1,6 +1,7 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.58.0';
 import {types,num,fmt,mean,sum,time as formatClock,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise} from './v3-model.js';
 import {createDashboard,canEditPreferences,hasClassificationSources,classifiedCount} from './v3-state.js';
+import {offlineText,startEnded} from './v3-start.js';
 import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,activityStatusLabel,hrvStatusLabel} from './v3-format.js';
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {parsePrescription} from './v3-prescription.js';
@@ -1058,7 +1059,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    error:["Nie udało się pobrać Twoich danych.","Sprawdź połączenie i upewnij się, że masz dostęp do konta.",retry],
   }[phase];
   const failed=phase.toLowerCase().endsWith("error");
-  return `<section class="entry${failed?" error":""}"${failed?' role="alert"':""}><div class="eyebrow">Athlete Performance Hub</div><h1>${title}</h1>${description?`<p>${description}</p>`:""}${actions?`<div class="actions">${actions}</div>`:""}</section>`;
+  const offline=navigator.onLine===false&&["error","authError"].includes(phase)?`<p>${offlineText}</p>`:"";
+  return `<section class="entry${failed?" error":""}"${failed?' role="alert"':""}><div class="eyebrow">Athlete Performance Hub</div><h1>${title}</h1>${offline||(description?`<p>${description}</p>`:"")}${actions?`<div class="actions">${actions}</div>`:""}</section>`;
  }
  function render(){
   const {phase,signedIn,fetchedAt,partial}=state;
@@ -1549,4 +1551,4 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  });
  $("logout").addEventListener("click",()=>dashboard.logout());
  await dashboard.start();
-})().catch(err=>{document.getElementById("banner").hidden=false;document.getElementById("banner").textContent="Błąd inicjalizacji. Odśwież stronę.";console.error(err);});
+})().then(()=>startEnded(),startEnded);

@@ -13,6 +13,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Kod funkcji, migracje, zadania synchronizacji z Garminem i opis dostępu są w prywatnym repozytorium `hubehe/fitness-coach-backend`. Każda zmiana w Supabase musi najpierw się tam znaleźć. Scalenie w nim niczego nie wdraża.
 - Powiązania frontendu z backendem i listę niesprawdzonych elementów opisuje `docs/backend.md`. Inwentaryzację bazy wykonuje `tools/backend/inventory.sql` (tylko odczyt). Jej wynik, schemat i kod funkcji zapisuj wyłącznie w prywatnym repozytorium.
 - Kopie, odtwarzanie i wycofywanie zmian backendu opisuje `docs/backup.md`. Istnienie kopii prawdziwych danych nie jest potwierdzone, więc nie zmieniaj backendu przed jej sprawdzeniem.
+- Frontend, `assets/v3-start.js`: jedyny skrypt wczytywany przez `index.html`. Uruchamia `v3.js` i pokazuje błąd startu z ponowieniem. Nie może mieć własnych importów, bo wtedy ich awaria znów zatrzyma ekran na „Sprawdzanie sesji…”.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.
 
