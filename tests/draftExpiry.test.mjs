@@ -127,3 +127,21 @@ test('wylogowanie, brak sesji i odmowa dostępu nadal usuwają szkic, także po 
     }
   }
 });
+
+test('odrzucone przez serwer logowanie (401) przy zapisie ukrywa szkic, a nie usuwa go', async () => {
+  const f = await fixture();
+  f.status = 401;
+  await assert.rejects(f.dashboard.api('fitness-dashboard/api', { method: 'POST' }), error => error.status === 401);
+  assert.equal(await f.open(), null);
+  assert.equal(f.dashboard.state.data, null);
+  f.status = 200;
+  await f.dashboard.load();
+  assert.equal(done(await f.open()), 'done');
+  f.status = 401;
+  await f.dashboard.load();
+  f.answer = { data: { session: session('b') } };
+  f.status = 200;
+  await f.dashboard.load();
+  assert.equal(done(await f.open()), undefined);
+  assert.equal(f.contents.size, 0);
+});

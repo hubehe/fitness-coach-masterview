@@ -93,7 +93,13 @@ Dla rodzajów `lower`, `upper`, `strength` i `power` przycisk „Tryb treningowy
 
 Każdą serię można odhaczyć bez wyniku, potwierdzić zgodnie z planem, zapisać z własnymi wartościami, pominąć lub cofnąć. Potwierdzenie zgodnie z planem jest dostępne tylko przy dokładnych wartościach. Docelowe RPE nigdy nie staje się RPE wykonania. Czas wykonania zapisuje się w sekundach.
 
-Szkic wykonania istnieje tylko w bieżącej karcie przeglądarki. Nie trafia do bazy, nie zmienia statusu jednostki ani statystyk. Podsumowanie można skopiować do czatu 02. Po zmianie instrukcji odhaczone serie nie przechodzą na nową wersję, ale tekst wcześniejszego wykonania pozostaje do skopiowania.
+Szkic wykonania istnieje tylko w bieżącej karcie przeglądarki, dopóki użytkownik nie wybierze „Zapisz trening” w podsumowaniu. Wtedy do wskazanego albo nowego treningu trafiają serie oznaczone jako wykonane:
+
+- wartości z planu tylko po potwierdzeniu serii, zakres (np. 6–8) nigdy nie staje się wynikiem;
+- pominięte i niepotwierdzone serie oraz bloki opisowe nie są zapisywane;
+- `load_kg` to liczba z zapisu trenera, np. `2 hantle po 14 kg` daje 14. Sposób liczenia, masa własna, odciążenie, strona i rozgrzewka są w `reported_notes`.
+
+Zapis nie zmienia statusu jednostki w planie. Gdy serwer nie przyjmuje jeszcze serii, przycisku nie ma. Podsumowanie zawsze można skopiować do czatu 02. Po zmianie instrukcji odhaczone serie nie przechodzą na nową wersję, ale tekst wcześniejszego wykonania pozostaje do skopiowania.
 
 Przy ćwiczeniu widać poprzednie wykonanie: do trzech wcześniejszych treningów z raportów. Dopasowanie opiera się na nazwie, dlatego używaj w planie tej samej nazwy co w raportach. Inna pisownia, np. „Hip thrust” i „hip thrust”, może oznaczać brak historii. Aplikacja nie łączy podobnych nazw samodzielnie.
 
