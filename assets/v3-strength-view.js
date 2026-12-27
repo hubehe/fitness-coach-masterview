@@ -166,7 +166,8 @@ function previousDrafts(previous) {
    ${button('forget', 'Usuń poprzedni szkic')}</section>`;
 }
 
-function storageNote(persisted, saving) {
+function storageNote(persisted, saving, demo = false) {
+  if (demo) return '<p class="small">Demo: szkic zniknie po odświeżeniu strony lub zalogowaniu. Nie trafi na żadne konto.</p>';
   const now = saving ? 'Zapisz trening' : 'Skopiuj podsumowanie';
   return persisted
     ? `<p class="small">Szkic istnieje tylko w tej karcie przeglądarki. Zniknie po jej zamknięciu lub wylogowaniu. Gdy logowanie wygaśnie, wróci po zalogowaniu na to samo konto. ${now} zaraz po treningu.</p>`
@@ -235,6 +236,6 @@ export function strengthView({ plan, items, sections, back }, { state, persisted
    ${summary || save?.done || locked ? summaryView(plan, items, state, persisted, saving) : `<div class="strength-layout">${exercise}<div class="strength-side">
     ${button('summary', saving ? 'Podsumowanie i zapis' : 'Podsumowanie i kopiowanie', { primary: !progress.todo })}${itemList(state, items, reordering)}
     ${helpers.parameters(sections)}${helpers.notes(sections.filter(section => !['goal', 'exercise'].includes(section.kind)))}
-    ${storageNote(persisted, saving)}${started ? button('reset', 'Wyczyść szkic tej jednostki') : ''}</div></div>`}
+    ${storageNote(persisted, saving, helpers.demo)}${started ? button('reset', 'Wyczyść szkic tej jednostki') : ''}</div></div>`}
   </article>`;
 }

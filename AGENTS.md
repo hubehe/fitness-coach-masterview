@@ -22,6 +22,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Frontend, `assets/v3-start.js`: jedyny skrypt wczytywany przez `index.html`. Uruchamia `v3.js` i pokazuje błąd startu z ponowieniem. Nie może mieć własnych importów, bo wtedy ich awaria znów zatrzyma ekran na „Sprawdzanie sesji…”.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Frontend, `assets/v3-freshness.js`: panel „Aktualność danych” otwierany przy stanie danych w nagłówku. Godzina pobrania przez aplikację i godzina synchronizacji Garmina to dwie różne informacje.
+- Frontend, `assets/v3-demo.js`: zmyślone dane demo w kształcie odpowiedzi API, z datami od dzisiaj i FIT na sekundę. Podsumowania FIT liczy tą samą regułą co serwer (`summary` w `fitness-dashboard-v3`), więc po jej zmianie popraw też demo. Demo nie wysyła żądań, a szkice trzyma tylko w pamięci. Nowy widok sprawdzaj też na tych danych.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.
 - Frontend, `assets/v3-awake.js`: przełącznik „Nie wygaszaj ekranu podczas treningu”. Pokazuje rzeczywisty stan blokady w przeglądarce i zwalnia ją przy każdym wyjściu z trybu treningowego.
 
