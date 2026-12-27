@@ -19,8 +19,8 @@ Przeglądarka ◀── fitness-dashboard/api ─────── dane podstaw
 ```
 
 - **Frontend (potwierdzone):** statyczne pliki HTML, CSS i moduły JavaScript. Bez frameworka i kroku budowania. Jedyna zewnętrzna biblioteka to `@supabase/supabase-js`, pobierana z `esm.sh` przy otwarciu strony. Gdy `esm.sh` nie działa, aplikacja się nie uruchomi.
-- **Skrót na telefonie:** `manifest.webmanifest` i `assets/icons/`. Adresy są względne, bo strona działa w podkatalogu GitHub Pages. Nie ma service workera, trybu offline ani pamięci podręcznej danych treningowych.
 - **Supabase:** logowanie, dwie funkcje API i baza. Klucz w `assets/v3.js` jest kluczem publicznym. Ochrona danych zależy od logowania, listy dostępu po stronie serwera i RLS.
+- **Skrót na telefonie:** `manifest.webmanifest` i `assets/icons/`. Adresy są względne, bo strona działa w podkatalogu GitHub Pages. Nie ma service workera, trybu offline ani pamięci podręcznej danych treningowych.
 - **Garmin:** źródło aktywności, plików FIT i danych dziennych. Pobierają je funkcje w Supabase. Frontend nie łączy się z Garminem.
 - **Pamięć przeglądarki:** postęp rozpoczętego treningu jest w `sessionStorage` bieżącej karty. Nie trafia do bazy. Niezapisany raport jest tylko w pamięci strony i znika po jej odświeżeniu.
 
