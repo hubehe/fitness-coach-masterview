@@ -54,7 +54,7 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 | Tryb treningowy | bieg i szybkość etapami, siła seria po serii, historia ćwiczenia, zapis wykonanych serii na koncie (gdy serwer na to pozwala), tekst do skopiowania | instrukcja planu, pamięć karty |
 | Konto | logowanie hasłem, kodem lub linkiem, zmiana hasła, wylogowanie | Supabase Auth |
 
-Instrukcje dla trybu treningowego mają format [APH PLAN V1](docs/training-plan-format.md). Demo korzysta wyłącznie ze zmyślonych danych i nie zawiera planu ani meczów.
+Instrukcje dla trybu treningowego mają format [APH PLAN V1](docs/training-plan-format.md). Demo korzysta wyłącznie ze zmyślonych danych z `assets/v3-demo.js`. Zawiera plan, tryby treningowe, zapisy FIT, mecze i regenerację, a daty liczy od dnia otwarcia. Niczego nie pobiera z serwera ani nie zapisuje na koncie.
 
 ## Rozwój
 

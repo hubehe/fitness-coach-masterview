@@ -36,19 +36,13 @@ import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase
 import {createBody,createManualDraft,describe,isManual,manualFailure,manualForm,readManual,sameDayNote} from './v3-manual.js';
 import {candidateList,canLink,isSession,linkBody,linkCandidates,linkFailure,linkSummary} from './v3-link.js';
 import {createStep,createdStep,doneStep,newSession,releasedSave,saveForm,saveOverview,saveProblem,saveTargets,setsBody,setsStep,settleSave,strengthFailure} from './v3-strength-save.js';
+import {createDemo,demoStorage} from './v3-demo.js';
 import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
  const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
  const base="https://ajleirrusjtxsalisfqq.supabase.co/functions/v1/";
  const key="sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM";
- const demoData=()=>{
-  const daily=Array.from({length:28},(_,i)=>({calendar_date:day(i-27),hrv_last_night_ms:[76,80,74,78,83,84,81][i%7],hrv_weekly_avg_ms:79,hrv_baseline_low_ms:70,hrv_baseline_high_ms:95,hrv_status:"BALANCED",sleep_seconds:[26400,28500,28200,30600,28800,25100,29100][i%7],resting_hr_bpm:[49,48,50,48,47,51,48][i%7]}));
-  const activities=[{garmin_activity_id:101,activity_name:"Przykład · bieg",activity_type:"running",started_at_utc:day(-1)+"T16:30:00Z",duration_s:2520,distance_m:5600,average_hr_bpm:142,training_load:30},{garmin_activity_id:102,activity_name:"Przykład · siła",activity_type:"strength_training",started_at_utc:day(-2)+"T16:00:00Z",duration_s:3600,training_load:26},{garmin_activity_id:103,activity_name:"Przykład · sprint",activity_type:"running",started_at_utc:day(-3)+"T16:00:00Z",duration_s:2700,training_load:52},{garmin_activity_id:104,activity_name:"Przykład · siła",activity_type:"strength_training",started_at_utc:day(-9)+"T16:00:00Z",duration_s:3300,training_load:23}];
-  const sessions=activities.map((a,i)=>({id:"demo"+i,garmin_activity_id:a.garmin_activity_id,session_date:local(a.started_at_utc),session_type:a.activity_type==="strength_training"?"strength":"running",status:"completed",session_rpe:[3,7,5,7][i],user_notes:"Dane przykładowe do prezentacji interfejsu.",source:"demo"}));
-  const sets=[70,67.5].flatMap((w,i)=>[0,1,2].map(n=>({session_id:i?"demo3":"demo1",exercise_name:"Back squat",exercise_order:1,set_number:n+1,load_kg:w,repetitions:4,rpe:7}))).concat([{session_id:"demo1",exercise_name:"Romanian deadlift",exercise_order:2,set_number:1,load_kg:55,repetitions:6,rpe:7},{session_id:"demo1",exercise_name:"Copenhagen plank long lever",exercise_order:3,set_number:1,duration_seconds:25}]);
-  return {data:{daily,activities,sessions,sets,runs:[],imports:[]},meta:{metadata:sessions.map((s,i)=>({...s,kind:["easy","lower","acceleration","lower"][i]})),fit:[],summaries:[],favorites:["Back squat"],classifications:{}}};
- };
  let planOffset=0,planRolling=false,schedule=null,lastPlanFocus=null;
  let workout=null;
  const navigation=createNavigation(history,location);
@@ -56,6 +50,12 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  history.scrollRestoration="manual";
  const workoutProgress=createWorkoutProgress();
  const strengthDrafts=createStrengthDrafts();
+ // Demo ma własne szkice w pamięci i własne zapisy FIT, więc nie sięga do szkiców konta ani do serwera.
+ const demoProgress=createWorkoutProgress(demoStorage),demoStrength=createStrengthDrafts(demoStorage);
+ let demoFit=null;
+ const inDemo=()=>state.phase==="demo";
+ const demoData=()=>{const {data,meta,fit}=createDemo();demoFit=fit;for(const drafts of [demoProgress,demoStrength])drafts.setAccount("demo");return {data,meta};};
+ const progressStore=()=>inDemo()?demoProgress:workoutProgress,strengthStore=()=>inDemo()?demoStrength:strengthDrafts;
  const reportDrafts=createReportDrafts();
  const manualDraft=createManualDraft();
  const dialog=$("accountDialog"),reportDialog=$("reportDialog"),manualDialog=$("manualDialog"),linkDialog=$("linkDialog"),saveDialog=$("saveDialog");
@@ -236,19 +236,18 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  // W Przeglądzie szczegóły dzisiejszych jednostek pokazuje karta Dzisiaj.
  function week(today=day(),compactToday=false){
   const {start,end}=planPeriod(today,false,0);
-  const demo=state.phase==="demo";
   const columns=Array.from({length:7},(_,i)=>{
    const d=day(i,start);
    const {planStatus,entries,activities,otherDayEntries}=scheduleDay(schedule,d);
    const outsideWeek=otherDayEntries.filter(({plan})=>plan.plan_date<start||plan.plan_date>end);
    const items=entries.map(e=>planEntry(e,{compact:compactToday&&d===today})).join("")+
     outsideWeek.map(e=>planEntry(e,{otherDate:true})).join("")+activities.map(r=>activityEntry(r)).join("");
-   const message=!demo&&schedule.available&&planStatus==="empty"?planMessages.empty:!items?"—":"";
+   const message=schedule.available&&planStatus==="empty"?planMessages.empty:!items?"—":"";
    return `<div class="day${d===today?" today":""}" data-date="${d}"><div class="agenda-day">
     <strong>${weekday(d)}</strong><span>${esc(date(d))}${d===today?" · Dziś":""}</span></div>
     ${message?`<p class="small">${message}</p>`:""}${agenda(items)}</div>`;
   });
-  const warning=!demo&&!schedule.available?`<p class="notice">${planMessages.unavailable}. Historia aktywności jest dostępna.</p>`:"";
+  const warning=!schedule.available?`<p class="notice">${planMessages.unavailable}. Historia aktywności jest dostępna.</p>`:"";
   return warning+`<div class="week schedule-week">${columns.join("")}</div>`;
  }
  const planTitle=({plan,status})=>plan.title||(status==="rest"?"Dzień odpoczynku":"Trening bez nazwy");
@@ -301,7 +300,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  function todayCard(today){
   const {planStatus,entries,activities,otherDayEntries}=scheduleDay(schedule,today);
-  const demo=state.phase==="demo";
   const {main,others}=selectToday(entries);
   let lead="";
   if(main)lead=todayUnit(main);
@@ -309,8 +307,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    const {complete,counts}=daySummary(entries);
    lead=`<h2>${complete?"Wykonano wszystkie jednostki":"Podsumowanie dnia"}</h2>
     <p class="small">${counts.map(([status,count])=>`${esc(fulfillmentLabels[status])}: ${fmt(count)}`).join(" · ")}</p>`;
-  }else if(demo)lead='<h2>Dane przykładowe</h2><p class="muted">Plan treningowy jest dostępny po zalogowaniu.</p>';
-  else if(planStatus==="unavailable")lead=`<h2>${planMessages.unavailable}</h2>${state.phase==="refreshing"?"":retryButton}`;
+  }else if(planStatus==="unavailable")lead=`<h2>${planMessages.unavailable}</h2>${state.phase==="refreshing"?"":retryButton}`;
   else lead=`<h2>${planMessages.empty}</h2><div class="today-actions"><a class="workout-link plain" href="#planner">Zobacz plan tygodnia</a></div>`;
   const rest=others.map(todayRow).join("");
   const records=agenda(otherDayEntries.map(e=>planEntry(e,{otherDate:true,report:true})).join("")+
@@ -325,8 +322,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const current=schedule;
   await Promise.all([...$("view").querySelectorAll("a[data-draft]")].map(async link=>{
    const {plan}=current.entries[Number(link.dataset.draft)];
-   const started=await Promise.all([workoutProgress,strengthDrafts].map(store=>isWorkoutStarted(store,plan)));
-   const saved=await savedWorkout(strengthDrafts,plan);
+   const started=await Promise.all([progressStore(),strengthStore()].map(store=>isWorkoutStarted(store,plan)));
+   const saved=await savedWorkout(strengthStore(),plan);
    if(!link.isConnected)return;
    if(started.some(Boolean))link.textContent="Kontynuuj trening";
    if(saved){link.textContent="Pokaż zapisany trening";link.href="#session/"+encodeURIComponent(saved);}
@@ -484,8 +481,9 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const samePlan=["plan_date","slot","kind","title","instructions"].every(key=>workout?.plan[key]===entry?.plan[key]);
   if(workout?.items&&workout.back===back&&entry?.status==="pending"&&samePlan)return refreshHistory();
   const parsed=parsePrescription(entry?.plan.instructions);
-  const stages=state.signedIn?workoutStages(entry,parsed):[];
-  const items=state.signedIn?strengthItems(entry,parsed):[];
+  const open=state.signedIn||inDemo();
+  const stages=open?workoutStages(entry,parsed):[];
+  const items=open?strengthItems(entry,parsed):[];
   workout=null;
   document.body.classList.toggle("workout-mode",stages.length+items.length>0);
   syncAwake();
@@ -502,7 +500,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const hash=location.hash;
   const isCurrent=()=>workout===current&&location.hash===hash;
   $("view").innerHTML=empty("Odczytuję lokalny postęp…");
-  const opening=items.length?strengthDrafts.open(current.plan,items,isCurrent):workoutProgress.open(current.plan,stages.length,isCurrent);
+  const opening=items.length?strengthStore().open(current.plan,items,isCurrent):progressStore().open(current.plan,stages.length,isCurrent);
   void opening.then(progress=>{
    if(!isCurrent()||!progress)return;
    current.progress=progress;
@@ -530,7 +528,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function paintStrength(focusId,behavior="start"){
   const {ui,progress}=workout;
   $("view").innerHTML=strengthView(workout,progress,ui,{
-   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,saving:savingEnabled(),
+   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,saving:savingEnabled(),demo:inDemo(),
   });
   const target=$(focusId);
   target?.focus({preventScroll:true});
@@ -627,7 +625,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const controls='<div class="actions"><button data-action="plan-week" data-value="-1" aria-label="Poprzedni tydzień">←</button><button data-action="plan-current">Dzisiaj</button><button data-action="plan-week" data-value="1" aria-label="Następny tydzień">→</button></div>';
   const switcher='<div class="range" role="group" aria-label="Widok planu"><button data-action="plan-mode" data-value="week" aria-pressed="'+(!planRolling)+'">Tydzień</button><button data-action="plan-mode" data-value="rolling" aria-pressed="'+planRolling+'">Najbliższe 7 dni</button></div>';
   const heading=titleText("Plan treningowy","Zatwierdzony mikrocykl i jego wykonanie.",switcher);
-  if(state.phase==="demo")return heading+box(empty("Zaloguj się, aby zobaczyć swój prywatny plan treningowy."));
   const rangeHeading=`<div class="section-title"><h2>${esc(renderDate(start))} – ${esc(renderDate(end))}</h2>${controls}</div>`;
   if(!schedule.available){
    const retry=state.phase==="refreshing"?"":retryButton;
@@ -1215,13 +1212,13 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   release?.();
  }
  async function loadFit(r){
-  if(!state.signedIn||!r?.fit||!r.a)return;
+  if(!state.signedIn&&!inDemo()||!r?.fit||!r.a)return;
   const {id,name,fit:available}=fitPartFor(r,fitPart),signal=dashboard.signal,current=()=>dashboard.current(signal)&&activeSession===r&&fitPartFor(r,fitPart).id===id;
   if(!available)return;
   try{
    // Trwające i zakończone pobrania są wspólne, więc powrót do tej samej części nie pyta serwera drugi raz.
    if(!fitCache.has(id)){
-    const request=dashboard.api("fitness-dashboard-v3/api?activity="+encodeURIComponent(id));
+    const request=inDemo()?Promise.resolve(demoFit(id)):dashboard.api("fitness-dashboard-v3/api?activity="+encodeURIComponent(id));
     fitCache.set(id,request);
     request.catch(()=>{if(fitCache.get(id)===request)fitCache.delete(id);});
    }
@@ -1253,6 +1250,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   compared=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
   comparedWeeks={};
+  demoFit=null;for(const drafts of [demoProgress,demoStrength])drafts.setAccount(null);
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   $("freshnessDialog").close();$("freshnessView").replaceChildren();
