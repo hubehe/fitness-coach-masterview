@@ -360,6 +360,23 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .set-list .table th{padding:6px 10px 6px 0}
 .set-list .table th,.set-list .table td{width:25%}
 .set-list .table th:first-child,.set-list .table td:first-child{width:15%}
+.plan-sets{display:grid;gap:22px 32px;margin-top:16px}
+.plan-sets>*{min-width:0}
+.plan-sets h3,.plan-sets td,.plan-side,.plan-text{overflow-wrap:anywhere}
+.plan-sets h4{margin:0 0 6px;font-size:13px;color:var(--muted)}
+.plan-sets small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.plan-table{table-layout:fixed}
+.plan-table th,.plan-table td{padding:8px 10px 8px 0;font-size:15px;white-space:normal}
+.plan-table thead th{font-size:13px}
+.plan-table tbody th{color:var(--text);text-align:left;vertical-align:top}
+.plan-table th:first-child{width:60px}
+.plan-table tbody tr:last-child th{border-bottom:0}
+.plan-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:8px}
+.plan-side{margin:0 0 8px;padding:0;list-style:none;font-size:15px}
+.plan-side li{padding:7px 0;border-top:1px solid var(--line)}
+.plan-side li>.small{display:block}
+.plan-text{white-space:pre-wrap;font-size:14px}
+@media(min-width:1050px){.plan-sets:has(>:nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 .detail-kind summary{cursor:pointer;min-height:44px;padding:10px 0;overflow-wrap:anywhere}
 .detail-kind{padding-top:8px;padding-bottom:8px}
 .detail-head+.detail-kind{margin-top:18px}
