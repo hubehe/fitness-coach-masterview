@@ -41,6 +41,7 @@ export const matchPeriods = [[90, '90 dni'], [180, '6 mies.'], [365, 'Rok'], [wh
 export const matchDefaults = { period: 365, from: '', to: '', role: 'all', search: '' };
 export const noRole = 'Brak roli w danych';
 const roleOrder = [...new Set(roles.values())];
+export { roleOrder as knownRoles };
 
 const roleOf = ({ parts }) => matchRole(parts[0]) || noRole;
 
@@ -82,6 +83,7 @@ const shown = {
   maxHr: ['Maks. HR', value => value === null ? '—' : `${fmt(value)} bpm`],
   load: ['Obciążenie Garmin', value => fmt(value, 1)],
 };
+export { shown as matchFields };
 const fields = Object.entries({ duration: 'duration_s', distance: 'distance_m', hr: 'average_hr_bpm', maxHr: 'max_hr_bpm', load: 'training_load' });
 const garminValues = activity => Object.fromEntries(fields.map(([name, field]) => [name, num(activity[field])]));
 

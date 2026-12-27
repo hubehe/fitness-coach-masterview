@@ -26,6 +26,7 @@ import {volume} from './v3-analytics.js';
 import {pairView} from './v3-week-compare.js';
 import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
 import {filterMatches,isMatchFiltered,matchDefaults,matchPeriods,matchPortion,matchReport,matchRoles,matchView,meetings,orderUnknown} from './v3-matches.js';
+import {matchPair,matchPairDefaults,matchPairView} from './v3-match-pair.js';
 import {resultSummary,setColumns} from './v3-sets.js';
 import {comparisonView} from './v3-exercise-compare.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
@@ -857,6 +858,21 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    +(latest?'<p class="chart-caption">Czas aktywności pochodzi z zegarka lub raportu i nie jest oficjalnym czasem meczu. „—” oznacza brak pomiaru.</p>':"");
  }
  const matchCoverage=({range})=>range.error?"":historyBox("matches-history",journalFrom(range))+coverageNote(["activities","sessions"],journalFrom(range));
+ let comparedMatches={...matchPairDefaults};
+ $("view").addEventListener("change",ev=>{if("matchPair" in ev.target.dataset)chooseMatches(ev.target.id);});
+ const matchPairBody=({range,found,all})=>range.error?"":matchPairView(found,comparedMatches,{planTitle:planTitleOf,href:sessionHref,count:all.length});
+ function chooseMatches(id){
+  comparedMatches={...comparedMatches,picks:[0,1].map(i=>{const [option]=$("matchPair"+i).selectedOptions;return option?.value?{key:option.value,date:option.dataset.date}:null;})};
+  paintMatches();
+  $(id).focus({preventScroll:true});
+ }
+ // Otwarcie zapamiętuje pokazaną parę, więc późniejszy filtr nie podmieni jej po cichu.
+ function toggleMatchPair(){
+  const picks=comparedMatches.picks.some(Boolean)?comparedMatches.picks:matchPair(matchResult().found).map(m=>m&&{key:m.key,date:m.date});
+  comparedMatches={open:!comparedMatches.open,picks:picks.every(Boolean)?picks:[null,null]};
+  paintMatches();
+  $("view").querySelector("[data-action=match-pair]").focus({preventScroll:true});
+ }
  // Pola filtrów zostają na miejscu, więc wyszukiwanie nie traci fokusu ani klawiatury telefonu.
  function paintMatches(){
   const result=matchResult(),roles=matchRoles(result.all,matchFilter.role),roleField=$("matchRole");
@@ -871,6 +887,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   status.classList.toggle("warn",Boolean(result.range.error));
   $("match-clear").hidden=!isMatchFiltered(matchFilter);
   $("match-coverage").innerHTML=matchCoverage(result);
+  $("match-pair").innerHTML=matchPairBody(result);
   $("match-list").innerHTML=matchList(result);
  }
  function changeMatches(change){
@@ -890,6 +907,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
      <div class="journal-dates" id="match-dates"${matchFilter.period===customPeriod?"":" hidden"}>${dateField("from","Od")}${dateField("to","Do")}</div></div>
     <div class="journal-summary"><p id="match-status" role="status" tabindex="-1"${error?' class="warn"':""}>${esc(matchStatus(result))}</p><button class="plain" id="match-clear" data-action="matches-clear"${isMatchFiltered(matchFilter)?"":" hidden"}>Wyczyść filtry</button></div>
     <div id="match-coverage">${matchCoverage(result)}</div>
+    <div id="match-pair">${matchPairBody(result)}</div>
     <div id="match-list">${matchList(result)}</div>`))
    +section("Testy sędziowskie",box(`<div class="readout"><div><small>Sprint</small><strong>6 × 40 m</strong><small>Wyniki pomiarowe nieuzupełnione</small></div><div><small>Interwały</small><strong>48 × 75 m</strong><small>15 s biegu / 18 s marszu na 25 m · protokół roboczy</small></div></div><p class="small">Nie wyliczamy oficjalnych czasów sprintów z chwilowych odczytów GPS. Rejestracja poszczególnych prób i konfiguracja norm zaliczenia należą do kolejnego etapu.</p>`));
  }
@@ -1249,6 +1267,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   comparedRuns=[null,null];
   data=null;meta=null;rows=[];activeSession=null;
   speedDays=90;listCounts={};matchFilter={...matchDefaults};
+  comparedMatches={...matchPairDefaults};
   fitCache.clear();fitState=null;fitChoice=null;fitPart="";missingExercise="";pressed=null;loadedAt=null;wantedSession="";
   compared=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
@@ -1378,7 +1397,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   running:[()=>({chartPicks,runDays,band,listCounts,comparedRuns}),v=>{({chartPicks,runDays,band,listCounts,comparedRuns}=v);}],
   speed:[()=>({speedDays,listCounts}),v=>{({speedDays,listCounts}=v);}],
   recovery:[()=>({chartPicks,recDays}),v=>{({chartPicks,recDays}=v);}],
-  referee:[()=>({matchCount,matchFilter}),v=>{({matchCount,matchFilter}=v);}],
+  referee:[()=>({matchCount,matchFilter,comparedMatches}),v=>{({matchCount,matchFilter,comparedMatches}=v);}],
   planner:[()=>({planOffset,planRolling}),v=>{({planOffset,planRolling}=v);}],
  };
  // Ta sama sesja może mieć link w wykresie, tabeli i historii. Każde z tych miejsc jest osobne.
@@ -1945,6 +1964,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    changeMatches(action==="matches-clear"?{...matchDefaults}:{period:wholeHistory,from:"",to:""});
    return $("match-status").focus({preventScroll:true});
   }
+  if(action==="match-pair")return toggleMatchPair();
   if(action==="match-more"){const seen=matchCount;matchCount+=matchPortion;render();return $("view").querySelectorAll(".match")[seen]?.querySelector("a").focus({preventScroll:true});}
   if(action==="history-retry"){dashboard.history.retry();return render();}
   if(action==="history-search"){wantedSession=location.hash;return render();}
