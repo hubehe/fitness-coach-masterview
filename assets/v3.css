@@ -376,6 +376,9 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .dialog .message:empty{display:none}
 .dialog .message.done{color:var(--accent)}
 .dialog details p,.dialog details>button{margin-top:10px}
+/* Instrukcja tylko na telefonie i tylko poza dodanym już skrótem */
+.install-help{display:none}
+@media(pointer:coarse) and (display-mode:browser){.install-help{display:block}}
 .account-email{margin:14px 0 16px;font-weight:600;overflow-wrap:anywhere}
 #accountEmail[hidden]+#setPassword{margin-top:16px}
 .account-exit{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
