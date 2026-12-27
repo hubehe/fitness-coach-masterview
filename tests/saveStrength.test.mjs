@@ -4,7 +4,7 @@ import { parsePrescription } from '../assets/v3-prescription.js';
 import { sessions } from '../assets/v3-model.js';
 import { boundSave, createStrengthDrafts, readInput, strengthItems, strengthReport } from '../assets/v3-strength.js';
 import { strengthView } from '../assets/v3-strength-view.js';
-import { createStep, createdStep, doneStep, newSession, releasedSave, saveForm, saveOverview, saveProblem, saveTargets, setsBody, setsStep, settleSave, strengthFailure } from '../assets/v3-strength-save.js';
+import { createStep, createdStep, doneStep, firstChoice, newSession, otherChoice, releasedSave, saveForm, saveOverview, saveProblem, saveTargets, setsBody, setsStep, settleSave, strengthFailure } from '../assets/v3-strength-save.js';
 import { isWorkoutStarted, savedWorkout } from '../assets/v3-workout.js';
 
 const today = '2026-12-27', id = n => `00000000-0000-4000-7000-${String(n).padStart(12, '0')}`;
@@ -195,6 +195,24 @@ test('odmowa zwalnia cel tylko wtedy, gdy żadna wcześniejsza próba nie jest n
     assert.equal(settleSave(attempt, fail('inny', status), attempt), attempt);
   }
   for (const status of [408, 429, 500, 503]) assert.equal(settleSave(attempt, fail('inny', status), null), attempt);
+});
+
+test('wybór innego treningu pomija ten z odmową i nie odblokowuje szkicu przed wysłaniem', async () => {
+  const context = shared(), d = await draft(unit(squat), context); d.act('confirm');
+  const { sets } = d.overview(), conflict = { ...setsStep(id(9), { target: other, session }, sets), conflict: true };
+  d.act('saving', conflict);
+  const row = (target, saved = []) => ({ s: { id: target.slice(2) }, sets: saved }), free = row(`s:${id(8)}`), full = row(`s:${id(7)}`, [{}]);
+  const choice = otherChoice(d.handle.state.save, [row(other), free, full]);
+  assert.deepEqual(choice, { save: releasedSave(conflict), targets: [free, full] });
+  assert.equal(boundSave(choice.save), null);
+  assert.deepEqual([firstChoice([free, full]), firstChoice([full]), firstChoice([])], ['', 'new', 'new']);
+  // Rezygnacja: także po odświeżeniu szkic nadal wskazuje poprzednią próbę.
+  const again = await draft(unit(squat), context); again.act('undo');
+  assert.deepEqual([again.handle.state.save, again.overview().sets], [{ ...conflict, done: false }, sets]);
+  // Wysłanie do innego treningu wiąże szkic z nowym celem, a zgubiona odpowiedź znów go blokuje.
+  const next = setsStep(choice.save.id, { target: `s:${id(8)}`, session }, sets);
+  again.act('saving', settleSave(next, unknown, choice.save));
+  assert.deepEqual(boundSave(again.handle.state.save), { target: `s:${id(8)}`, session, made: false });
 });
 
 test('zmiana planu nie gubi niepewnej próby ani wysłanych serii', async () => {
