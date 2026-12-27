@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
-import { detailSections, fitPartFor, fitParts, halvesNote, partNames, readFragment, recordedExercises } from '../assets/v3-detail.js';
+import { detailSections, fitPartFor, fitParts, halvesNote, neighbourLap, partNames, readFragment, recordedExercises } from '../assets/v3-detail.js';
 
 const row = (group, extra = {}) => ({ group, kind: group, a: {}, sets: [], ...extra });
 const set = (exercise_name, exercise_order, set_number, extra = {}) => ({ exercise_name, exercise_order, set_number, ...extra });
@@ -94,4 +94,10 @@ test('nieprawidłowy fragment jest odrzucony z powodem przy właściwym polu', (
   assert.deepEqual(errors('0:00', '20:01'), { from: '', to: 'Okrążenie trwa 20:00.' });
   assert.equal(errors('25:00', '26:00').from, 'Okrążenie trwa 20:00.');
   for (const text of ['5', '5,5', '5:60', '-1:00', '1:2:3', 'abc', '5:0x']) assert.equal(errors(text, '10:00').from, 'Wpisz minuty i sekundy, np. 5:00.');
+});
+
+test('sąsiednie okrążenie istnieje tylko w zapisie', () => {
+  const laps = [{}, { invalid: true }, {}];
+  assert.deepEqual([neighbourLap(laps, 0, 1), neighbourLap(laps, 1, 1), neighbourLap(laps, 2, -1)], [1, 2, 1]);
+  assert.deepEqual([neighbourLap(laps, 0, -1), neighbourLap(laps, 2, 1), neighbourLap([{}], 0, 1)], [null, null, null]);
 });

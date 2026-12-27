@@ -50,6 +50,9 @@ export function recordedExercises(sets) {
 
 export const lapLength = lap => lap ? Math.max(0, Math.floor((lap.end - lap.start) / 1000)) : 0;
 
+// Sąsiednie okrążenie z zapisu. Przed pierwszym i za ostatnim nie ma dokąd przejść.
+export const neighbourLap = (laps, index, step) => laps[index + step] ? index + step : null;
+
 // Czas wpisany jako minuty i sekundy. Kropka i przecinek zastępują dwukropek, którego brakuje na klawiaturze liczbowej.
 function clockSeconds(text) {
   const [, minutes, seconds] = /^(\d{1,3})[:.,]([0-5]\d)$/.exec(String(text).trim()) ?? [];
