@@ -45,7 +45,7 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 | Postępy → Bieganie | ostatni spokojny bieg, tempo przy podobnym tętnie | aktywności, podsumowania FIT |
 | Postępy → Szybkość | sprinty i technika | aktywności, FIT |
 | Postępy → Regeneracja | sen, HRV, tętno spoczynkowe | dane dzienne |
-| Postępy → Analityka | tydzień do tygodnia, objętość z 28 dni, stan źródeł | aktywności, raporty |
+| Postępy → Analityka | tydzień do tygodnia, porównanie dwóch tygodni, objętość z 28 dni, stan źródeł | aktywności, raporty |
 | Sędzia | obciążenie meczów, protokoły testów | aktywności, raporty |
 | Szczegóły sesji | wynik zależny od rodzaju, raport i jego formularz, rodzaj sesji | wszystkie powyższe |
 | Analiza FIT | okrążenia, wybrany fragment, próbki tętna | plik FIT jednej aktywności |

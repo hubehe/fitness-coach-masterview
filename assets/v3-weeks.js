@@ -29,16 +29,16 @@ export function weeklyVolume(rows, count, { data = null, today = day() } = {}) {
 
 const known = { count: 'count', duration: 'timed', load: 'loaded' };
 // Tydzień bez pobranych sesji to brak danych, a nie zerowy wynik.
-const valueOf = (item, metric) => item.count ? num(item[metric]) : null;
-const textOf = (item, metric) => {
+export const valueOf = (item, metric) => item.count ? num(item[metric]) : null;
+export const textOf = (item, metric) => {
   const value = valueOf(item, metric);
   return value === null ? '—' : metric === 'count' ? fmt(value) : metric === 'duration' ? formatDuration(value) : fmt(value, 1);
 };
-const isPartly = (item, metric) => item.count > 0 && item[known[metric]] < item.count;
-const measuredIn = (item, metric) => `${fmt(item[known[metric]])} z ${fmt(item.count)} sesji`;
-const span = ({ from, to }) => `${shortDate(from)}${from.slice(0, 4) === to.slice(0, 4) ? '' : `.${from.slice(0, 4)}`}–${shortDate(to)}.${to.slice(0, 4)}`;
+export const isPartly = (item, metric) => item.count > 0 && item[known[metric]] < item.count;
+export const measuredIn = (item, metric) => `${fmt(item[known[metric]])} z ${fmt(item.count)} sesji`;
+export const span = ({ from, to }) => `${shortDate(from)}${from.slice(0, 4) === to.slice(0, 4) ? '' : `.${from.slice(0, 4)}`}–${shortDate(to)}.${to.slice(0, 4)}`;
 const oldestText = { activities: 'aktywności Garmin', sessions: 'raporty' };
-const missingText = ({ missing }) => `Dane mogą być niepełne: ${missing.map(({ key, oldest }) => `pobrane ${oldestText[key]} zaczynają się ${shortDate(oldest)}.${oldest.slice(0, 4)}`).join(', ')}.`;
+export const missingText = ({ missing }) => `Dane mogą być niepełne: ${missing.map(({ key, oldest }) => `pobrane ${oldestText[key]} zaczynają się ${shortDate(oldest)}.${oldest.slice(0, 4)}`).join(', ')}.`;
 
 const position = (weeks, pick) => {
   const found = pick ? weeks.findIndex(week => week.from === pick.key) : -1;
