@@ -3,6 +3,7 @@ import {types,num,fmt,mean,sum,time as formatClock,pace,sleep,date,day,local,inR
 import {createDashboard,canEditPreferences,hasClassificationSources,classifiedCount} from './v3-state.js';
 import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,activityStatusLabel,hrvStatusLabel} from './v3-format.js';
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
+import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
 import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
@@ -1037,6 +1038,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
+  $("freshnessDialog").close();$("freshnessView").replaceChildren();
   if(dialog.open)dialog.close();
   sentReports.clear();closeReport();
   $("loginForm").reset();clearAccountForms();
@@ -1079,6 +1081,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   $("account").textContent=signedIn?"Konto":"Zaloguj się";
   // Także przy zamkniętym oknie, aby po wylogowaniu nie został w nim adres konta.
   paintAccount();
+  $("freshness").hidden=!data;
+  paintFreshness();
   $("view").setAttribute("aria-busy",String(busy));
   const banner=$("banner");
   const rt=route();
@@ -1142,6 +1146,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   paint();
   release?.();
   settleView();
+  paintFreshness();
  }
  // Każdy moduł przywraca wyłącznie własne ustawienia.
  const viewSettings={
@@ -1479,6 +1484,19 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(returning&&Math.abs(window.scrollY-(returning.position??window.scrollY))>2)returning=null;
  },{passive:true});
  $("refresh").addEventListener("click",()=>dashboard.load());
+ // Panel istnieje tylko, gdy jest otwarty. Ponowne rysowanie nie gubi miejsca ani fokusu.
+ function paintFreshness(){
+  if(!$("freshnessDialog").open)return;
+  const refreshing=document.activeElement?.closest("#freshnessView button");
+  $("freshnessView").innerHTML=freshnessView(state,dashboard.history.status,{formatTime:stamp,formatDate:renderDate});
+  if(refreshing)$("freshnessView").querySelector("button")?.focus({preventScroll:true});
+ }
+ $("freshness").addEventListener("click",()=>{$("freshnessDialog").showModal();paintFreshness();});
+ $("closeFreshness").addEventListener("click",()=>$("freshnessDialog").close());
+ $("freshnessDialog").addEventListener("close",()=>$("freshnessView").replaceChildren());
+ $("freshnessView").addEventListener("click",ev=>{
+  if(ev.target.closest('[data-action="refresh-data"]')&&state.phase!=="refreshing")dashboard.load();
+ });
  $("banner").addEventListener("click",ev=>{
   if(ev.target.closest('[data-action="retry"]'))dashboard.load();
  });

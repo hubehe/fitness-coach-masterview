@@ -50,7 +50,7 @@ To jedyne zapisy wykonywane przez aplikację. Raport nie tworzy ani nie zmienia 
 | `sets` | `session_id`, `exercise_name`, `exercise_order`, `set_number`, `load_kg`, `repetitions`, `duration_seconds`, `rpe`, `reported_notes` | Siła i moc, szczegóły, tryb siłowy |
 | `runs` | `session_id`, `duration_seconds`, `distance_m`, `effort_category` | biegi i mecze z raportu |
 | `daily` | `calendar_date`, `sleep_seconds`, `hrv_last_night_ms`, `hrv_weekly_avg_ms`, `hrv_baseline_low_ms`, `hrv_baseline_high_ms`, `hrv_status`, `resting_hr_bpm` | Dziś, Regeneracja |
-| `imports` | `status`, `finished_at` | Analityka, „Źródła i ograniczenia” |
+| `imports` | `status`, `started_at`, `finished_at`, `resources_succeeded`, `resources_failed` | Analityka, „Źródła i ograniczenia”, oraz panel „Aktualność danych” |
 | `metadata` | `id`, `kind` | rodzaj sesji |
 | `classifications` | klucz `g:<aktywność>` lub `s:<raport>` → rodzaj sesji | wszystkie widoki |
 | `fit` | `garmin_activity_id` | informacja, że plik FIT istnieje |

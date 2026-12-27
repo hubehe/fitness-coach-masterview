@@ -41,6 +41,7 @@ const countForms = {
   recordedSet: ['zapisana seria', 'zapisane serie', 'zapisanych serii'],
   day: ['dzień', 'dni', 'dni'],
   lap: ['okrążenie', 'okrążenia', 'okrążeń'],
+  entry: ['wpis', 'wpisy', 'wpisów'],
   record: ['rekord', 'rekordy', 'rekordów'],
   summary: ['podsumowanie', 'podsumowania', 'podsumowań'],
   paragraph: ['akapit', 'akapity', 'akapitów'],
