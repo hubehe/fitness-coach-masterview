@@ -35,6 +35,7 @@ import {comparisonView} from './v3-exercise-compare.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
+import {sessionMark,statusLabels,statusMark} from './v3-status.js';
 import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
 import {createBody,createManualDraft,describe,isManual,manualFailure,manualForm,readManual,sameDayNote} from './v3-manual.js';
@@ -194,10 +195,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  const historyBox=(id,from)=>`<div class="history-state" id="${id}" role="status">${historyLine(from)}</div>`;
  const retryButton='<button data-action="retry">Spróbuj ponownie</button>';
- const fulfillmentLabels={
-  completed:"Wykonano w całości",partial:"Wykonano częściowo",pending:"Do wykonania",
-  unconfirmed:"Brak potwierdzenia",uncertain:"Realizacja nieustalona",cancelled:"Odwołano",rest:"Odpoczynek",
- };
  const confirmedReport=session=>["completed","partial"].includes(session?.s?.status);
  // Zapis działa tylko na prywatnych danych i na serwerze, który go obsługuje.
  const reportsEnabled=()=>state.signedIn&&data?.capabilities?.reports===1;
@@ -219,19 +216,18 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function planEntry(entry,{selection=false,selected=false,otherDate=false,compact=false,report=false}={}){
   const {plan,status}=entry;
   const href=planHref(plan,schedule.entries);
-  const title=plan.title||fulfillmentLabels[status];
+  const title=planTitle(entry);
   const info=compact?"":[plan.duration_label,plan.intensity].filter(Boolean).map(esc).join(" · ");
   const control=selection?`<button data-action="plan-select" data-value="${esc(href)}" aria-pressed="${selected}">${esc(title)}</button>`:
    `<a class="agenda-title" href="${esc(href)}" aria-label="${esc("Plan · "+title)}">${esc(title)}</a>`;
-  return `<li class="agenda-item"><span class="agenda-status">${esc(fulfillmentLabels[status])}</span>${control}
+  return `<li class="agenda-item">${statusMark(status)}${control}
    ${otherDate?`<span class="small">Plan z ${esc(date(plan.plan_date))}</span>`:""}
    ${info?`<span class="small">${info}</span>`:""}${compact?"":reportLink(entry)}${report?settledReport(entry):""}</li>`;
  }
  // Tylko jednoznacznie powiązany i wykonany trening.
  const settledReport=({status,session})=>["completed","partial"].includes(status)&&confirmedReport(session)?reportButton(session):"";
  function activityEntry(r,showDuration=false){
-  const status=activityStatusLabel(r);
-  return `<li class="agenda-item"><span class="agenda-status">${esc(status)}</span>
+  return `<li class="agenda-item">${sessionMark(r.s,activityStatusLabel(r))}
    <a class="agenda-title" href="#session/${encodeURIComponent(r.key)}">${esc(r.a?.activity_name||r.name)}</a>
    ${showDuration&&r.duration!==null?`<span class="small">${r.group==="strength"?esc(formatDuration(r.duration)):scopeLines(r,false).join("")}</span>`:""}${showDuration?reportButton(r):""}</li>`;
  }
@@ -254,7 +250,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return warning+`<div class="week schedule-week">${columns.join("")}</div>`;
  }
  const planTitle=({plan,status})=>plan.title||(status==="rest"?"Dzień odpoczynku":"Trening bez nazwy");
- const statusTag=status=>`<span class="agenda-status status-${status}">${esc(fulfillmentLabels[status])}</span>`;
  function planAttributes(plan){
   const attributes=[
    ["Przewidywany czas",plan.duration_label],["Miejsce",plan.location],["Intensywność",plan.intensity],
@@ -289,7 +284,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const {plan,status}=entry;
   const parsed=parsePrescription(plan.instructions);
   const instructions=status==="rest"?prescriptionView(parsed).content:"";
-  return `<article class="today-unit" data-status="${status}">${statusTag(status)}
+  return `<article class="today-unit" data-status="${status}">${statusMark(status)}
    <h2>${esc(planTitle(entry))}</h2>${planAttributes(plan)}
    ${["cancelled","rest"].includes(status)?"":todayPriority(priorityText(parsed))}
    ${instructions?`<details class="workout-notes"><summary>Instrukcje trenera</summary>${instructions}</details>`:""}
@@ -297,7 +292,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    ${reportsEnabled()&&!entry.session&&["pending","unconfirmed"].includes(status)?'<p class="small">Raport dodasz, gdy trening pojawi się tu po synchronizacji z Garminem.'+(manualEnabled()?' Trening bez zegarka <a href="#training">dodasz w Dzienniku</a>.':"")+"</p>":""}</article>`;
  }
  function todayRow(entry){
-  return `<li class="today-row" data-status="${entry.status}"><div>${statusTag(entry.status)}
+  return `<li class="today-row" data-status="${entry.status}"><div>${statusMark(entry.status)}
    <strong>${esc(planTitle(entry))}</strong>${entry.plan.duration_label?` <span class="small">${esc(entry.plan.duration_label)}</span>`:""}</div>
    ${todayActions(entry,parsePrescription(entry.plan.instructions))}</li>`;
  }
@@ -309,7 +304,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   else if(entries.length){
    const {complete,counts}=daySummary(entries);
    lead=`<h2>${complete?"Wykonano wszystkie jednostki":"Podsumowanie dnia"}</h2>
-    <p class="small">${counts.map(([status,count])=>`${esc(fulfillmentLabels[status])}: ${fmt(count)}`).join(" · ")}</p>`;
+    <p class="status-counts">${counts.map(([status,count])=>statusMark(status,`${statusLabels[status]}: ${fmt(count)}`)).join("")}</p>`;
   }else if(planStatus==="unavailable")lead=`<h2>${planMessages.unavailable}</h2>${state.phase==="refreshing"?"":retryButton}`;
   else lead=`<h2>${planMessages.empty}</h2><div class="today-actions"><a class="workout-link plain" href="#planner">Zobacz plan tygodnia</a></div>`;
   const rest=others.map(todayRow).join("");
@@ -350,15 +345,14 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function planSummary(totals){
   if(!totals)return "";
   const measures=[
-   ["Zaplanowano",totals.planned],["Wykonano w całości",totals.completed],
-   ["Wykonano częściowo",totals.partial],["Do wykonania",totals.pending],
-   ["Brak potwierdzenia",totals.unconfirmed],
+   ["W planie",totals.planned],
+   ...["completed","partial","pending","unconfirmed"].map(status=>[statusMark(status),totals[status]]),
   ];
   const renderTotal=([label,value],i)=>`<div><dt>${label}</dt><dd>${value||!totals.uncertain||i===0?fmt(value):"—"}</dd></div>`;
   const incomplete=totals.uncertain?
-   `<p class="small">Realizacja nieustalona · ${formatCount(totals.uncertain,"session")}. Pozostałe wartości obejmują dostępne dane.</p>`:"";
+   `<p class="small">${statusMark("uncertain")} · ${formatCount(totals.uncertain,"session")}. Pozostałe wartości obejmują dostępne dane.</p>`:"";
   return box(`<dl class="plan-totals" aria-label="Realizacja planu">${measures.map(renderTotal).join("")}</dl>
-   ${incomplete}${totals.restDays?`<p class="small">Odpoczynek · ${formatCount(totals.restDays,"day")}</p>`:""}`);
+   ${incomplete}${totals.restDays?`<p class="small">${statusMark("rest")} · ${formatCount(totals.restDays,"day")}</p>`:""}`);
  }
  function prescriptionText(text,className="prescription-text"){
   // Unikamy normalizacji CR przez parser HTML również w oryginalnym tekście.
@@ -397,8 +391,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const prescription=prescriptionView(parsed);
   const workoutLink=workoutHref(entry,parsed);
   return `<article class="plan-detail"><header class="prescription-header">
-   <p class="eyebrow"><time datetime="${esc(plan.plan_date)}">${esc(renderDate(plan.plan_date))}</time> · ${esc(fulfillmentLabels[status])}</p>
-   <h3>${esc(plan.title||fulfillmentLabels[status])}</h3>
+   <p class="plan-when"><time datetime="${esc(plan.plan_date)}">${weekday(plan.plan_date)}, ${esc(renderDate(plan.plan_date))}</time>${statusMark(status)}</p>
+   <h3>${esc(planTitle(entry))}</h3>
    ${prescription.hasPriority?'<button type="button" class="plain prescription-priority-jump" data-action="plan-priority">Przejdź do priorytetu</button>':""}${metadata}
    ${workoutLink?`<a class="workout-link primary" href="${esc(workoutLink)}">Tryb treningowy</a>`:""}</header>
    ${prescription.content}

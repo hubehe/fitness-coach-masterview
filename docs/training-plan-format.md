@@ -79,7 +79,7 @@ Jeżeli zapis serii jest niejednoznaczny, aplikacja pokazuje całe ćwiczenie ja
 
 ## Tryb treningowy
 
-Przycisk „Tryb treningowy” pojawia się na karcie jednostki „Do wykonania”, jeśli jej rodzaj to `easy`, `tempo`, `intervals`, `recovery`, `acceleration`, `sprints`, `cod` lub `test`, a instrukcja V1 zawiera co najmniej jeden etap. Każda niepusta rozgrzewka, część główna lub sekcja schłodzenia to osobny etap. Powtórzone bloki mają osobne numery i zachowują kolejność. Zapis „4 × 3 min” pozostaje instrukcją jednego etapu.
+Przycisk „Tryb treningowy” pojawia się na karcie jednostki o statusie „Zaplanowano”, jeśli jej rodzaj to `easy`, `tempo`, `intervals`, `recovery`, `acceleration`, `sprints`, `cod` lub `test`, a instrukcja V1 zawiera co najmniej jeden etap. Każda niepusta rozgrzewka, część główna lub sekcja schłodzenia to osobny etap. Powtórzone bloki mają osobne numery i zachowują kolejność. Zapis „4 × 3 min” pozostaje instrukcją jednego etapu.
 
 Lista etapów pokazuje pierwszy niepusty wiersz instrukcji każdego etapu. Dłuższy wiersz może być wizualnie skrócony. Po wybraniu etapu widać jego pełną instrukcję.
 
