@@ -27,6 +27,7 @@ import {pairView} from './v3-week-compare.js';
 import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
 import {filterMatches,isMatchFiltered,matchDefaults,matchPeriods,matchPortion,matchReport,matchRoles,matchView,meetings,orderUnknown} from './v3-matches.js';
 import {resultSummary,setColumns} from './v3-sets.js';
+import {pairDefaults,pairModes,runPairView} from './v3-run-pair.js';
 import {comparisonView} from './v3-exercise-compare.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
@@ -804,6 +805,14 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   comparedRuns=[0,1].map(i=>{const key=$("compareRun"+i).value;return {key,date:rows.find(r=>r.key===key)?.date};});
   render();
  }
+ let runPair={...pairDefaults};
+ $("view").addEventListener("change",ev=>{if("runPair" in ev.target.dataset)chooseRunPair();});
+ const runPairBody=from=>runPairView(rows.filter(r=>r.date>=from&&r.date<=day()),runPair,{meta:fitMeta(),modes:range("runPair",pairModes,runPair.mode,"Zakres porównania"),link:r=>link(r,"Szczegóły →"),
+  none:loadingPrefix(from)?"Trwa pobieranie danych z tego okresu.":classificationPartial()?classificationMessage:""});
+ function chooseRunPair(){
+  runPair={...runPair,picks:[0,1].map(i=>{const key=$("runPair"+i).value;return {key,date:rows.find(r=>r.key===key)?.date};})};
+  render();
+ }
  function running(){
   const from=since(runDays);
   dashboard.history.want(from);
@@ -820,6 +829,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return titleText("Bieganie i wydolność","Baza tlenowa i porównania przy podobnym HR. Sprinty i mecze analizowane osobno.",range("running",longRanges,runDays))+historyBox("running-history",from)
    +metrics([["Spokojne biegi",categoryCount(e.length),"",classificationPartial()?classificationMessage:loadingPrefix(from)?"Dotąd pobrane":"Tylko sklasyfikowane sesje"],[lapLabel+" · czas",last?formatSegmentDuration(last.seconds):"—","",about(last&&lapRole(latest.run.summary))],[lapLabel+" · średnie HR",fmt(last?.hr),num(last?.hr)===null?"":"bpm",about(last&&lapRole(latest.run.summary))],["Próbki w zakresie 130–145 bpm",share?fmt(share.percent)+"%":"—","",about(share?share.count+" · podsumowanie FIT":noSamples(t))]])
    +section("Tempo przy porównywalnym tętnie",box(classificationNotice()+`<div class="filters"><label for="hrBand">Zakres HR</label><select id="hrBand">${[120,125,130,135,140,145,150,155,160].map(n=>`<option value="${n}" ${band===n?"selected":""}>${n}–${n+4} bpm</option>`).join("")}</select><span class="small">${summariesUnavailable?"Odczyt podsumowań FIT niepełny":formatCount(classifiedCount(meta,qualified.length),"qualifyingSession")}</span></div><p class="small">Wykres i tabela: gotowe podsumowanie FIT, próbki biegu z podanego okrążenia, HR ${band}–${band+4} bpm.</p>${qualified.length>=2?chart("running",p,{title:"Tempo przy porównywalnym HR",unit:"pace",reverse:true}):empty("Trend i porównanie wymagają co najmniej dwóch sesji z ≥60 próbkami w wybranym zakresie.")}${compareView(p)}${coverageNote(["activities","sessions","summaries"],from)}${analysisNote(e)}${comp}<p class="chart-caption">Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Metoda v3.1: Dla spokojnych biegów uwzględniamy wybrane okrążenie po pominięciu pierwszych 5 minut, przy prędkości 1,5–5,5 m/s i kadencji 120–220 kroków/min. Średnia prędkość przeliczona na tempo. Dopasowanie odcinka może być kandydatem, nie ręcznym potwierdzeniem. Warunki, teren i czujnik tętna wpływają na wynik.</p>`))
+   +section("Porównaj treningi",box(runPairBody(from)))
    +`<div class="section layout"><section><div class="section-title"><h2>Ostatni spokojny bieg</h2></div>${box(latestRunCard(latest))}</section><section><div class="section-title"><h2>Progi i strefy HR</h2></div>${box(`<div class="readout"><div><small>Orientacyjny cel spokojnego biegu</small><strong>130–145</strong><small>bpm</small></div><div><small>LT1 / VT1</small><strong>—</strong><small>Brak testu</small></div><div><small>LT2 / VT2</small><strong>—</strong><small>Brak testu</small></div></div><p class="small">Strefa robocza, nie zmierzony próg. Nie wyznaczamy LT1/LT2 automatycznie ze spokojnego biegu.</p>`)}</section></div>`
    +section("Sesje tlenowe",box(longList("running",rs,missingText("biegów",from))+coverageNote(["activities","sessions"],from)));
  }
@@ -1247,6 +1257,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if((data||meta)&&(current.page==="detail"||current.page==="workout"||current.target))history.replaceState(history.state,"",location.pathname+location.search+"#overview");
   navigation.reset();shown=null;openedLink=null;returning=null;
   comparedRuns=[null,null];
+  runPair={...pairDefaults};
   data=null;meta=null;rows=[];activeSession=null;
   speedDays=90;listCounts={};matchFilter={...matchDefaults};
   fitCache.clear();fitState=null;fitChoice=null;fitPart="";missingExercise="";pressed=null;loadedAt=null;wantedSession="";
@@ -1375,7 +1386,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   overview:[()=>({overviewDays}),v=>{({overviewDays}=v);}],
   training:[()=>({journal}),v=>{({journal}=v);}],
   strength:[()=>({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
-  running:[()=>({chartPicks,runDays,band,listCounts,comparedRuns}),v=>{({chartPicks,runDays,band,listCounts,comparedRuns}=v);}],
+  running:[()=>({chartPicks,runDays,band,listCounts,comparedRuns,runPair}),v=>{({chartPicks,runDays,band,listCounts,comparedRuns,runPair}=v);}],
   speed:[()=>({speedDays,listCounts}),v=>{({speedDays,listCounts}=v);}],
   recovery:[()=>({chartPicks,recDays}),v=>{({chartPicks,recDays}=v);}],
   referee:[()=>({matchCount,matchFilter}),v=>{({matchCount,matchFilter}=v);}],
@@ -1934,6 +1945,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
   if(action==="plan-day")return selectPlanLocation("#planner/"+value);
   if(action==="plan-select")return selectPlanLocation(value);
+  if(action==="range"&&target==="runPair")runPair={...runPair,mode:value};
   if(action==="range"){
    if(target==="speed")speedDays=Number(value);
    listCounts={...listCounts,[target]:portion};

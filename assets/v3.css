@@ -465,6 +465,20 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .run-compare .table a{display:inline-flex;align-items:center;min-height:44px}
 .run-compare .small+.small{margin-top:8px}
 
+/* Porównanie dwóch treningów biegowych */
+.run-pair-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.run-pair-side{display:grid;align-content:start;gap:4px;overflow-wrap:anywhere}
+.run-pair-side label{font-size:13px;color:var(--muted)}
+.run-pair-side select{width:100%;margin-bottom:4px}
+.run-pair-side a{display:inline-flex;align-items:center;justify-self:start;min-height:44px}
+.run-pair .table{max-width:760px;margin:12px 0;table-layout:fixed}
+.run-pair .table :is(th,td){padding:9px 8px 9px 0;white-space:normal;vertical-align:top}
+.run-pair .table td{font-variant-numeric:tabular-nums;overflow-wrap:break-word}
+.run-pair .table thead td{width:28%}
+.run-pair .table tr:last-child th{border-bottom:0}
+.run-pair .table td small{display:block;color:var(--muted)}
+.run-pair .small+.small{margin-top:8px}
+
 /* Podsumowanie objętości */
 .table .total td{font-weight:650;border-top:1px solid var(--muted)}
 .volume .table th{white-space:normal}
