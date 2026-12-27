@@ -513,3 +513,13 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:480px){.today-unit .today-actions button[data-action=report]{flex:1 1 100%}}
 .report-note{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}
 #report-section:focus{outline:none}
+.report-save button+button{margin-top:8px;min-height:48px}
+.report-clash,.report-changes dd{white-space:pre-wrap;overflow-wrap:anywhere}
+.report-clash{margin:8px 0 0}
+.report-changes{margin:0 0 12px}
+.report-changes div+div{margin-top:10px}
+.report-changes dt{color:var(--muted);font-size:13px}
+.report-changes dd{margin:0}
+.report-history{list-style:none;margin:10px 0 0;padding:0}
+.report-history li{padding:10px 0;border-top:1px solid var(--line)}
+.report-history .report-changes{margin:6px 0 0}

@@ -93,7 +93,7 @@ Zgody właściciela wymagają między innymi: scalenie do `main`, każda zmiana 
 **Potwierdzone w kodzie**
 
 - Starszą historię dobierają Dziennik, Siła i moc oraz Analityka, o ile serwer to umożliwia (`capabilities.history`). Produkcyjny serwer jeszcze tego nie robi, a wdrożenie jest osobnym krokiem. Bez tego aplikacja ostrzega przy 300 aktywnościach, 150 raportach, 1000 seriach, 90 rekordach dziennych i 20 podsumowaniach biegów. Mniejsza liczba nie dowodzi pełnej historii.
-- Raport można dodać tylko do istniejącej sesji lub aktywności Garmin i dopiero po wdrożeniu nowej wersji funkcji (`capabilities.reports`). Wcześniej aplikacja mówi, że zapis nie jest włączony.
+- Raport można dodać tylko do istniejącej sesji lub aktywności Garmin i dopiero po wdrożeniu nowej wersji funkcji (`capabilities.reports`). Wcześniej aplikacja mówi, że zapis nie jest włączony. Poprawianie wymaga `capabilities.corrections`. Każda wersja zostaje w historii zmian.
 - Na stałe wpisane są między innymi: zakres spokojnego biegu 130–145 bpm, progi kwalifikowania próbek FIT, okno 14 dni dla bólu i protokoły testów sędziowskich.
 - Różne nazwy tego samego ćwiczenia mogą dzielić jego historię.
 - Mecz z dwóch osobnych zapisów Garmin to jedno spotkanie w zakładce Sędzia i dwie sesje w Analityce.
