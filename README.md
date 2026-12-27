@@ -18,7 +18,7 @@ Przeglądarka ◀── fitness-dashboard/api ─────── dane podstaw
              ──▶ fitness-dashboard/api ─────── raport zawodnika (po wdrożeniu nowej wersji funkcji)
 ```
 
-- **Frontend (potwierdzone):** statyczne pliki HTML, CSS i moduły JavaScript. Bez frameworka i kroku budowania. Jedyna zewnętrzna biblioteka to `@supabase/supabase-js`, pobierana z `esm.sh` przy otwarciu strony. Gdy `esm.sh` nie działa, aplikacja się nie uruchomi.
+- **Frontend (potwierdzone):** statyczne pliki HTML, CSS i moduły JavaScript. Bez frameworka i kroku budowania. Jedyna zewnętrzna biblioteka to `@supabase/supabase-js`, pobierana z `esm.sh` przy otwarciu strony. Gdy `esm.sh` nie działa, aplikacja się nie uruchomi, a `assets/v3-start.js` pokaże komunikat i przycisk ponowienia.
 - **Supabase:** logowanie, dwie funkcje API i baza. Klucz w `assets/v3.js` jest kluczem publicznym. Ochrona danych zależy od logowania, listy dostępu po stronie serwera i RLS.
 - **Garmin:** źródło aktywności, plików FIT i danych dziennych. Pobierają je funkcje w Supabase. Frontend nie łączy się z Garminem.
 - **Pamięć przeglądarki:** postęp rozpoczętego treningu jest w `sessionStorage` bieżącej karty. Nie trafia do bazy. Niezapisany raport jest tylko w pamięci strony i znika po jej odświeżeniu.
