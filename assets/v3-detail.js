@@ -17,6 +17,21 @@ export function partNames(row) {
   return Array.from({ length: count }, (_, i) => count === 1 ? name : `${name} ${i + 1}`);
 }
 
+// Zapisy, z których można czytać FIT. Każdy dotyczy tylko swojej części, nigdy całego meczu.
+export function fitParts(row) {
+  const parts = row.a?.segments?.length ? row.a.segments : row.a ? [row.a] : [], names = partNames(row);
+  return parts.map((part, i) => {
+    const id = String(part.garmin_activity_id);
+    return { id, name: names[i] ?? '', started: part.started_at_utc, fit: row.fitIds.includes(id) };
+  });
+}
+
+// Wybrana część zostaje także bez FIT, bo wtedy trzeba pokazać brak. Domyślnie pierwsza z FIT.
+export function fitPartFor(row, chosen) {
+  const parts = fitParts(row);
+  return parts.find(({ id }) => id === chosen) ?? parts.find(({ fit }) => fit) ?? parts[0] ?? null;
+}
+
 export function halvesNote(row) {
   const count = row.a?.segments?.length ?? 0, missing = missingParts(row.a);
   if (missing) return `W danych ${count === 1 ? 'jest tylko 1' : `są tylko ${count}`} z ${count + missing} części. Nie wiadomo, której brakuje, więc nie ma wyniku całości.`;

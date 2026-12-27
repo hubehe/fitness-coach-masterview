@@ -59,8 +59,8 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
     else if(s?.session_type==="mobility")kind="mobility";
     else if(s?.session_type==="recovery")kind="recovery";else kind="unknown";
    }
-   const display=types[kind]||types.unknown, fit=a?fits.has(String(a.garmin_activity_id)):false;
-   return {key,kind,name:display[0],group:display[1],a,s,r,sharedReport:Boolean(a&&shares.get(s)>1),fit,summary:a?summaries.get(String(a.garmin_activity_id)):null,sets:s?(sets.get(String(s.id))||[]):[],date:s?.session_date||local(a?.started_at_utc),status:s?.status||"completed",source:a?(s?"Garmin + raport":"Garmin"):"Raport",rpe:num(s?.session_rpe),duration:num(a?.duration_s??r?.duration_seconds),distance:num(a?.distance_m??r?.distance_m),load:num(a?.training_load),classification:labels[key]?"użytkownik":md?.kind&&md.kind!=="unknown"?"raport / typ":"typ podstawowy"};
+   const display=types[kind]||types.unknown, fitIds=a?(a.segments?.length?a.segments:[a]).map(x=>String(x.garmin_activity_id)).filter(id=>fits.has(id)):[];
+   return {key,kind,name:display[0],group:display[1],a,s,r,sharedReport:Boolean(a&&shares.get(s)>1),fit:fitIds.length>0,fitIds,summary:a?summaries.get(String(a.garmin_activity_id)):null,sets:s?(sets.get(String(s.id))||[]):[],date:s?.session_date||local(a?.started_at_utc),status:s?.status||"completed",source:a?(s?"Garmin + raport":"Garmin"):"Raport",rpe:num(s?.session_rpe),duration:num(a?.duration_s??r?.duration_seconds),distance:num(a?.distance_m??r?.distance_m),load:num(a?.training_load),classification:labels[key]?"użytkownik":md?.kind&&md.kind!=="unknown"?"raport / typ":"typ podstawowy"};
   }
   const out=[];
   for(const a of data.activities||[]){const s=reportOf(a);if(s)used.add(String(s.id));out.push(build(wholeActivity(a),s));}
