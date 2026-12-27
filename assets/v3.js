@@ -15,7 +15,7 @@ import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalDefaults,
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
 import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-account.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
-import {detailSections,fitChoiceFrom,fitPartFor,fitParts,fitSelectionFor,halvesNote,lapLength,partNames,recordedExercises} from './v3-detail.js';
+import {detailSections,fitChoiceFrom,fitPartFor,fitParts,fitSelectionFor,halvesNote,lapLength,partNames,readFragment,recordedExercises} from './v3-detail.js';
 import {volume} from './v3-analytics.js';
 import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
 import {matchPortion,matchReport,matchView,meetings,orderUnknown} from './v3-matches.js';
@@ -948,12 +948,30 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(field.id==="fitFrom")fitState.from=Math.min(value,fitState.to);else fitState.to=Math.max(value,fitState.from);
   fitSelection();
  }
+ // Wyniki zmienia dopiero zatwierdzony, poprawny zakres. Do tego czasu dotyczą poprzedniego.
+ function applyFragment(){
+  const lap=fitState?.fit.laps[fitState.lap];if(!lap||!$("fitFromTime"))return;
+  const read=readFragment($("fitFromTime").value,$("fitToTime").value,lapLength(lap),formatClock);
+  if(read.valid){Object.assign(fitState,{from:read.from,to:read.to});return fitSelection();}
+  showFragmentErrors(read.errors);
+  $("fitRangeNote").textContent=`Zakres nie został zmieniony. Wyniki nadal dotyczą ${formatClock(fitState.from)}–${formatClock(fitState.to)}.`;
+  $(read.errors.from?"fitFromTime":"fitToTime").focus({preventScroll:true});
+ }
+ function showFragmentErrors({from="",to=""}={}){
+  for(const [id,text] of [["fitFromTime",from],["fitToTime",to]]){$(id).setAttribute("aria-invalid",Boolean(text));$(id+"Error").textContent=text;}
+  $("fitRangeNote").textContent="";
+ }
+ function wholeLap(){
+  const lap=fitState?.fit.laps[fitState.lap];if(!lap)return;
+  Object.assign(fitState,{from:0,to:lapLength(lap)});
+  fitSelection();
+ }
  // Przesuwany suwak zostaje w dokumencie. Zmieniają się tylko podpisy i wyniki pod nim.
  function fitSelection(){
   const el=$("fitContent");if(!el||!fitState||!activeSession)return;
   const f=fitState.fit,lap=f.laps[fitState.lap];if(!lap){el.innerHTML=empty("Brak okrążeń w FIT.");el.dataset.painted="true";return;}
   const rec=f.records.filter(x=>x.t>=lap.start&&x.t<lap.end);const max=Math.max(0,Math.floor((lap.end-lap.start)/1000));
-  const from=Math.min(fitState.from,max),to=Math.min(fitState.to,max);
+  const from=Math.min(fitState.from,max),to=Math.min(fitState.to,max),whole=from===0&&to===max;
   const selected=rec.filter(x=>x.t>=lap.start+from*1000&&x.t<lap.start+to*1000);
   const running=activeSession.group==="endurance"?selected.filter(x=>num(x.v)!==null&&x.v>=1.5&&x.v<=5.5&&num(x.c)!==null&&x.c>=120&&x.c<=220):selected.filter(x=>num(x.v)!==null&&x.v>=1.5&&x.v<=12&&num(x.c)!==null&&x.c>=100&&x.c<=300);
   const step=Math.max(1,Math.ceil(selected.length/120)),points=Array.from({length:Math.ceil(selected.length/step)},(_,i)=>{const batch=selected.slice(i*step,(i+1)*step);return{label:formatClock((batch[0].t-lap.start)/1000),hr:mean(batch.map(x=>x.h)),speed:mean(batch.map(x=>x.v)),cadence:mean(batch.map(x=>x.c)),power:mean(batch.map(x=>x.p))}});
@@ -987,11 +1005,18 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    if(shown)rememberDetails(shown);
    $("fitFrom").value=from;$("fitTo").value=to;
    $("fitFromLabel").textContent="Od "+formatClock(from);$("fitToLabel").textContent="Do "+formatClock(to);
+   $("fitFromTime").value=formatClock(from);$("fitToTime").value=formatClock(to);
+   showFragmentErrors();
+   $("fitWhole").setAttribute("aria-disabled",whole);
    $("fit-results").innerHTML=results;
    if(shown)restoreDetails(shown);
    return;
   }
-  const measures=lap.invalid?`<div class="notice">Prędkość maksymalna przekracza 43,2 km/h. Okrążenie wykluczone z metryk jakości biegu; możliwy błąd lub transport.</div>`:`<div class="selection"><label><span id="fitFromLabel">Od ${formatClock(from)}</span><input type="range" id="fitFrom" min="0" max="${max}" step="1" value="${from}"></label><label><span id="fitToLabel">Do ${formatClock(to)}</span><input type="range" id="fitTo" min="0" max="${max}" step="1" value="${to}"></label></div><p class="chart-caption">Zaznacz fragment okrążenia suwakiem.</p><div id="fit-results">${results}</div>`;
+  const timeField=(id,label,value)=>`<div><label for="${id}">${label}</label><input id="${id}" type="text" inputmode="decimal" autocomplete="off" maxlength="6" value="${formatClock(value)}" aria-describedby="${id}Error fitRangeHint"><p class="small warn" id="${id}Error"></p></div>`;
+  const fragmentForm=`<form id="fitRange" class="fit-range" novalidate>${timeField("fitFromTime","Początek (min:s)",from)}${timeField("fitToTime","Koniec (min:s)",to)}
+   <div class="actions"><button type="submit">Pokaż fragment</button><button type="button" class="plain" id="fitWhole" data-action="lap-whole" aria-disabled="${whole}">Całe okrążenie</button></div>
+   <p class="chart-caption" id="fitRangeHint">Ustaw fragment suwakiem albo wpisz czas od początku okrążenia, np. 5:00 lub 5,00.</p><p class="small warn" id="fitRangeNote" role="status"></p></form>`;
+  const measures=lap.invalid?`<div class="notice">Prędkość maksymalna przekracza 43,2 km/h. Okrążenie wykluczone z metryk jakości biegu; możliwy błąd lub transport.</div>`:`<div class="selection"><label><span id="fitFromLabel">Od ${formatClock(from)}</span><input type="range" id="fitFrom" min="0" max="${max}" step="1" value="${from}"></label><label><span id="fitToLabel">Do ${formatClock(to)}</span><input type="range" id="fitTo" min="0" max="${max}" step="1" value="${to}"></label></div>${fragmentForm}<div id="fit-results">${results}</div>`;
   // W treningu szybkości najpierw widać szybkie fragmenty, a tabelę okrążeń niżej.
   const release=returning?null:holdView();
   if(shown)rememberDetails(shown);
@@ -1440,6 +1465,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="classification"&&activeSession){b.disabled=true;await savePref({action:"classify",key:activeSession.key,value:$("classification").value});b.disabled=false;refocus(actionButton({action}));}
   if(action==="fit-part"){chooseFitPart(value);return refocus(actionButton({action,value}));}
   if(action==="fit-retry"&&activeSession){$("fitContent").innerHTML=empty("Pobieranie szczegółowego zapisu…");return loadFit(activeSession);}
+  if(action==="lap-whole")return wholeLap();
   if(action==="lap"&&fitState){const l=fitState.fit.laps[Number(value)];if(l){Object.assign(fitState,{lap:Number(value),from:0,to:lapLength(l),lost:false});fitSelection();refocus(actionButton({action,value}));}}
  });
  $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(ev.target.dataset.journal&&id!=="journalSearch")changeJournal({[ev.target.dataset.journal]:v});if(id==="fitFrom"||id==="fitTo")selectFragment(ev.target);});
@@ -1452,6 +1478,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(ev.target.id==="fitFrom"||ev.target.id==="fitTo")return selectFragment(ev.target);
   if(ev.target.id==="journalSearch")return changeJournal({search:ev.target.value});
   if(ev.target.id==="exerciseSearch"){search=ev.target.value;paintExercises();}});
+ $("view").addEventListener("submit",ev=>{if(ev.target.id==="fitRange"){ev.preventDefault();applyFragment();}});
  $("view").addEventListener("keydown",ev=>{
   if(ev.target.matches(".chart-area")){
    const step={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,Home:"first",End:"last"}[ev.key];

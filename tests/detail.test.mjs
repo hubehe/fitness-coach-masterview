@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
-import { detailSections, fitPartFor, fitParts, halvesNote, partNames, recordedExercises } from '../assets/v3-detail.js';
+import { detailSections, fitPartFor, fitParts, halvesNote, partNames, readFragment, recordedExercises } from '../assets/v3-detail.js';
 
 const row = (group, extra = {}) => ({ group, kind: group, a: {}, sets: [], ...extra });
 const set = (exercise_name, exercise_order, set_number, extra = {}) => ({ exercise_name, exercise_order, set_number, ...extra });
@@ -72,4 +72,26 @@ test('więcej części i zapis bez podziału nie udają połów', () => {
   const whole = matchRow(undefined, [1]);
   assert.deepEqual(fitParts(whole).map(({ id, name, fit }) => [id, name, fit]), [['1', '', true]]);
   assert.equal(fitPartFor(sessions({ sessions: [{ id: 'x', session_date: '2026-12-20', session_type: 'match' }] })[0], ''), null);
+});
+
+const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+const fragment = (from, to, length = 1200) => readFragment(from, to, length, clock);
+
+test('wpisany fragment daje dokładne sekundy okrążenia', () => {
+  const { from, to, valid } = fragment('05:00', '10:00');
+  assert.deepEqual([from, to, valid], [300, 600, true]);
+  assert.deepEqual([fragment(' 0:00 ', '20:00').from, fragment('0:00', '20:00').to], [0, 1200]);
+  // Klawiatura liczbowa telefonu nie ma dwukropka.
+  assert.deepEqual([fragment('5,07', '12.30').from, fragment('5,07', '12.30').to], [307, 750]);
+  assert.equal(fragment('100:00', '101:30', 7000).to, 6090);
+});
+
+test('nieprawidłowy fragment jest odrzucony z powodem przy właściwym polu', () => {
+  const errors = (...args) => { const read = fragment(...args); assert.equal(read.valid, false); return read.errors; };
+  assert.deepEqual(errors('10:00', '5:00'), { from: '', to: 'Koniec musi być późniejszy niż początek.' });
+  assert.deepEqual(errors('5:00', '5:00'), { from: '', to: 'Koniec musi być późniejszy niż początek.' });
+  assert.deepEqual(errors('', ' '), { from: 'Podaj początek.', to: 'Podaj koniec.' });
+  assert.deepEqual(errors('0:00', '20:01'), { from: '', to: 'Okrążenie trwa 20:00.' });
+  assert.equal(errors('25:00', '26:00').from, 'Okrążenie trwa 20:00.');
+  for (const text of ['5', '5,5', '5:60', '-1:00', '1:2:3', 'abc', '5:0x']) assert.equal(errors(text, '10:00').from, 'Wpisz minuty i sekundy, np. 5:00.');
 });

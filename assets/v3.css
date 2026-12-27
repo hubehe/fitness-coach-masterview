@@ -366,6 +366,15 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
 /* Suwaki FIT: wygodne pole dotyku */
 .selection input[type=range]{min-height:44px;touch-action:pan-y}
+.fit-range{display:grid;grid-template-columns:repeat(2,minmax(0,170px)) auto;gap:8px 12px;align-items:start;margin-top:8px}
+.fit-range label{display:block;color:var(--muted);font-size:13px;margin-bottom:4px}
+.fit-range input{font-size:16px}
+.fit-range input[aria-invalid=true]{border-color:var(--warning)}
+.fit-range .actions{margin-top:25px}
+.fit-range .actions button[aria-disabled=true]{opacity:.5;cursor:default}
+.fit-range>p{grid-column:1/-1;margin:0}
+.fit-range p:empty{display:none}
+@media(max-width:760px){.fit-range{grid-template-columns:repeat(2,minmax(0,1fr))}.fit-range .actions{grid-column:1/-1;margin-top:0}.fit-range .actions button{flex:1}}
 .exercise-missing{margin:10px 0 0}
 .today-period h2{min-width:7.5em}
 

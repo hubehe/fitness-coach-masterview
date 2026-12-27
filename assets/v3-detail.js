@@ -50,6 +50,23 @@ export function recordedExercises(sets) {
 
 export const lapLength = lap => lap ? Math.max(0, Math.floor((lap.end - lap.start) / 1000)) : 0;
 
+// Czas wpisany jako minuty i sekundy. Kropka i przecinek zastępują dwukropek, którego brakuje na klawiaturze liczbowej.
+function clockSeconds(text) {
+  const [, minutes, seconds] = /^(\d{1,3})[:.,]([0-5]\d)$/.exec(String(text).trim()) ?? [];
+  return minutes === undefined ? null : Number(minutes) * 60 + Number(seconds);
+}
+
+// Wpisany zakres albo powód odrzucenia każdego pola. Nic nie jest po cichu przycinane do okrążenia.
+export function readFragment(fromText, toText, length, clock) {
+  const from = clockSeconds(fromText), to = clockSeconds(toText);
+  const check = (text, value, name) => !String(text).trim() ? `Podaj ${name}.`
+    : value === null ? 'Wpisz minuty i sekundy, np. 5:00.'
+      : value > length ? `Okrążenie trwa ${clock(length)}.` : '';
+  const errors = { from: check(fromText, from, 'początek'), to: check(toText, to, 'koniec') };
+  if (!errors.from && !errors.to && to <= from) errors.to = 'Koniec musi być późniejszy niż początek.';
+  return { from, to, errors, valid: !errors.from && !errors.to };
+}
+
 // Wybór okrążenia i fragmentu przechodzi do nowych danych tylko wtedy, gdy to samo okrążenie nadal istnieje.
 export function fitSelectionFor(laps, choice, suggested) {
   const kept = choice ? laps.findIndex(lap => lap.start === choice.start && lap.end === choice.end) : -1;
