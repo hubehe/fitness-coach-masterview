@@ -41,3 +41,17 @@ export function executionFacts(row) {
     : !measured ? '' : running ? 'Z raportu · zakres niepewny' : row.source;
   return { scope, facts };
 }
+
+// Status może pochodzić z samego planu, a sesji nie ma w pobranych danych. To nie jest zerowy wynik ani brak wykonania.
+export function executionSection({ plan, status, session }, { formatDate, text, comparable, open }) {
+  const section = body => `<section class="unit-execution"><h4>Rzeczywiste wykonanie</h4>${body}</section>`;
+  if (!session) return section('<p>Szczegóły wykonania są niedostępne w pobranych danych.</p>');
+  const { scope, facts } = executionFacts(session), notes = session.report?.values.notes;
+  const moved = session.date && session.date !== plan.plan_date ? `Wykonano ${formatDate(session.date)}` : '';
+  const caption = [moved, scope].filter(Boolean).join(' · ');
+  return section(`${caption ? `<p class="small">${esc(caption)}</p>` : ''}
+   ${factsView(facts) || '<p class="small">Raport potwierdza wykonanie, ale nie zawiera wyników liczbowych.</p>'}
+   ${status === 'partial' && notes?.trim() ? `<p class="small">Notatka z raportu</p>${text(notes)}` : ''}
+   ${comparable ? '<p class="small">Plan obok zapisanych serii znajdziesz w szczegółach wykonania.</p>' : ''}
+   ${open()}`);
+}

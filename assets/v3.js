@@ -37,7 +37,7 @@ import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigat
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
 import {sessionMark,sessionStatus,statusLabels,statusMark} from './v3-status.js';
 import {displayName,recentHead,recentRow} from './v3-recent.js';
-import {executionFacts,factsView,planFacts} from './v3-unit.js';
+import {executionSection,factsView,planFacts} from './v3-unit.js';
 import {planListView,planTotalsText,rangeText,unitParameters,weekView} from './v3-week-view.js';
 import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
@@ -404,14 +404,9 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return (content||'<p class="small">Plan nie zawiera instrukcji.</p>')+source+(plan.updated_at?`<p class="chart-caption">Aktualizacja planu · ${esc(stamp(plan.updated_at))}</p>`:"");
  }
  function executionView(entry){
-  const {plan,status,session}=entry,{scope,facts}=executionFacts(session),notes=session.report?.values.notes;
-  const moved=session.date&&session.date!==plan.plan_date?`Wykonano ${renderDate(session.date)}`:"";
-  const caption=[moved,scope].filter(Boolean).join(" · ");
-  return `<section class="unit-execution"><h4>Rzeczywiste wykonanie</h4>${caption?`<p class="small">${esc(caption)}</p>`:""}
-   ${factsView(facts)||'<p class="small">Raport potwierdza wykonanie, ale nie zawiera wyników liczbowych.</p>'}
-   ${status==="partial"&&notes?.trim()?`<p class="small">Notatka z raportu</p>${prescriptionText(notes)}`:""}
-   ${session.sets.length&&session.group==="strength"&&plansOf(session).length===1&&parsePrescription(plan.instructions).sections.some(section=>section.kind==="exercise")?'<p class="small">Plan obok zapisanych serii znajdziesz w szczegółach wykonania.</p>':""}
-   ${link(session,"Szczegóły wykonania →","workout-link primary")}</section>`;
+  const {session}=entry;
+  const comparable=session?.sets.length&&session.group==="strength"&&plansOf(session).length===1&&parsePrescription(entry.plan.instructions).sections.some(section=>section.kind==="exercise");
+  return executionSection(entry,{formatDate:renderDate,text:prescriptionText,comparable,open:()=>link(session,"Szczegóły wykonania →","workout-link primary")});
  }
  // Pierwsze informacje i działania zależą od statusu. Status liczy wyłącznie rozliczanie planu.
  function planDetail(entry){

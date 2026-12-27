@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
 import { parsePrescription } from '../assets/v3-prescription.js';
-import { executionFacts, factsView, planFacts } from '../assets/v3-unit.js';
+import { buildSchedule, summarizePeriod } from '../assets/v3-plan.js';
+import { withReports } from '../assets/v3-report.js';
+import { executionFacts, executionSection, factsView, planFacts } from '../assets/v3-unit.js';
 
 const plan = { duration_label: '50–65 min', intensity: 'Niska', location: 'Park' };
 const v1 = rows => parsePrescription(`[APH PLAN V1]\n[PARAMETRY]\n${rows}`);
@@ -42,6 +44,28 @@ test('siła pokazuje zapisane serie bez wniosku o pominiętych, a mecz bez poło
   assert.match(executionFacts(match).scope, /zapis niepełny, brakuje: 1 część/);
   assert(!executionFacts(match).facts.some(([label]) => ['Dystans', 'Czas'].includes(label)));
 });
+
+// Droga danych jak w widoku Plan: odpowiedź API, raporty, rozliczenie planu, sekcja wykonania w szczegółach.
+const view = { formatDate: value => value, text: value => `<p>${value}</p>`, comparable: false, open: () => '<a href="#session/g%3A1">Szczegóły wykonania →</a>' };
+function details(unit, data = {}) {
+  const all = { metadata: [], plan: [{ plan_date: '2026-12-21', slot: 1, kind: 'easy', title: 'Spokojny bieg', ...unit }], ...easy };
+  const rows = withReports(sessions({ activities: [], sessions: [], runs: [], sets: [], ...data }, all)), schedule = buildSchedule(all, rows, '2026-12-23');
+  return { entry: schedule.entries[0], html: executionSection(schedule.entries[0], view), totals: summarizePeriod(schedule, '2026-12-21', '2026-12-27') };
+}
+for (const status of ['completed', 'partial']) for (const [name, link] of [['bez powiązanej sesji', {}], ['z sesją spoza pobranych danych', { linked_session_id: 'r' }]]) {
+  test(`${status} ${name}: szczegóły zostają dostępne, a wyniki wracają razem z danymi`, () => {
+    const { entry, html, totals } = details({ status, ...link });
+    assert.equal(entry.status, status);
+    assert.equal(entry.session, null);
+    assert.equal(totals[status], 1);
+    assert.match(html, /Szczegóły wykonania są niedostępne w pobranych danych\./);
+    assert.doesNotMatch(html, /<a |<dl|nie zawiera wyników|\b0\b/);
+    const back = details({ status, linked_session_id: 'r' }, { activities: [run], sessions: [{ ...report, status }] });
+    assert.equal(back.entry.status, status);
+    assert.match(back.html, /5,74 km[\s\S]*35:00[\s\S]*<a href/);
+    assert.doesNotMatch(back.html, /niedostępne/);
+  });
+}
 
 test('wartości planu nie są wykonywane jako HTML', () => {
   assert.doesNotMatch(factsView([['Miejsce', '<img src=x>']]), /<img/);
