@@ -22,6 +22,8 @@ import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-ac
 import {awakeText,createAwake} from './v3-awake.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitPartFor,fitParts,fitSelectionFor,halvesNote,lapLength,neighbourLap,partNames,readFragment,recordedExercises} from './v3-detail.js';
+import {runningSamples,sampleStats,selectSamples} from './v3-samples.js';
+import {allLaps,everySecondLap,lapCompareView,toggleLap} from './v3-lap-compare.js';
 import {volume} from './v3-analytics.js';
 import {pairView} from './v3-week-compare.js';
 import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
@@ -1106,6 +1108,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function chooseFitPart(id){
   if(!activeSession||fitPartFor(activeSession,fitPart).id===id)return;
   fitPart=id;fitState=null;fitChoice=null;
+  if(shown)rememberDetails(shown);
   const release=holdView();
   $("fit-section").innerHTML=fitSection(activeSession);
   release?.();
@@ -1148,14 +1151,28 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   Object.assign(fitState,{from:0,to:lapLength(lap)});
   fitSelection();
  }
+ // Wybór okrążeń do porównania należy do jednego zapisu FIT, więc każda połowa ma własny.
+ let lapGroups={},lapMetric="pace",paintLapGroup=()=>"";
+ function compareLaps(label){
+  const {id,fit,part}=fitState,{group}=activeSession;
+  paintLapGroup=()=>lapCompareView(fit,{group,chosen:lapGroups[id],metric:lapMetric,label,part});
+  return fit.laps.length>1?`<details class="lap-group" data-view-key="lap-group"><summary><strong>Porównaj okrążenia</strong></summary><div id="lap-group">${paintLapGroup()}</div></details>`:"";
+ }
+ function changeLapGroup(action,value){
+  if(!fitState||!$("lap-group"))return;
+  const {id,fit:{laps}}=fitState,chosen=lapGroups[id]??[];
+  lapGroups[id]=action==="lap-pick"?toggleLap(laps,chosen,Number(value)):action==="lap-all"?allLaps(laps):action==="lap-second"?everySecondLap(laps,chosen):[];
+  $("lap-group").innerHTML=paintLapGroup();
+  refocus(actionButton({action,value}),actionButton({action:"lap-pick"}));
+ }
  // Przesuwany suwak zostaje w dokumencie. Zmieniają się tylko podpisy i wyniki pod nim.
  function fitSelection(){
   const el=$("fitContent");if(!el||!fitState||!activeSession)return;
   const f=fitState.fit,lap=f.laps[fitState.lap];if(!lap){el.innerHTML=empty("Brak okrążeń w FIT.");el.dataset.painted="true";return;}
-  const rec=f.records.filter(x=>x.t>=lap.start&&x.t<lap.end);const max=Math.max(0,Math.floor((lap.end-lap.start)/1000));
+  const max=lapLength(lap);
   const from=Math.min(fitState.from,max),to=Math.min(fitState.to,max),whole=from===0&&to===max;
-  const selected=rec.filter(x=>x.t>=lap.start+from*1000&&x.t<lap.start+to*1000);
-  const running=activeSession.group==="endurance"?selected.filter(x=>num(x.v)!==null&&x.v>=1.5&&x.v<=5.5&&num(x.c)!==null&&x.c>=120&&x.c<=220):selected.filter(x=>num(x.v)!==null&&x.v>=1.5&&x.v<=12&&num(x.c)!==null&&x.c>=100&&x.c<=300);
+  const selected=selectSamples(f.records,lap,from,to);
+  const running=runningSamples(selected,activeSession.group),average=sampleStats(running);
   const step=Math.max(1,Math.ceil(selected.length/120)),points=Array.from({length:Math.ceil(selected.length/step)},(_,i)=>{const batch=selected.slice(i*step,(i+1)*step);return{label:formatClock((batch[0].t-lap.start)/1000),hr:mean(batch.map(x=>x.h)),speed:mean(batch.map(x=>x.v)),cadence:mean(batch.map(x=>x.c)),power:mean(batch.map(x=>x.p))}});
   const hr=running.filter(x=>num(x.h)!==null),inside=hr.filter(x=>x.h>=130&&x.h<=145).length;
   // Podsumowanie biegu dotyczy pierwszego zapisu i nie opisuje okrążeń pozostałych części.
@@ -1177,13 +1194,14 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    for(const x of selected){const good=num(x.v)!==null&&x.v>=5&&x.v<=12&&num(x.c)!==null&&x.c>=120&&x.c<=300;if(!good||(burst.length&&x.t-burst[burst.length-1].t>1500))flush();if(good)burst.push(x);}flush();
   }
   const sprintHtml=speed&&!lap.invalid?`<h3>${within}Wykryte szybkie fragmenty</h3>`+ (detected.length?table(["Od początku okrążenia","Próbki ≥5 m/s","Szczyt GPS","Dystans fragmentu"],detected.map(x=>tr([esc(formatSegmentDuration(x.offset)),fmt(x.samples),fmt(x.max*3.6,1)+" km/h",x.distance===null?"—":fmt(x.distance,1)+" m"])).join("")):empty("Brak kwalifikujących się fragmentów."))+'<p class="chart-caption">To fragmenty wykryte algorytmicznie, nie pełne powtórzenia. Dystans pomiędzy próbkami nie odpowiada odcinkowi od startu do mety. Nie używaj jako czasu testu 40 m.</p>':"";
-  const stats=`<div class="readout"><div><small>Średnie HR</small><strong>${measured(mean(hr.map(x=>x.h)),v=>fmt(v,1)+" bpm")}</strong></div><div><small>Tempo</small><strong>${running.length?esc(pace(1000/mean(running.map(x=>x.v)))):"—"}</strong></div><div><small>Kadencja</small><strong>${measured(mean(running.map(x=>x.c)),v=>fmt(v)+" kroków/min")}</strong></div></div>`;
+  const stats=`<div class="readout"><div><small>Średnie HR</small><strong>${measured(average.hr,v=>fmt(v,1)+" bpm")}</strong></div><div><small>Tempo</small><strong>${esc(pace(average.pace))}</strong></div><div><small>Kadencja</small><strong>${measured(average.cadence,v=>fmt(v)+" kroków/min")}</strong></div></div>`;
   const chosen=i=>fitState.lap===i;
   const lapRow=(cells,i)=>tr(cells).replace("<tr>",`<tr class="lap-row${chosen(i)?" chosen":""}">`);
   const lapTable=`<h3>${within}Całe okrążenia</h3><p class="small">Wybierz okrążenie, aby zobaczyć jego wyniki.</p>${table(["Okrążenie","Czas","Dystans","Śr. HR","Jakość"],f.laps.map((l,i)=>lapRow([lapLabel(l,i).map((x,n)=>n?`<small>${esc(x)}</small>`:`<button data-action="lap" data-target="table" data-value="${i}" aria-pressed="${chosen(i)}">${esc(x)}</button>`).join("")+(chosen(i)?'<small class="accent">Wybrane</small>':""),esc(formatSegmentDuration(l.seconds)),num(l.distance)===null?"—":fmt(l.distance/1000,2)+" km",fmt(l.hr),l.invalid?"⚠ Wykluczone":"FIT"],i)).join(""))}`;
   const stepButton=(step,label,sign)=>`<button data-action="lap-step" data-value="${step}" aria-label="${label}" aria-describedby="fit-lap" aria-disabled="${neighbourLap(f.laps,fitState.lap,step)===null}">${sign}</button>`;
   // Pasek zostaje na ekranie podczas czytania wyników, więc zawsze widać, czego dotyczą.
   const lapBar=`<div class="lap-bar"><p id="fit-lap" tabindex="-1"><strong>${within}${esc(lapName(fitState.lap))} z ${fmt(f.laps.length)}</strong>${lapLabel(lap,fitState.lap).slice(1).map(x=>`<small>${esc(x)}</small>`).join("")}</p>${f.laps.length>1?`<div class="chart-steps">${stepButton(-1,"Poprzednie okrążenie","←")}${stepButton(1,"Następne okrążenie","→")}</div>`:""}</div>`;
+  const lapGroup=compareLaps(lapLabel);
   const lapButtons=`<div class="lapbuttons${f.laps.length>8?" many":""}" role="group" aria-label="Wybór okrążenia">${f.laps.map((l,i)=>`<button data-action="lap" data-value="${i}" aria-pressed="${fitState.lap===i}">${esc(lapName(i))}</button>`).join("")}</div>`;
   const samples=`<h3>Próbki biegu · ${scope}</h3><p class="small">Obliczone na bieżąco dla zaznaczonego zakresu.${summary?.lap?" Gotowe podsumowanie FIT w widoku Bieganie może kwalifikować inne próbki, więc wyniki mogą się różnić.":""}</p><p class="small">Zakwalifikowano ${fmt(running.length)} z ${fmt(selected.length)} próbek. Przy sprintach te metryki nie zastępują czasu 40 m.</p>${stats}${activeSession.kind==="easy"?`<p class="small">Próbki w zakresie 130–145 bpm: ${share?`${fmt(share.percent)}% (${share.count} z pomiarem HR). To udział liczby próbek, nie czasu.`:"brak zakwalifikowanych próbek z pomiarem HR."}</p>`:""}`;
   const charts=`<details class="original" data-view-key="fit-charts"${speed?"":" open"}><summary><strong>Wykresy · ${scope}</strong></summary><p class="small">Wszystkie próbki, także spoza biegu.</p><h3>Tętno · bpm</h3>${plot(points.map(p=>({label:p.label,y:p.hr})),{title:"HR w zaznaczonym odcinku",unit:"bpm",color:"#8eb8d3",bandRange:activeSession.kind==="easy"?[130,145]:null})}<h3>Prędkość · km/h</h3>${plot(points.map(p=>({label:p.label,y:p.speed===null?null:p.speed*3.6})),{title:"Prędkość",unit:"km/h",lo:0})}<h3>Kadencja · kroków/min</h3>${plot(points.map(p=>({label:p.label,y:p.cadence})),{title:"Kadencja",unit:"kroków/min",color:"#8eb8d3",lo:0})}<h3>Moc · W (jeśli dostępna)</h3>${plot(points.map(p=>({label:p.label,y:p.power})),{title:"Moc",unit:"W",lo:0})}<details class="original"><summary>Tabela zagregowanych próbek</summary>${table(["Czas","HR","km/h","kroków/min","W"],points.map(p=>tr([esc(p.label),fmt(p.hr,1),p.speed===null?"—":fmt(p.speed*3.6,1),fmt(p.cadence),fmt(p.power)])).join(""))}</details></details>`;
@@ -1207,7 +1225,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   // W treningu szybkości najpierw widać szybkie fragmenty, a tabelę okrążeń niżej.
   const release=returning?null:holdView();
   if(shown)rememberDetails(shown);
-  el.innerHTML=`<div class="small">${formatCount(f.recordCount,"record")} · ${formatCount(f.laps.length,"lap")} · bez danych o pozycji GPS</div>${fitState.lost?`<p class="small warn" role="status">Wybranego wcześniej okrążenia nie ma w nowych danych. Pokazano: ${esc(lapName(fitState.lap))}.</p>`:""}${speed?lapButtons+lapBar+measures+lapTable:lapTable+lapButtons+lapBar+measures}`;
+  el.innerHTML=`<div class="small">${formatCount(f.recordCount,"record")} · ${formatCount(f.laps.length,"lap")} · bez danych o pozycji GPS</div>${fitState.lost?`<p class="small warn" role="status">Wybranego wcześniej okrążenia nie ma w nowych danych. Pokazano: ${esc(lapName(fitState.lap))}.</p>`:""}${speed?lapButtons+lapBar+measures+lapTable+lapGroup:lapTable+lapGroup+lapButtons+lapBar+measures}`;
   const picked=el.querySelector(".lapbuttons [aria-pressed=true]");
   if(picked)picked.parentElement.scrollLeft=picked.offsetLeft-(picked.parentElement.clientWidth-picked.offsetWidth)/2;
   fitState.painted=lap;el.dataset.painted="true";
@@ -1250,6 +1268,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   data=null;meta=null;rows=[];activeSession=null;
   speedDays=90;listCounts={};matchFilter={...matchDefaults};
   fitCache.clear();fitState=null;fitChoice=null;fitPart="";missingExercise="";pressed=null;loadedAt=null;wantedSession="";
+  lapGroups={};lapMetric="pace";paintLapGroup=()=>"";
   compared=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
   comparedWeeks={};
@@ -1960,11 +1979,13 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(action==="fit-part"){chooseFitPart(value);return refocus(actionButton({action,value}));}
   if(action==="fit-retry"&&activeSession){$("fitContent").innerHTML=empty("Pobieranie szczegółowego zapisu…");return loadFit(activeSession);}
   if(action==="lap-whole")return wholeLap();
+  if(["lap-pick","lap-all","lap-second","lap-none"].includes(action))return changeLapGroup(action,value);
   if(action==="lap"&&chooseLap(Number(value)))return target==="table"?revealLap():refocus(actionButton({action,value,target:undefined}));
   if(action==="lap-step"&&fitState){const next=neighbourLap(fitState.fit.laps,fitState.lap,Number(value));if(next!==null&&chooseLap(next))refocus(actionButton({action,value}));}
  });
  $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(ev.target.dataset.journal&&id!=="journalSearch")changeJournal({[ev.target.dataset.journal]:v});if(id==="fitFrom"||id==="fitTo")selectFragment(ev.target);});
  $("view").addEventListener("change",ev=>{if("compareRun" in ev.target.dataset)chooseRuns();});
+ $("view").addEventListener("change",ev=>{if(ev.target.id==="lapMetric"){lapMetric=ev.target.value;$("lap-group").innerHTML=paintLapGroup();refocus($("lapMetric"));}});
  $("view").addEventListener("toggle",ev=>{
   const key=ev.target.dataset.detail;
   if(key&&workout?.items)workout.ui.open[ev.target.open?"add":"delete"](key);
