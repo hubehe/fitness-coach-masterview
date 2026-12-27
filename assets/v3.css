@@ -369,6 +369,22 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .exercise-missing{margin:10px 0 0}
 .today-period h2{min-width:7.5em}
 
+/* Aktualność danych: pole dotyku obejmuje też tekst stanu */
+.data-status{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px}
+#freshness{min-height:0;width:20px;height:20px;padding:0;border-radius:50%;color:var(--muted);font-size:12px;font-weight:700;line-height:1}
+#freshness:after{content:"";position:absolute;inset:0}
+.data-status:hover #freshness{color:var(--text);border-color:var(--muted)}
+.freshness-dialog{width:min(620px,calc(100% - 24px))}
+.freshness-dialog h3{margin:22px 0 4px}
+#freshnessView{clear:both;padding-top:8px}
+.freshness-dialog dl{margin:0 0 10px}
+.freshness-dialog dl div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:4px 16px;padding:10px 0;border-bottom:1px solid var(--line)}
+.freshness-dialog dt{color:var(--muted);font-size:13px}
+.freshness-dialog dd{margin:0;font-size:14px;overflow-wrap:anywhere}
+.freshness-times dd{font-weight:650}
+.freshness-dialog button[aria-disabled=true]{opacity:.6;cursor:wait}
+@media(max-width:480px){.freshness-dialog .freshness-times div{grid-template-columns:1fr}}
+
 /* Okno konta */
 #accountStatus{margin-top:8px}
 .dialog input{width:100%}

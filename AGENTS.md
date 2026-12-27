@@ -15,6 +15,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Kopie, odtwarzanie i wycofywanie zmian backendu opisuje `docs/backup.md`. Istnienie kopii prawdziwych danych nie jest potwierdzone, więc nie zmieniaj backendu przed jej sprawdzeniem.
 - Frontend, `assets/v3-start.js`: jedyny skrypt wczytywany przez `index.html`. Uruchamia `v3.js` i pokazuje błąd startu z ponowieniem. Nie może mieć własnych importów, bo wtedy ich awaria znów zatrzyma ekran na „Sprawdzanie sesji…”.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
+- Frontend, `assets/v3-freshness.js`: panel „Aktualność danych” otwierany przy stanie danych w nagłówku. Godzina pobrania przez aplikację i godzina synchronizacji Garmina to dwie różne informacje.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.
 
 Jeżeli kod mówi co innego niż ten plik, wierz kodowi i popraw ten plik w tej samej zmianie.
