@@ -552,6 +552,21 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .match-foot p{margin:0}
 .match-links{display:flex;flex-wrap:wrap;gap:0 18px}
 .match-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent)}
+
+/* Porównanie dwóch meczów */
+#match-pair:not(:empty){margin:14px 0}
+.match-pair{margin-top:14px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.match-pair-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.match-pair-side{display:grid;align-content:start;gap:4px;overflow-wrap:anywhere}
+.match-pair-side label{font-size:13px;color:var(--muted)}
+.match-pair-side select{width:100%;margin-bottom:4px}
+.match-pair .table{max-width:760px;margin:12px 0;table-layout:fixed}
+.match-pair .table :is(th,td){padding:9px 8px 9px 0;white-space:normal;vertical-align:top}
+.match-pair .table thead td{width:28%}
+.match-pair .table td{font-variant-numeric:tabular-nums;overflow-wrap:break-word}
+.match-pair .table tr:last-child th{border-bottom:0}
+.match-pair .table td small{display:block;color:var(--warning)}
+.match-pair .small+.small{margin-top:8px}
 @media(max-width:760px){.match-values{grid-template-columns:repeat(3,minmax(0,1fr))}.match-values>:last-child{grid-column:span 2}}
 
 /* Tydzień do tygodnia */

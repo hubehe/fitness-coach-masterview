@@ -48,13 +48,13 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 | Postępy → Szybkość | sprinty i technika | aktywności, FIT |
 | Postępy → Regeneracja | sen, HRV, tętno spoczynkowe | dane dzienne |
 | Postępy → Analityka | tydzień do tygodnia, porównanie dwóch tygodni, objętość z 28 dni, stan źródeł | aktywności, raporty |
-| Sędzia | obciążenie meczów, protokoły testów | aktywności, raporty |
+| Sędzia | obciążenie meczów, porównanie dwóch meczów, protokoły testów | aktywności, raporty |
 | Szczegóły sesji | wynik zależny od rodzaju, plan siłowy obok zapisanych serii, raport i jego formularz, rodzaj sesji | wszystkie powyższe |
 | Analiza FIT | okrążenia i ich porównanie, wybrany fragment, próbki tętna | plik FIT jednej aktywności |
 | Tryb treningowy | bieg i szybkość etapami, siła seria po serii, historia ćwiczenia, zapis wykonanych serii na koncie (gdy serwer na to pozwala), tekst do skopiowania | instrukcja planu, pamięć karty |
 | Konto | logowanie hasłem, kodem lub linkiem, zmiana hasła, wylogowanie | Supabase Auth |
 
-Instrukcje dla trybu treningowego mają format [APH PLAN V1](docs/training-plan-format.md). Demo korzysta wyłącznie ze zmyślonych danych i nie zawiera planu ani meczów.
+Instrukcje dla trybu treningowego mają format [APH PLAN V1](docs/training-plan-format.md). Demo korzysta wyłącznie ze zmyślonych danych z `assets/v3-demo.js`. Zawiera plan, tryby treningowe, zapisy FIT, mecze i regenerację, a daty liczy od dnia otwarcia. Niczego nie pobiera z serwera ani nie zapisuje na koncie.
 
 ## Rozwój
 

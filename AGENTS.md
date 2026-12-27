@@ -13,6 +13,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Frontend, `assets/v3-run-pair.js`: porównanie dwóch treningów w widoku Bieganie, osobno dla całego zapisu i dla okrążenia z podsumowania FIT. Różnica B − A powstaje tylko przy zgodnym źródle, zakresie i dopasowaniu okrążenia. Czas i dystans z raportu nie mają w danych zakresu (całość albo część główna), więc widać je z podpisem „zakres niepewny” i bez różnicy.
 - Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
 - Frontend, `assets/v3-week-compare.js`: porównanie dwóch tygodni w Analityce na sumach z `assets/v3-weeks.js`. Różnicy nie ma, gdy tydzień trwa albo brakuje danych.
+- Frontend, `assets/v3-match-pair.js`: porównanie dwóch meczów w zakładce Sędzia. Różnica B − A powstaje tylko przy tej samej, znanej roli i potwierdzonym zapisie wszystkich części. Mecz ukryty przez filtr nie jest podmieniany.
 - Kod funkcji, migracje, zadania synchronizacji z Garminem i opis dostępu są w prywatnym repozytorium `hubehe/fitness-coach-backend`. Każda zmiana w Supabase musi najpierw się tam znaleźć. Scalenie w nim niczego nie wdraża.
 - Frontend, `assets/v3-recovery.js`: ostatnie pomiary regeneracji z własną datą, średnie z liczbą pomiarów i trzy ostatnie noce. Status i zakres bazowy HRV należą do dnia pomiaru.
 - Powiązania frontendu z backendem i listę niesprawdzonych elementów opisuje `docs/backend.md`. Inwentaryzację bazy wykonuje `tools/backend/inventory.sql` (tylko odczyt). Jej wynik, schemat i kod funkcji zapisuj wyłącznie w prywatnym repozytorium.
@@ -22,6 +23,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Frontend, `assets/v3-start.js`: jedyny skrypt wczytywany przez `index.html`. Uruchamia `v3.js` i pokazuje błąd startu z ponowieniem. Nie może mieć własnych importów, bo wtedy ich awaria znów zatrzyma ekran na „Sprawdzanie sesji…”.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Frontend, `assets/v3-freshness.js`: panel „Aktualność danych” otwierany przy stanie danych w nagłówku. Godzina pobrania przez aplikację i godzina synchronizacji Garmina to dwie różne informacje.
+- Frontend, `assets/v3-demo.js`: zmyślone dane demo w kształcie odpowiedzi API, z datami od dzisiaj i FIT na sekundę. Podsumowania FIT liczy tą samą regułą co serwer (`summary` w `fitness-dashboard-v3`), więc po jej zmianie popraw też demo. Demo nie wysyła żądań, a szkice trzyma tylko w pamięci. Nowy widok sprawdzaj też na tych danych.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.
 - Frontend, `assets/v3-awake.js`: przełącznik „Nie wygaszaj ekranu podczas treningu”. Pokazuje rzeczywisty stan blokady w przeglądarce i zwalnia ją przy każdym wyjściu z trybu treningowego.
 
