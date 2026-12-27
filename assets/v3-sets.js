@@ -9,6 +9,7 @@ const formats = {
   rpe: exact,
 };
 const text = (set, key) => num(set[key]) === null ? null : formats[key](num(set[key]));
+export { text as setText };
 const recorded = (sets, key) => sets.some(set => num(set[key]) !== null);
 
 // Jedna kolejność w całej aplikacji. Kolumna czasu lub powtórzeń znika tylko wtedy, gdy żadna seria jej nie ma.
