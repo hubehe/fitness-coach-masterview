@@ -40,7 +40,7 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 | Obszar | Co pokazuje | Dane |
 |---|---|---|
 | Aktualność danych (znak „i” przy stanie w nagłówku) | godzina pobrania, synchronizacja Garmina, dostępność i limity źródeł | `imports` i stan pobranych danych |
-| Dziś | dzisiejsza jednostka, sen i HRV, tydzień, ostatni raport bólu z 14 dni | plan, dane dzienne, sesje |
+| Dziś | dzisiejsza jednostka, sen i HRV, tydzień, sześć ostatnich sesji, wnioski z ostatnim raportem bólu z 14 dni | plan, dane dzienne, sesje |
 | Plan | tydzień lub 7 dni, instrukcje trenera, realizacja | plan, sesje |
 | Dziennik | wyszukiwanie, filtry, historia sesji i dodawanie treningu bez zegarka | aktywności, raporty |
 | Postępy → Siła i moc | ćwiczenia, serie, porównanie ciężaru | serie, raporty |

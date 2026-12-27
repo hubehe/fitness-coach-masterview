@@ -76,7 +76,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   })
  });
  const {state}=dashboard;
- let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,overviewDays=7,band=140,matchCount=matchPortion,weekCount=8,weekMetric="count",charts=new Map(),chartPicks={},fitState=null,fitChoice=null,fitPart="",fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null,loadedAt=null,wantedSession="";
+ let data=null,meta=null,rows=[],page="overview",activeSession=null,exercise="",search="",exercisesOpen=false,favoritesOpen=false,journal={...journalDefaults},strengthDays=180,runDays=90,recDays=28,band=140,matchCount=matchPortion,weekCount=8,weekMetric="count",charts=new Map(),chartPicks={},fitState=null,fitChoice=null,fitPart="",fitCache=new Map(),missingExercise="",pressed=null,toastTimer=null,loadedAt=null,wantedSession="";
  function loadChange(delta){
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
@@ -93,7 +93,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  const renderDate=d=>d?date(d)+"."+String(d).slice(0,4):"—";
  const titleText=(name,sub,extra="")=>`<div class="page-head"><div><h1>${esc(name)}</h1><p>${esc(sub)}</p></div>${extra}</div>`;
- const periodOptions=[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"]];
  const range=(name,opts,value,label="Zakres dat")=>`<div class="range" role="group" aria-label="${label}">${opts.map(([n,l])=>`<button data-action="range" data-target="${name}" data-value="${n}" aria-pressed="${n===value}">${esc(l)}</button>`).join("")}</div>`;
  const section=(name,body,aside="")=>`<section class="section"><div class="section-title"><h2>${esc(name)}</h2>${aside}</div>${body}</section>`;
  const box=(body)=>`<div class="block">${body}</div>`;
@@ -318,8 +317,9 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    activities.map(r=>activityEntry(r,true)).join(""));
   return `<section class="block today-card" aria-labelledby="today-heading">
    <header><h1 id="today-heading">Dzisiaj</h1><p><time datetime="${esc(today)}">${weekday(today)}, ${esc(renderDate(today))}</time></p></header>
-   ${lead}${rest?`<section><h3>${main?"Pozostałe jednostki":"Jednostki"}</h3><ul class="today-list">${rest}</ul></section>`:""}
-   ${records?`<section><h3>Pozostałe zapisy z dzisiaj</h3>${records}</section>`:""}</section>`;
+   <div class="today-layout"><div class="today-main">${lead}</div>
+   <div class="today-side">${rest?`<section><h3>${main?"Pozostałe jednostki":"Jednostki"}</h3><ul class="today-list">${rest}</ul></section>`:""}
+   ${records?`<section><h3>Pozostałe zapisy z dzisiaj</h3>${records}</section>`:""}${recoverySummary()}</div></div></section>`;
  }
  // Etykieta zależy od lokalnego szkicu. Odczyt niczego w nim nie zmienia.
  async function markStartedWorkouts(){
@@ -343,16 +343,9 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   };
   const hrv=value=>fmt(value)+" ms";
   const average=(name,value,format,count,total)=>`${name}: ${value===null?"—":esc(format(value))} (pomiary: ${count}/${total})`;
-  return `<section class="block today-recovery" aria-labelledby="recovery-heading"><div class="section-title"><h2 id="recovery-heading">Regeneracja</h2><a class="small" href="#recovery">Szczegóły →</a></div>
+  return `<section class="today-recovery" aria-labelledby="recovery-heading"><div class="section-title"><h3 id="recovery-heading">Regeneracja</h3><a class="small" href="#recovery">Szczegóły →</a></div>
    <dl>${measure("Sen","sleep_seconds",sleep,average("Średnia z 3 nocy",mean(nights.map(r=>r.sleep_seconds)),sleep,measured(nights,"sleep_seconds"),3))}
    ${measure("Nocne HRV","hrv_last_night_ms",hrv,average("Średnia z 7 nocy",mean(week.map(r=>r.hrv_last_night_ms)),hrv,measured(week,"hrv_last_night_ms"),7))}</dl></section>`;
- }
- function periodSummary(){
-  const rs=period(overviewDays),load=rs.filter(r=>r.load!==null).length;
-  return `<section class="block today-period" aria-labelledby="period-heading"><div class="section-title"><h2 id="period-heading">Ostatnie ${overviewDays} dni</h2>${
-   range("overview",periodOptions,overviewDays,"Okres podsumowania")}</div>
-   <dl><div><dt>Sesje</dt><dd><strong>${rs.length}</strong><span>Bez duplikatów</span></dd></div>
-   <div><dt>Obciążenie Garmin</dt><dd><strong>${fmt(sum(rs.map(r=>r.load)),1)}</strong><span>Sesje z pomiarem: ${load}/${rs.length}</span></dd></div></dl>${coverageNote(["activities","sessions"],overviewDays)}</section>`;
  }
  function planSummary(totals){
   if(!totals)return "";
@@ -660,9 +653,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
 
  function overview(){
   const today=day();
-  return `<div class="today-layout">${todayCard(today)}<div class="today-side">${recoverySummary()}${periodSummary()}</div></div>`
+  return todayCard(today)
    +section("Tydzień treningowy",week(today,true),`<a class="small" href="#training">Dziennik →</a>`)
-   +`<div class="section layout"><section><div class="section-title"><h2>Co się zmieniło</h2><span class="small">Obserwacja / dowód / działanie</span></div>${box(classificationNotice()+getInsights())}</section><section><div class="section-title"><h2>Ostatnie sesje</h2><a href="#training" class="small">Wszystkie →</a></div>${box(list(labels().slice(0,6)))}</section></div>`;
+   +section("Ostatnie sesje",box(list(labels().slice(0,6))),'<a href="#training" class="small">Wszystkie →</a>')
+   +section("Co się zmieniło",box(classificationNotice()+getInsights()),'<span class="small">Obserwacja / dowód / działanie</span>');
  }
  const monthName=month=>{const name=new Date(month+"-15T12:00:00Z").toLocaleDateString("pl-PL",{month:"long",year:"numeric",timeZone:"UTC"});return name[0].toUpperCase()+name.slice(1);};
  const journalFrom=({from})=>from>earliest?from:earliest;
@@ -1300,7 +1294,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
   comparedWeeks={};
   demoFit=null;for(const drafts of [demoProgress,demoStrength])drafts.setAccount(null);
-  exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
+  exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   $("freshnessDialog").close();$("freshnessView").replaceChildren();
   if(dialog.open)dialog.close();
@@ -1419,7 +1413,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  // Każdy moduł przywraca wyłącznie własne ustawienia.
  const viewSettings={
   detail:[()=>({fitChoice:fitChoiceFrom(fitState)??fitChoice,fitPart}),v=>{({fitChoice,fitPart}=v);}],
-  overview:[()=>({overviewDays}),v=>{({overviewDays}=v);}],
   training:[()=>({journal}),v=>{({journal}=v);}],
   strength:[()=>({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
   running:[()=>({chartPicks,runDays,band,listCounts,comparedRuns,runPair}),v=>{({chartPicks,runDays,band,listCounts,comparedRuns,runPair}=v);}],
@@ -1995,7 +1988,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    if(target==="speed")speedDays=Number(value);
    listCounts={...listCounts,[target]:portion};
   }
-  if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
+  if(action==="range"){if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
   if(action==="chart-step")return stepChart(target,Number(value));
   if(action==="list-more")return moreRows(target);
   if(action==="matches-clear"||action==="matches-wider"){
