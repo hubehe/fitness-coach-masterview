@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions as buildRows } from '../assets/v3-model.js';
-import { fitAnalysis, fitReasons, latestEasyRun, measured, newestFirst, startTime, startedAt } from '../assets/v3-running.js';
+import { analysisCoverage, fitAnalysis, fitReasons, latestEasyRun, measured, newestFirst, startTime, startedAt } from '../assets/v3-running.js';
 
 const lap = { index: 1, seconds: 2400, distance: 6000, hr: 138, cadence: 170 };
 const garmin = (id, started, extra = {}) => ({ garmin_activity_id: id, activity_type: 'running', started_at_utc: started, duration_s: 2700, distance_m: 7000, ...extra });
@@ -108,6 +108,22 @@ test('przyczyna braku analizy wynika tylko z dostępnych danych', () => {
   const [manual] = rows({ sessions: [report('m', '2026-12-24')] });
   assert.equal(fitAnalysis(manual, { fit: null }), 'manual');
   assert.deepEqual(Object.keys(fitReasons).sort(), ['fitError', 'manual', 'noFile', 'noLap', 'noSummary', 'summaryError']);
+});
+
+test('nieudany odczyt listy FIT starszych sesji nie jest brakiem pliku', () => {
+  const meta = { fit: [{ garmin_activity_id: 2 }], summaries: [], fitGap: true };
+  const [first, second] = rows({ activities: [garmin(1, '2026-12-24T17:00:00Z'), garmin(2, '2026-12-21T16:00:00Z')], ...meta });
+  assert.equal(fitAnalysis(first, meta), 'fitError');
+  assert.equal(fitAnalysis(second, meta), 'noSummary');
+});
+
+test('starszy bieg bez podsumowania liczy się jako sesja, a nie jako analiza', () => {
+  const all = {
+    activities: [garmin(1, '2026-12-24T17:00:00Z'), garmin(2, '2026-03-21T16:00:00Z'), garmin(3, '2025-11-02T16:00:00Z'), garmin(4, '2025-10-02T16:00:00Z')],
+    fit: [{ garmin_activity_id: 1 }, { garmin_activity_id: 2 }], summaries: [{ id: 1, lap }],
+  };
+  assert.deepEqual(analysisCoverage(rows(all), all), { total: 4, analyzed: 1, missing: [['noFile', 2], ['noSummary', 1]] });
+  assert.deepEqual(analysisCoverage([], all), { total: 0, analyzed: 0, missing: [] });
 });
 
 test('kolejność porównań jest chronologiczna i nie zmienia danych wejściowych', () => {
