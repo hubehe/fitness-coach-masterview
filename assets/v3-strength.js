@@ -290,9 +290,17 @@ function nextPosition(state, items, item, set) {
   return findIn(item, set + 1) ?? later.reduce((found, index) => found ?? findIn(index), null) ?? { item, set };
 }
 
+// Rozpoczęty zapis wiąże szkic z jednym treningiem, dopóki serwer nie rozstrzygnie wyniku. `target` to null, gdy nie wiadomo, czy nowy trening powstał.
+export function boundSave(save) {
+  if (!save || save.done) return null;
+  const made = save.target ? save.target === `s:${save.id}` : save.pending === 'create';
+  return save.pending || made ? { target: save.target, session: save.session, made } : null;
+}
+
 export function updateStrength(state, items, action, value) {
-  // Zapisany trening nie jest już szkicem do edycji.
+  // Zapisany trening nie jest już szkicem do edycji. Serie wysłane bez odpowiedzi muszą zostać takie same do ponowienia.
   if (state.save?.done && !['reset', 'forget'].includes(action)) return state;
+  if (state.save?.pending === 'sets' && !['saving', 'item', 'set', 'note', 'forget'].includes(action)) return state;
   if (action === 'saving') return { ...state, save: restoreSave(value) };
   const { item, set } = state;
   const plan = items[item].type === 'sets' ? items[item].sets[set] : null;
@@ -347,7 +355,7 @@ export function updateStrength(state, items, action, value) {
     return { ...state, order: order.every((index, i) => index === i) ? null : order };
   }
   if (action === 'note' && typeof value === 'string') return { ...state, note: value.slice(0, maxNote) };
-  if (action === 'reset') return { ...initialDraft(), previous: state.previous };
+  if (action === 'reset') return { ...initialDraft(), previous: state.previous, save: boundSave(state.save) ? state.save : null };
   if (action === 'forget') return { ...state, previous: [] };
   return state;
 }
@@ -355,13 +363,19 @@ export function updateStrength(state, items, action, value) {
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const texts = value => Array.isArray(value) ? value.filter(text => typeof text === 'string' && text) : [];
 
-// Numer zapisu i utworzony trening przetrwają odświeżenie, więc ponowienie nie tworzy drugiego.
+// Numer zapisu, cel i wysłane serie przetrwają odświeżenie, więc ponowienie jest dokładnie tą samą próbą.
 function restoreSave(value) {
   if (!isRecord(value) || typeof value.id !== 'string' || !value.id) return null;
   const session = isRecord(value.session) && ['date', 'kind', 'status'].every(key => typeof value.session[key] === 'string')
     ? { date: value.session.date, kind: value.session.kind, status: value.session.status } : null;
   const target = typeof value.target === 'string' && value.target.startsWith('s:') ? value.target : null;
-  return { id: value.id, target, session, done: value.done === true && target !== null };
+  const sets = target && Array.isArray(value.sets) && value.sets.length && value.sets.every(isRecord) ? value.sets : null;
+  const done = value.done === true && target !== null;
+  const pending = done ? null : value.pending === 'sets' && sets ? 'sets' : value.pending === 'create' && !target ? 'create' : null;
+  return {
+    id: value.id, target, session, done, ...(pending && { pending }), ...(sets && (done || pending) && { sets }),
+    ...(pending === 'sets' && value.conflict === true && { conflict: true }), ...(sets && value.earlier === true && { earlier: true }),
+  };
 }
 
 function restoreDraft(saved, items) {
@@ -439,7 +453,9 @@ export function strengthSummary(state, items) {
 export function strengthReport(plan, items, state) {
   const date = plan.plan_date.split('-').reverse().join('.');
   const lines = [
-    state.save?.done ? 'Wykonanie zapisane w APH.' : 'Szkic wykonania z APH. Zapis lokalny, nie jest raportem w bazie.',
+    state.save?.done ? 'Wykonanie zapisane w APH.'
+      : boundSave(state.save) ? 'Szkic wykonania z APH. Zapis w aplikacji jest rozpoczęty i niepotwierdzony. Sprawdź Dziennik, zanim zapiszesz te serie inną drogą.'
+        : 'Szkic wykonania z APH. Zapis lokalny, nie jest raportem w bazie.',
     `Jednostka: ${plan.title || 'Trening siłowy'}`,
     `Data w planie: ${date}`,
     'Po myślniku: wykonanie podane przeze mnie. W nawiasie: plan trenera.',
@@ -466,9 +482,10 @@ export const createStrengthDrafts = getStorage => createUnitStore({
   initial: initialDraft,
   restore: restoreDraft,
   update: updateStrength,
-  started: record => Boolean(record?.item || record?.set || record?.order || record?.report || record?.previous?.length),
+  started: record => Boolean(record?.item || record?.set || record?.order || record?.report || record?.previous?.length || record?.save),
   // Gotowy tekst pozwala odzyskać wykonanie także po zmianie instrukcji.
   derive: (plan, items, state) => ({ report: hasResults(state) ? strengthReport(plan, items, state) : null }),
-  // Po zmianie planu nieznany wynik poprzedniej próby nadal ma ten sam numer.
-  revise: record => ({ ...savedReports(record), save: record?.save && !record.save.done ? record.save : null }),
+  // Po zmianie planu nieznany wynik poprzedniej próby nadal ma ten sam numer, cel i serie.
+  revise: record => ({ ...savedReports(record), save: record?.save && !record.save.done
+    ? { ...record.save, ...(record.save.pending === 'sets' && { earlier: true }) } : null }),
 }, getStorage);

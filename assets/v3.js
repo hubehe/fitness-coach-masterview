@@ -1,10 +1,11 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.58.0';
-import {types,num,fmt,mean,sum,time as formatClock,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise} from './v3-model.js';
+import {types,num,fmt,mean,sum,time as formatClock,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise,unconfirmedLoads} from './v3-model.js';
+import {loadBasis} from './v3-load.js';
 import {createDashboard,canEditPreferences,hasClassificationSources,classifiedCount} from './v3-state.js';
 import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,activityStatusLabel,hrvStatusLabel} from './v3-format.js';
 import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {parsePrescription} from './v3-prescription.js';
-import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
+import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
 import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
@@ -26,7 +27,7 @@ import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,sel
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
 import {createBody,createManualDraft,describe,isManual,manualFailure,manualForm,readManual,sameDayNote} from './v3-manual.js';
 import {candidateList,canLink,isSession,linkBody,linkCandidates,linkFailure,linkSummary} from './v3-link.js';
-import {newSession,previousTarget,strengthFailure,saveForm,saveOverview,saveProblem,saveTargets,setsBody} from './v3-strength-save.js';
+import {createStep,createdStep,doneStep,newSession,releasedSave,saveForm,saveOverview,saveProblem,saveTargets,setsBody,setsStep,settleSave,strengthFailure} from './v3-strength-save.js';
 import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
@@ -68,6 +69,15 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(delta===0)return "Ciężar bez zmian (0 kg)";
   const amount=Math.abs(delta).toLocaleString("pl-PL");
   return delta>0?`Wzrost ciężaru (+${amount} kg)`:`Spadek ciężaru (−${amount} kg)`;
+ }
+ // Różne sposoby liczenia ciężaru: zapisane liczby dosłownie, bez różnicy i oceny.
+ function loadNotes(groups){
+  const pair=unconfirmedLoads(groups),mixed=new Set(groups.map(bestSet).filter(Boolean).map(loadBasis)).size>1;
+  return (pair?loadPair(pair):"")+(mixed?'<p class="small warn">W tym okresie ciężar zapisywano na różne sposoby, np. łącznie i na jeden hantel. Różnica wysokości punktów na wykresie nie musi oznaczać zmiany ciężaru.</p>':"");
+ }
+ function loadPair({current,previous,date:before,latest}){
+  const line=(day,set)=>`<li>${date(day)}: ${esc(num(set.load_kg).toLocaleString("pl-PL"))} kg × ${esc(set.repetitions)}, RPE ${esc(fmt(set.rpe,1))}. ${set.reported_notes?`Notatka: ${esc(set.reported_notes)}`:"Bez informacji, jak liczono ciężar."}</li>`;
+  return `<div class="note"><strong>Bez oceny zmiany ciężaru</strong><p>Seria nr ${esc(current.set_number)}: nie można potwierdzić, że ciężar liczono tak samo.</p><ul>${line(before,previous)}${line(latest,current)}</ul></div>`;
  }
  const renderDate=d=>d?date(d)+"."+String(d).slice(0,4):"—";
  const titleText=(name,sub,extra="")=>`<div class="page-head"><div><h1>${esc(name)}</h1><p>${esc(sub)}</p></div>${extra}</div>`;
@@ -484,10 +494,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  async function recoverStrength(target){
   const place=$("strength-recovery"),hash=location.hash;
   const saved=await strengthDrafts.find({plan_date:target.date,slot:target.slot});
-  const {previous}=savedReports(saved),stored=saved?.save?.done&&saved.save.target;
+  const {previous}=savedReports(saved),stored=saved?.save?.done&&saved.save.target,unsure=saved?.save?.pending;
   if(!previous.length||location.hash!==hash||!place.isConnected)return;
   place.innerHTML=`<section class="section"><h2>${stored?"Zapisane wykonanie":"Zachowany szkic wykonania"}</h2>
-   ${stored?`<p><a class="workout-link primary" href="#session/${encodeURIComponent(stored)}">Pokaż zapisany trening</a></p>`:'<p class="small">Szkic istnieje tylko w tej karcie przeglądarki. Możesz go skopiować do czatu 02.</p>'}
+   ${stored?`<p><a class="workout-link primary" href="#session/${encodeURIComponent(stored)}">Pokaż zapisany trening</a></p>`:`<p class="small">Szkic istnieje tylko w tej karcie przeglądarki. ${unsure?"Zapis na koncie był rozpoczęty, ale serwer go nie potwierdził. Sprawdź Dziennik, zanim zapiszesz te serie inną drogą.":"Możesz go skopiować do czatu 02."}</p>`}
    ${previous.map(text=>`<div class="block">${prescriptionText(text)}${reportCopy(text,"saved","Skopiuj szkic")}</div>`).join("")}</section>`;
  }
  const strengthHistory=({title})=>historyView(exerciseHistory(title,rows,workout.plan.plan_date),historyIncomplete(data),workout.ui.open,value=>esc(renderDate(value)));
@@ -774,7 +784,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const chartPoints=gs.slice().reverse().map(g=>({key:g.row.key,date:g.row.date,href:sessionHref(g.row),source:`raport · ${g.row.name}`,y:bestSet(g)?.load_kg??null}));
   const weighted=gs.some(g=>g.sets.some(s=>num(s.load_kg)!==null));
   const hist=gs.map(g=>`<details class="original" data-view-key="${esc(JSON.stringify([name,g.row.key]))}" ${g===latest?"open":""}><summary><strong>${esc(renderDate(g.row.date))}</strong> · ${esc(g.row.name)} · ${formatCount(g.sets.length,"set")}</summary>${setsTable(g.sets)}${g.sets.some(s=>s.reported_notes)?`<div class="note">${g.sets.filter(s=>s.reported_notes).map(s=>`<p><strong>Seria ${esc(s.set_number)}:</strong> ${esc(s.reported_notes)}</p>`).join("")}</div>`:""}<p class="small">${link(g.row,"Pełny trening →")}</p></details>`).join("");
-  const coverage=coverageNote(["sessions","sets"],strengthDays);
+  const coverage=loadNotes(gs)+coverageNote(["sessions","sets"],strengthDays);
   const wider=widerRange(all[0].row.date,ranges);
   const body=latest?`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${coverage}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?chart("strength",chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"},"strength|"+name)+dataTable(chartPoints,"kg"):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${hist}`
    :`<p><strong>Brak wykonań w wybranym okresie (${esc(ranges.find(([n])=>n===strengthDays)?.[1])}).</strong></p><p class="small">Ostatnie pobrane wykonanie: ${esc(renderDate(all[0].row.date))}.</p>${coverage}${wider?`<div class="actions exercise-wider"><button class="primary" data-action="range" data-target="strength" data-value="${wider[0]}">Rozszerz zakres: ${esc(wider[1])}</button></div>`:""}`;
@@ -1546,27 +1556,28 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(link==="back"){listLinks();linkDialog.querySelector("[data-link-choice]")?.focus({preventScroll:true});}
   if(link==="confirm")void saveLink();
  });
- // Zapis z trybu siłowego: najpierw trening (gdy trzeba), potem komplet serii. Każdy krok można powtórzyć.
+ // Zapis z trybu siłowego: najpierw trening (gdy trzeba), potem komplet serii.
+ // Szkic zapamiętuje każdą próbę przed wysłaniem. Bez odpowiedzi serwera można ją tylko powtórzyć.
  function openSave(){
-  const {progress,items,plan}=workout,{save}=progress.state;
+  const {progress,items,plan}=workout,{save}=progress.state,bound=boundSave(save);
   if(!savingEnabled()||save?.done)return;
   const overview=saveOverview(progress.state,items),targets=saveTargets(rows,plan);
-  if(!overview.sets.length)return toast("Nie ma wykonanych serii do zapisania. Trening bez serii dodasz w Dzienniku.");
-  const tried=previousTarget(save,rows);
-  saveOpen={workout,overview,targets,tried,busy:false,show:"",
-   fields:{choice:tried?.target??(save?.session||!targets.some(row=>!row.sets.length)?"new":""),date:save?.session?.date??day(),status:save?.session?.status??""}};
+  if(!overview.sets.length&&save?.pending!=="sets")return toast("Nie ma wykonanych serii do zapisania. Trening bez serii dodasz w Dzienniku.");
+  saveOpen={workout,overview,targets,save,busy:false,show:save?.conflict?save.target:"",
+   fields:{choice:bound?bound.target??"new":targets.some(row=>!row.sets.length)?"":"new",date:save?.session?.date??day(),status:save?.session?.status??""}};
+  workout.ui.summary=true;
   paintSave();
   saveDialog.showModal();
   $("saveTitle").focus({preventScroll:true});
   saveDialog.scrollTop=0;
  }
  function paintSave(message=""){
-  const {workout:{plan,progress},overview,targets,tried,busy,fields,show}=saveOpen,off=busy?" disabled":"",top=saveDialog.scrollTop;
+  const {workout:{plan,progress},overview,targets,save,busy,fields,show}=saveOpen,off=busy?" disabled":"",top=saveDialog.scrollTop,locked=save?.pending==="sets";
   const watch=rows.filter(r=>r.a&&!r.s&&r.group==="strength"&&r.date===fields.date);
   $("closeSave").disabled=busy;
-  $("saveForm").innerHTML=`<fieldset${off}>${saveForm(plan,overview,targets,fields,{tried,today:day(),watch,note:progress.state.note.trim(),reports:reportsEnabled()})}</fieldset>
-   <div class="report-save"><p class="message" role="alert">${esc(message)}</p><button class="primary" type="submit"${busy||overview.problems.length?" disabled":""}>${busy?"Zapisywanie…":"Zapisz trening"}</button>${
-   show?`<button type="button" data-save-show="${esc(show)}">Pokaż ten trening</button>`:""}</div>`;
+  $("saveForm").innerHTML=`<fieldset${off}>${saveForm(plan,overview,targets,fields,{save,today:day(),watch,note:progress.state.note.trim(),reports:reportsEnabled()})}</fieldset>
+   <div class="report-save"><p class="message" role="alert">${esc(message)}</p>${save?.conflict?"":`<button class="primary" type="submit"${busy||!locked&&overview.problems.length?" disabled":""}>${busy?"Zapisywanie…":locked?"Dokończ zapis":"Zapisz trening"}</button>`}${
+   show?`<button type="button" data-save-show="${esc(show)}">Pokaż ten trening</button>`:""}${save?.conflict?'<button type="button" data-save-release>Wybierz inny trening</button>':""}</div>`;
   saveDialog.scrollTop=top;
  }
  function closeSave(){
@@ -1575,64 +1586,64 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   $("saveForm").replaceChildren();
  }
  async function saveStrength(){
-  if(!saveOpen||saveOpen.busy||saveOpen.overview.problems.length)return;
-  const open=saveOpen,{workout:{plan,progress},overview,fields}=open,problem=saveProblem(fields,day());
+  if(!saveOpen||saveOpen.busy||saveOpen.save?.conflict)return;
+  const open=saveOpen,{workout:{plan,progress},overview,fields,targets}=open,locked=open.save?.pending==="sets",problem=locked?null:saveProblem(fields,day());
+  if(!locked&&overview.problems.length)return;
   if(problem){
    paintSave(problem.text);
    return $("saveForm").querySelector({choice:"[name=save-target]:not([disabled])",date:"#save-date",status:"[data-save-status]"}[problem.field])?.focus();
   }
   const account=dashboard.account,here=()=>Boolean(account)&&dashboard.account===account;
-  const chosen=open.targets.find(row=>"s:"+row.s.id===fields.choice);
-  const known=chosen?{target:fields.choice,date:chosen.date,kind:chosen.kind,status:chosen.status}:fields.choice==="new"?null:open.tried;
-  // Wybór zostaje w szkicu, więc po odświeżeniu ponowienie trafia w to samo miejsce.
-  const save={id:progress.state.save?.id??crypto.randomUUID(),target:known?.target??null,session:known??newSession(fields,plan)};
-  progress.update("saving",save);
+  const id=open.save?.id??crypto.randomUUID();
+  let step="create",before=open.save,save=before;
+  const keep=next=>{save=next;progress.update("saving",next);};
   open.busy=true;open.show="";paintSave();
-  let step="create",target=fields.choice;const {session}=save;
   try{
-   if(target==="new"){
-    const answer=await send(createBody(save.id,session));
+   if(!locked&&fields.choice==="new"){
+    const session=newSession(fields,plan);
+    keep(createStep(id,session));
+    const answer=await send(createBody(id,session));
     if(!here())return;
-    if(answer.target!=="s:"+save.id)throw new Error();
-    target=answer.target;
-    open.tried={target,...session,made:true};fields.choice=target;
-    progress.update("saving",{...save,target});
+    if(answer.target!=="s:"+id)throw new Error();
+    keep(createdStep(id,session));before=save;
    }
    step="sets";
-   const answer=await send(setsBody(target,overview.sets));
+   if(!locked){
+    const row=targets.find(row=>"s:"+row.s.id===fields.choice);
+    keep(setsStep(id,save?.target?save:{target:fields.choice,session:{date:row.date,kind:row.kind,status:row.status}},overview.sets));
+   }
+   const {target,sets}=save,answer=await send(setsBody(target,sets));
    if(!here())return;
-   if(answer.target!==target||answer.sets!==overview.sets.length)throw new Error();
-   progress.update("saving",{id:save.id,target,session,done:true});
-   const {note}=progress.state;
-   closeSave();
-   if(workout===open.workout)paintStrength("strength-saved");
-   await showSaved({target,...session},`Zapisano ${formatCount(overview.sets.length,"set")}`,Boolean(note.trim()),note.trim());
+   if(answer.target!==target||answer.sets!==sets.length)throw new Error();
+   keep(doneStep(save));
   }catch(error){
-   const failure=strengthFailure(error,step);
+   const failure=strengthFailure(error,step),{target}=save;
    if(!here())return void((failure.signedOut||state.expired)&&toast(failure.text));
+   keep(settleSave(save,failure,before));
    if(saveOpen!==open)return toast(failure.text);
-   if(failure.renew)progress.update("saving",null);
-   if(failure.refused){
-    progress.update("saving",null);open.tried=null;
-    open.targets=open.targets.filter(row=>"s:"+row.s.id!==target);
-    fields.choice="";
-   }
-   if(failure.created){
-    const {target:made,date,kind,status}=failure.created;
-    open.tried={target:made,date,kind,status,made:true};fields.choice=made;
-    progress.update("saving",{id:save.id,target:made,session:open.tried});
-   }
+   // Odrzucony cel znika z listy, a potwierdzony lub niepewny zostaje jedynym możliwym.
+   const bound=boundSave(save);
+   if(bound){fields.choice=bound.target??"new";if(bound.target)Object.assign(fields,{date:bound.session.date,status:bound.session.status});}
+   else if(failure.refused||failure.gone){open.targets=targets.filter(row=>"s:"+row.s.id!==target);fields.choice="";}
+   // Wysłane serie mogły pochodzić z wcześniejszej wersji planu, a bieżący szkic nie musi mieć żadnych.
+   if(save?.pending!=="sets"&&!overview.sets.length){closeSave();if(workout===open.workout)paintStrength("strength-title");return toast(failure.text);}
    if(failure.show)open.show=target;
-   open.busy=false;
+   open.save=save;open.busy=false;
    paintSave(failure.text);
-   saveDialog.querySelector(".report-save button").focus({preventScroll:true});
+   return (saveDialog.querySelector(".report-save button")??$("saveTitle")).focus({preventScroll:true});
   }
+  const {target,session,sets}=save,note=progress.state.note.trim();
+  if(saveOpen===open)closeSave();
+  if(workout===open.workout)paintStrength("strength-saved");
+  await showSaved({target,...session},`Zapisano ${formatCount(sets.length,"set")}`,Boolean(note),note);
  }
  $("closeSave").addEventListener("click",()=>saveDialog.close());
  saveDialog.addEventListener("cancel",ev=>{if(saveOpen?.busy)ev.preventDefault();});
  saveDialog.addEventListener("close",()=>{
   if(!saveOpen)return;
+  const {workout:opened}=saveOpen;
   closeSave();
+  if(workout===opened)paintStrength();
   refocus(actionButton({action:"strength-store"}));
  });
  $("saveForm").addEventListener("submit",ev=>{ev.preventDefault();void saveStrength();});
@@ -1645,8 +1656,14 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(ev.target.id==="save-date"){saveOpen.fields.date=ev.target.value;paintSave();$("save-date").focus({preventScroll:true});}
  });
  $("saveForm").addEventListener("click",ev=>{
-  const {saveStatus,saveShow}=ev.target.dataset;
+  const {saveStatus,saveShow,saveRelease}=ev.target.dataset;
   if(!saveOpen||saveOpen.busy)return;
+  if(saveRelease!==undefined){
+   if(!window.confirm("Zapisać to wykonanie do innego treningu? Jeżeli serie we wskazanym treningu pochodzą z tego szkicu, policzą się dwa razy."))return;
+   saveOpen.workout.progress.update("saving",releasedSave(saveOpen.save));
+   closeSave();paintStrength();openSave();
+   return;
+  }
   if(saveStatus){saveOpen.fields.status=saveStatus;paintSave();$("saveForm").querySelector(`[data-save-status="${saveStatus}"]`).focus({preventScroll:true});}
   if(saveShow){closeSave();location.hash="#session/"+encodeURIComponent(saveShow);void dashboard.load();}
  });

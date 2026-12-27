@@ -1,4 +1,5 @@
-const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise}=(function makeModel(){
+import {sameBasis} from './v3-load.js';
+const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise,unconfirmedLoads}=(function makeModel(){
  const types={easy:["Baza tlenowa · spokojny bieg","endurance"],tempo:["Bieg tempowy / progowy","endurance"],intervals:["Interwały","endurance"],recovery:["Bieg regeneracyjny","endurance"],acceleration:["Przyspieszenia i technika","speed"],sprints:["Sprinty / 40 m","speed"],cod:["Zmiany kierunku · COD","speed"],test:["Test sędziowski","speed"],lower:["Siła · dolna część ciała i stabilizacja","strength"],upper:["Siła · górna część ciała i stabilizacja","strength"],power:["Siła i moc","strength"],strength:["Trening siłowy","strength"],match:["Mecz sędziowski","match"],technical:["Mecz · sędzia techniczny","match"],mobility:["Mobilność / regeneracja","recovery"],other:["Inna aktywność","other"],unknown:["Niesklasyfikowana","other"]};
  const num=v=>v===null||v===undefined||v===""?null:Number.isFinite(Number(v))?Number(v):null;
  const fmt=(v,d=0)=>num(v)===null?"—":Number(v).toLocaleString("pl-PL",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -69,7 +70,8 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
  }
  function exerciseGroups(rows){const out=new Map();for(const row of rows.filter(x=>x.status==="completed")){for(const s of row.sets){const name=canonical(s.exercise_name);if(!out.has(name))out.set(name,new Map());const group=out.get(name);if(!group.has(row.key))group.set(row.key,{row,sets:[]});group.get(row.key).sets.push(s);}}return new Map([...out].map(([n,g])=>[n,[...g.values()].map(x=>({...x,sets:x.sets.slice().sort((a,b)=>a.set_number-b.set_number)})).sort((a,b)=>b.row.date.localeCompare(a.row.date))]));}
  function bestSet(g){return g?.sets.filter(s=>num(s.load_kg)!==null&&num(s.repetitions)>0).sort((a,b)=>Number(b.load_kg)-Number(a.load_kg)||Number(b.repetitions)-Number(a.repetitions))[0]||null;}
- function compareExercise(groups){
+ // Najbliższa wcześniejsza sesja z serią o tym samym numerze i liczbie powtórzeń oraz RPE do 0,5.
+ function matchSets(groups,accept){
   const [latest,...earlier]=groups;
   for(const group of earlier){
    let best=null, bestLoad=-Infinity;
@@ -79,7 +81,7 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
     for(const previous of group.sets){
      if(previous.set_number!==current.set_number||num(previous.repetitions)!==reps)continue;
      const priorLoad=num(previous.load_kg), priorRpe=num(previous.rpe);
-     if(priorLoad===null||priorRpe===null||Math.abs(rpe-priorRpe)>0.5)continue;
+     if(priorLoad===null||priorRpe===null||Math.abs(rpe-priorRpe)>0.5||!accept(current,previous))continue;
 
      const peak=Math.max(load,priorLoad), delta=load-priorLoad;
      if(peak>bestLoad ||
@@ -94,6 +96,14 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
   }
   return null;
  }
- return {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise};
+ const compareExercise=groups=>matchSets(groups,sameBasis);
+ // Serie zgodne poza sposobem liczenia ciężaru: do pokazania obok siebie, bez różnicy i oceny.
+ function unconfirmedLoads(groups){
+  const match=compareExercise(groups)?null:matchSets(groups,(a,b)=>!sameBasis(a,b));
+  if(!match)return null;
+  const {delta,...pair}=match;
+  return pair;
+ }
+ return {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise,unconfirmedLoads};
 })();
-export {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise};
+export {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise,unconfirmedLoads};

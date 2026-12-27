@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePrescription } from '../assets/v3-prescription.js';
 import { sessions } from '../assets/v3-model.js';
-import { createStrengthDrafts, readInput, strengthItems, strengthReport } from '../assets/v3-strength.js';
+import { boundSave, createStrengthDrafts, readInput, strengthItems, strengthReport } from '../assets/v3-strength.js';
 import { strengthView } from '../assets/v3-strength-view.js';
-import { newSession, previousTarget, strengthFailure, saveForm, saveOverview, saveProblem, saveTargets, setsBody } from '../assets/v3-strength-save.js';
+import { createStep, createdStep, doneStep, newSession, releasedSave, saveForm, saveOverview, saveProblem, saveTargets, setsBody, setsStep, settleSave, strengthFailure } from '../assets/v3-strength-save.js';
 import { isWorkoutStarted, savedWorkout } from '../assets/v3-workout.js';
 
 const today = '2026-12-27', id = n => `00000000-0000-4000-7000-${String(n).padStart(12, '0')}`;
@@ -132,28 +132,98 @@ test('do wyboru są tylko wykonane treningi siłowe z pobliża daty planu', () =
   assert.deepEqual(saveTargets(rows, unit(squat)).map(item => item.s.id).sort(), [id(1), id(5)]);
 });
 
-test('niepotwierdzona próba wskazuje ten sam trening także po odświeżeniu, gdy serie już tam są', () => {
-  const rows = rowsOf([row(1), row(2)], [{ session_id: id(1), exercise_name: 'Back Squat', set_number: 1, exercise_order: 1 }]);
-  const session = { date: today, kind: 'lower', status: 'partial' }, ask = save => previousTarget(save, rows);
-  assert.deepEqual([ask(null), ask({ id: id(9), target: null, session }), ask({ id: id(1), target: `s:${id(1)}`, done: true })], [null, null, null]);
-  assert.equal(ask({ id: id(9), target: `s:${id(1)}`, session }).made, false);
-  assert.deepEqual([ask({ id: id(2), target: null, session }).target, ask({ id: id(2), target: null, session }).made], [`s:${id(2)}`, true]);
-  assert.deepEqual(ask({ id: id(8), target: `s:${id(8)}`, session }), { target: `s:${id(8)}`, ...session, made: true });
+const session = { date: today, kind: 'lower', status: 'partial' }, own = `s:${id(9)}`, other = `s:${id(1)}`;
+const sent = [{ exercise_order: 1, set_number: 1, exercise_name: 'Back Squat', load_kg: 75, repetitions: 4, rpe: 6.5 }];
+const fail = (error, status = 409) => strengthFailure({ status, body: { error } }, 'sets'), unknown = strengthFailure(undefined, 'sets');
+
+test('zgubiona odpowiedź na serie: cel i serie zostają zamrożone, także po odświeżeniu', async () => {
+  const context = shared(), first = await draft(unit(squat), context);
+  first.act('confirm');
+  const { sets } = first.overview(), attempt = setsStep(id(9), { target: other, session }, sets);
+  first.act('saving', attempt);
+  assert.deepEqual(settleSave(attempt, unknown, null), attempt);
+  const again = await draft(unit(squat), context);
+  assert.deepEqual(boundSave(again.handle.state.save), { target: other, session, made: false });
+  assert.deepEqual(again.handle.state.save.sets, sets);
+  for (const action of ['undo', 'skip', 'confirm', 'save', 'reset', 'skip-item']) again.act(action);
+  again.act('input', { field: 'load', value: '80' }); again.act('move', { item: 0, step: 1 });
+  assert.deepEqual([again.overview().sets, again.handle.state.save.pending], [sets, 'sets']);
+  again.act('note', 'Zmyślona notatka');
+  assert.equal(again.handle.state.note, 'Zmyślona notatka');
+  assert.equal(await isWorkoutStarted(again.storeNow, again.plan), true);
+  assert.match(strengthReport(again.plan, again.items, again.handle.state), /niepotwierdzony. Sprawdź Dziennik/);
+  again.act('saving', doneStep(again.handle.state.save));
+  assert.equal(await savedWorkout(again.storeNow, again.plan), other);
 });
 
-test('formularz pokazuje cel, blokuje trening z seriami i nie proponuje drugiego nowego', async () => {
+test('zgubiona odpowiedź na utworzenie: ten sam numer i brak innego celu', async () => {
+  const attempt = createStep(id(9), session);
+  assert.deepEqual(settleSave(attempt, unknown, null), attempt);
+  assert.deepEqual(boundSave(attempt), { target: null, session, made: true });
+  const d = await draft(unit(squat));
+  d.act('confirm'); d.act('saving', attempt); d.act('undo'); d.act('reset');
+  assert.deepEqual([d.overview().sets, d.handle.state.save.id, boundSave(d.handle.state.save).made], [[], id(9), true]);
+  const made = strengthFailure({ status: 409, body: { error: 'already_created', target: own, ...session, status: 'completed' } }, 'create');
+  assert.deepEqual(settleSave(attempt, made, attempt), { id: id(9), target: own, session: { ...session, status: 'completed' } });
+});
+
+test('utworzony trening z odrzuconymi seriami pozostaje jedynym celem', async () => {
+  const created = createdStep(id(9), session), attempt = setsStep(id(9), created, sent);
+  for (const error of ['invalid_sets', 'sets_exist', 'not_strength', 'not_performed']) {
+    const next = settleSave(attempt, fail(error), created);
+    assert.deepEqual(next, created, error);
+    assert.deepEqual(boundSave(next), { target: own, session, made: true }, error);
+  }
+  assert.deepEqual(settleSave(attempt, fail('session_not_found', 404), created), releasedSave(attempt));
+  const d = await draft(unit(squat)); d.act('confirm'); d.act('saving', created); d.act('set', 0); d.act('undo');
+  assert.deepEqual(d.overview().sets, []);
+  d.act('reset');
+  assert.equal(d.handle.state.save.target, own);
+});
+
+test('odmowa zwalnia cel tylko wtedy, gdy żadna wcześniejsza próba nie jest niepewna', () => {
+  const attempt = setsStep(id(9), { target: other, session }, sent), free = releasedSave(attempt);
+  assert.deepEqual(settleSave(attempt, fail('sets_exist'), null), free);
+  assert.equal(boundSave(free), null);
+  for (const error of ['sets_exist', 'not_strength', 'not_performed']) {
+    const next = settleSave(attempt, fail(error), attempt);
+    assert.deepEqual([next.conflict, boundSave(next).target], [true, other], error);
+  }
+  assert.deepEqual(settleSave(attempt, fail('invalid_sets', 400), attempt), free);
+  for (const status of [401, 403, 404]) {
+    assert.equal(settleSave(attempt, fail('inny', status), null), null);
+    assert.equal(settleSave(attempt, fail('inny', status), attempt), attempt);
+  }
+  for (const status of [408, 429, 500, 503]) assert.equal(settleSave(attempt, fail('inny', status), null), attempt);
+});
+
+test('zmiana planu nie gubi niepewnej próby ani wysłanych serii', async () => {
+  const context = shared(), old = await draft(unit(squat), context);
+  old.act('confirm');
+  const { sets } = old.overview();
+  old.act('saving', setsStep(id(9), { target: other, session }, sets));
+  await draft(unit(squat, pull), context);
+  const next = await draft(unit(squat, pull), context);
+  next.act('forget');
+  const { save } = (await draft(unit(squat, pull), context)).handle.state;
+  assert.deepEqual([save.id, save.target, save.sets, save.pending, save.earlier], [id(9), other, sets, 'sets', true]);
+  assert.match(saveForm(next.plan, next.overview(), [], {}, { save, today }), /Wysłane: 1 seria.*Back Squat.*Seria 1: 75 kg × 4 powt\./s);
+});
+
+test('formularz blokuje trening z seriami, a przy rozpoczętym zapisie nie daje wyboru', async () => {
   const d = await draft(unit(squat)); d.act('confirm');
   const targets = saveTargets(rowsOf([row(1), row(2)], [{ session_id: id(2), exercise_name: 'Back Squat', set_number: 1, exercise_order: 1 }]), d.plan);
-  const fields = { choice: '', date: today, status: '' }, options = { tried: null, today };
-  const html = saveForm(d.plan, d.overview(), targets, fields, options);
-  assert.ok(html.includes(`value="s:${id(1)}"`) && !html.includes(`value="s:${id(2)}"`));
+  const form = (save, choice = '') => saveForm(d.plan, d.overview(), targets, { choice, date: today, status: '' }, { save, today });
+  const html = form(null);
+  assert.ok(html.includes(`value="${other}"`) && !html.includes(`value="s:${id(2)}"`));
   assert.match(html, /Mają już zapisane serie, więc nie można ich wybrać: /);
   assert.ok(!html.includes(' checked') && html.includes('value="new"'));
-  const tried = { target: `s:${id(1)}`, date: today, kind: 'lower', status: 'partial', made: true };
-  const retry = saveForm(d.plan, d.overview(), targets, { ...fields, choice: tried.target }, { ...options, tried });
-  assert.ok(!retry.includes('value="new"'));
-  assert.equal(retry.split(`value="s:${id(1)}"`).length, 2);
-  assert.match(saveForm(d.plan, d.overview(), targets, fields, { ...options, tried: { ...tried, made: false } }), /value="new"/);
+  assert.match(form(releasedSave({ id: id(9) })), /value="new"/);
+  const locked = [createStep(id(9), session), createdStep(id(9), session), setsStep(id(9), { target: other, session }, sent)].map((save, i) => form(save, i ? own : 'new'));
+  for (const view of locked) assert.ok(!view.includes('save-target"'));
+  assert.match(locked[0], /mogła go już utworzyć.*id="save-date"/s);
+  assert.match(locked[1], /Utworzony w poprzedniej próbie/);
+  assert.match(locked[2], /serwer nie potwierdził zapisu.*wykonano częściowo.*Seria 1: 75 kg × 4 powt\., RPE 6,5/s);
 });
 
 test('cel, data i status wymagają świadomego wyboru', () => {
@@ -176,6 +246,10 @@ test('ekran zawsze mówi, czy to szkic, czy zapisany trening', async () => {
   d.act('confirm');
   assert.match(view(true), /Szkic lokalny, niezapisany na koncie/);
   assert.match(view(true), /strength-store/);
+  d.act('saving', setsStep(id(1), { target: `s:${id(1)}`, session }, d.overview().sets));
+  assert.match(view(true, false), /zapis niepotwierdzony.*Niepotwierdzony zapis.*Dokończ zapis/s);
+  assert.ok(!/data-action="strength-(?:undo|reset|summary)/.test(view(true, false)));
+  d.act('saving', null);
   assert.match(view(false), /nie jest jeszcze włączony na serwerze/);
   assert.ok(!view(false).includes('strength-store'));
   d.act('saving', { id: id(1), target: `s:${id(1)}`, session: { date: today, kind: 'lower', status: 'partial' }, done: true });

@@ -4,7 +4,7 @@ import { formatCount } from './v3-format.js';
 import { describe, statuses } from './v3-manual.js';
 import { isPlanDate } from './v3-state.js';
 import { startTime } from './v3-running.js';
-import { actualLoadText, actualText, decimal, itemOrder, loadBounds, pendingInput, plannedText, positions, setRecord, shortLabel, workBounds } from './v3-strength.js';
+import { actualLoadText, actualText, boundSave, decimal, itemOrder, loadBounds, pendingInput, plannedText, positions, setRecord, shortLabel, workBounds } from './v3-strength.js';
 
 const performed = row => ['completed', 'partial'].includes(row.s?.status);
 
@@ -70,12 +70,25 @@ export function saveOverview(state, items) {
 export const saveTargets = (rows, plan) => rows.filter(row => performed(row) && row.s.session_type === 'strength' &&
   row.date >= day(-7, plan.plan_date) && row.date <= day(7, plan.plan_date));
 
-// Cel poprzedniej, niepotwierdzonej próby. `made` oznacza trening utworzony przez ten szkic.
-export function previousTarget(save, rows) {
-  if (!save || save.done) return null;
-  const own = `s:${save.id}`, target = save.target ?? own, row = rows.find(item => item.s && `s:${item.s.id}` === target);
-  if (row) return { target, date: row.date, kind: row.kind, status: row.status, made: target === own };
-  return save.target && save.session ? { target, ...save.session, made: target === own } : null;
+// Kolejne stany zapisu. Numer należy do szkicu, więc nowy trening może z niego powstać tylko raz.
+export const createStep = (id, session) => ({ id, target: null, session, pending: 'create' });
+export const createdStep = (id, session) => ({ id, target: `s:${id}`, session });
+export const setsStep = (id, { target, session }, sets) => ({ id, target, session, sets, pending: 'sets' });
+export const doneStep = save => ({ ...save, pending: null, conflict: false, done: true });
+export const releasedSave = ({ id }) => ({ id, target: null, session: null });
+
+// Stan po nieudanym kroku. `before` to stan sprzed niego: odmowa rozstrzyga tylko tę próbę, a nie wcześniejszą bez odpowiedzi.
+export function settleSave(save, failure, before) {
+  const made = save.target === `s:${save.id}`, free = made ? createdStep(save.id, save.session) : releasedSave(save);
+  if (failure.renew) return null;
+  if (failure.created) {
+    const { target, date, kind, status } = failure.created;
+    return { id: save.id, target, session: { date, kind, status } };
+  }
+  if (failure.gone) return releasedSave(save);
+  if (failure.invalid) return free;
+  if (failure.refused) return !made && before?.pending === 'sets' ? { ...save, conflict: true } : free;
+  return failure.definite ? before : save;
 }
 
 export const newSession = (fields, plan) => ({ date: fields.date, kind: plan.kind, status: fields.status });
@@ -91,41 +104,65 @@ export function saveProblem({ choice, date, status }, today) {
 
 const group = (title, lines, className = '') => lines.length ? `<h3${className && ` class="${className}"`}>${title}</h3><ul class="save-list">${lines.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : '';
 
-export function saveForm(plan, overview, targets, fields, { tried, today, watch = [], note = '', reports = false }) {
+const setLine = set => {
+  const work = [set.load_kg != null && `${decimal(set.load_kg)} kg`, set.repetitions != null && `${set.repetitions} powt.`, set.duration_seconds != null && `${decimal(set.duration_seconds)} s`].filter(Boolean).join(' × ');
+  return `Seria ${set.set_number}: ${[work, set.rpe != null && `RPE ${decimal(set.rpe)}`, set.reported_notes].filter(Boolean).join(', ')}`;
+};
+const exerciseList = exercises => exercises.map(({ title, sets }) =>
+  `<div class="save-exercise"><strong>${esc(title)}</strong><ul class="save-list">${sets.map(line => `<li>${esc(line)}</li>`).join('')}</ul></div>`).join('');
+// Serie w postaci, w jakiej zostały wysłane, niezależnie od bieżącej wersji planu.
+export function sentSets(sets) {
+  const exercises = new Map();
+  for (const set of sets) exercises.set(set.exercise_order, [...(exercises.get(set.exercise_order) ?? []), set]);
+  return exerciseList([...exercises.values()].map(list => ({ title: list[0].exercise_name, sets: list.map(setLine) })));
+}
+
+export function saveForm(plan, overview, targets, fields, { save = null, today, watch = [], note = '', reports = false }) {
+  const head = `<p><strong>${esc(plan.title || 'Trening siłowy')}</strong></p>`, bound = boundSave(save);
+  if (save?.pending === 'sets') {
+    return `${head}<p class="notice">${save.conflict ? 'Wskazany trening ma inne serie niż wysłane z tego szkicu. Mogły zostać poprawione po zapisie. Sprawdź ten trening, zanim wybierzesz inny.'
+      : 'Serie zostały wysłane, ale serwer nie potwierdził zapisu. Ponowienie wyśle dokładnie te same serie do tego samego treningu i niczego nie zdubluje. Innego treningu nie można teraz wybrać.'}</p>
+   <h3>Trening</h3><p>${esc(describe(save.session))}</p>
+   <h3>Wysłane: ${esc(formatCount(save.sets.length, 'set'))}</h3>${sentSets(save.sets)}`;
+  }
   const { sets, exercises } = overview;
   const option = (value, label, detail) => `<label class="save-option"><input type="radio" name="save-target" value="${esc(value)}"${
     fields.choice === value ? ' checked' : ''}><span><strong>${esc(label)}</strong><span class="small">${esc(detail)}</span></span></label>`;
-  const others = targets.filter(row => `s:${row.s.id}` !== tried?.target), full = others.filter(row => row.sets.length);
-  const extra = fields.choice === 'new' && !tried?.made ? `<div class="save-new"><div class="report-field"><label for="save-date">Data wykonania</label><input id="save-date" type="date" min="2000-01-01" max="${esc(today)}" value="${esc(fields.date)}"></div>
+  const full = targets.filter(row => row.sets.length);
+  const extra = fields.choice === 'new' ? `<div class="save-new"><div class="report-field"><label for="save-date">Data wykonania</label><input id="save-date" type="date" min="2000-01-01" max="${esc(today)}" value="${esc(fields.date)}"></div>
     <div class="report-field"><span class="manual-label" id="save-status-label">Status</span><div class="manual-status" role="group" aria-labelledby="save-status-label">${statuses.map(([status, label]) =>
     `<button type="button" data-save-status="${status}" aria-pressed="${fields.status === status}">${label}</button>`).join('')}</div></div>
     ${watch.length ? `<p class="small warn">Zegarek ma już tego dnia trening siłowy (${esc(watch.map(row => startTime(row) || 'bez godziny').join(', '))}). Po zapisie połącz oba w szczegółach treningu, inaczej policzą się osobno.</p>` : ''}</div>` : '';
-  return `<p><strong>${esc(plan.title || 'Trening siłowy')}</strong></p>
+  const place = bound ? `<h3>Trening</h3>${bound.target ? `<p>${esc(describe(bound.session))}</p><p class="small">Utworzony w poprzedniej próbie. Serie można zapisać tylko do niego.</p>`
+    : '<p>Nowy trening</p><p class="small">Poprzednia próba mogła go już utworzyć. Ponowienie nie utworzy drugiego. Innego treningu nie można teraz wybrać.</p>'}`
+    : `<fieldset class="save-targets"><legend>Do którego treningu?</legend>
+   ${targets.filter(row => !row.sets.length).map(row => option(`s:${row.s.id}`, [describe(row), startTime(row)].filter(Boolean).join(', '),
+    `${row.source}${row.a?.activity_name ? ` · ${row.a.activity_name}` : ''}`)).join('')}
+   ${option('new', 'Nowy trening', `${types[plan.kind]?.[0] ?? 'Trening siłowy'}, dodany ręcznie`)}
+   ${full.length ? `<p class="small">Mają już zapisane serie, więc nie można ich wybrać: ${esc(full.map(describe).join('; '))}.</p>` : ''}</fieldset>`;
+  return `${head}
    ${group('Popraw przed zapisem', overview.problems, 'warn')}
    <h3>Zapisze się: ${esc(formatCount(sets.length, 'set'))}</h3>
-   ${exercises.map(({ title, sets: lines }) => `<div class="save-exercise"><strong>${esc(title)}</strong><ul class="save-list">${lines.map(line => `<li>${esc(line)}</li>`).join('')}</ul></div>`).join('')}
+   ${exerciseList(exercises)}
    ${group('Inaczej niż w planie', overview.changed)}${group('Brakuje', overview.missing)}
    ${group('Nie zapisze się: pominięte', overview.skipped)}${group('Nie zapisze się: bez potwierdzenia', overview.unconfirmed)}
    ${group('Nie zapisze się: wpisane, ale niezatwierdzone', overview.unsaved, 'warn')}
    ${group('Nie zapisze się: bloki opisowe', overview.blocks)}
    ${note ? `<p class="small">${reports ? 'Notatka trafi do formularza raportu, który otworzy się po zapisie.' : 'Notatka zostanie w szkicu, bo serwer nie przyjmuje jeszcze raportów.'}</p>` : ''}
-   <fieldset class="save-targets"><legend>Do którego treningu?</legend>
-   ${tried ? option(tried.target, describe(tried), `${tried.made ? 'Utworzony' : 'Wybrany'} w poprzedniej próbie. Zapis serii jest niepotwierdzony.`) : ''}
-   ${others.filter(row => !row.sets.length).map(row => option(`s:${row.s.id}`, [describe(row), startTime(row)].filter(Boolean).join(', '),
-    `${row.source}${row.a?.activity_name ? ` · ${row.a.activity_name}` : ''}`)).join('')}
-   ${tried?.made ? '' : option('new', 'Nowy trening', `${types[plan.kind]?.[0] ?? 'Trening siłowy'}, dodany ręcznie`)}
-   ${full.length ? `<p class="small">Mają już zapisane serie, więc nie można ich wybrać: ${esc(full.map(describe).join('; '))}.</p>` : ''}</fieldset>${extra}`;
+   ${place}${extra}`;
 }
 
+// `refused`, `invalid` i `definite` to odpowiedzi, po których wiadomo, że ta próba niczego nie zapisała.
 export function strengthFailure({ status, body } = {}, step) {
   const code = body?.error;
-  if (code === 'sets_exist') return { text: 'Nie zapisano. Ten trening ma już inne serie i aplikacja ich nie nadpisze. Sprawdź je, bo mogą pochodzić z poprzedniej próby.', show: true, refused: true };
-  if (code === 'not_strength') return { text: 'Nie zapisano. Wybrany trening nie jest treningiem siłowym.', refused: true };
-  if (code === 'not_performed') return { text: 'Nie zapisano. Wybrany trening nie jest oznaczony jako wykonany.', refused: true };
-  if (code === 'session_not_found') return { text: 'Nie zapisano. Tego treningu nie ma już w bazie. Wybierz inny.', refused: true };
+  if (code === 'sets_exist') return { text: 'Nie zapisano. Ten trening ma już inne serie i aplikacja ich nie nadpisze. Sprawdź je w tym treningu.', show: true, refused: true };
+  if (code === 'not_strength') return { text: 'Nie zapisano. Wybrany trening nie jest treningiem siłowym.', show: true, refused: true };
+  if (code === 'not_performed') return { text: 'Nie zapisano. Wybrany trening nie jest oznaczony jako wykonany.', show: true, refused: true };
+  if (code === 'session_not_found') return { text: 'Nie zapisano. Tego treningu nie ma już w bazie. Wybierz inny.', gone: true };
   if (code === 'already_created') return { text: 'Poprzednia próba utworzyła już ten trening. Sprawdź jego datę i status, a potem zapisz ponownie.', created: body };
   if (code === 'request_reused') return { text: 'Nie zapisano. Spróbuj ponownie.', renew: true };
-  if (status === 401 || status === 403) return { text: `Nie zapisano serii. ${status === 401 ? 'Zaloguj się ponownie na to samo konto, a szkic wróci.' : 'To konto nie ma dostępu do danych.'}`, signedOut: true };
-  if (status >= 400 && status < 500 && status !== 408 && status !== 429) return { text: step === 'create' ? 'Nie zapisano. Serwer nie przyjął treningu.' : 'Nie zapisano. Serwer nie przyjął serii. Szkic zostaje bez zmian.' };
+  if (status === 401 || status === 403) return { text: `Nie zapisano serii. ${status === 401 ? 'Zaloguj się ponownie na to samo konto, a szkic wróci.' : 'To konto nie ma dostępu do danych.'}`, signedOut: true, definite: true };
+  if (code === 'invalid_sets' || code === 'empty_sets') return { text: 'Nie zapisano. Serwer nie przyjął serii. Szkic zostaje bez zmian.', invalid: true };
+  if (status >= 400 && status < 500 && status !== 408 && status !== 429) return { text: step === 'create' ? 'Nie zapisano. Serwer nie przyjął treningu.' : 'Nie zapisano. Serwer nie przyjął serii. Szkic zostaje bez zmian.', definite: true };
   return { text: 'Nie wiadomo, czy wszystko się zapisało. Szkic zostaje. Sprawdź połączenie i zapisz ponownie, nic się nie zdubluje.' };
 }

@@ -99,6 +99,10 @@ Szkic wykonania istnieje tylko w bieżącej karcie przeglądarki, dopóki użytk
 - pominięte i niepotwierdzone serie oraz bloki opisowe nie są zapisywane;
 - `load_kg` to liczba z zapisu trenera, np. `2 hantle po 14 kg` daje 14. Sposób liczenia, masa własna, odciążenie, strona i rozgrzewka są w `reported_notes`.
 
+Aplikacja ocenia zmianę ciężaru tylko wtedy, gdy notatki obu serii podają ten sam sposób liczenia albo żadna go nie podaje. Dlatego w raportach zapisuj go zawsze tak samo: `2 hantle po 14 kg`, `28 kg łącznie`, `14 kg na rękę`, `+ 10 kg`. Przy różnych lub niejasnych zapisach widać obie wartości bez oceny. Nic nie jest przeliczane.
+
+Gdy serwer nie potwierdzi zapisu, szkic pamięta numer próby, trening i wysłane serie. Można wtedy tylko ponowić tę samą próbę. Wybór innego treningu wraca dopiero po jednoznacznej odmowie serwera.
+
 Zapis nie zmienia statusu jednostki w planie. Gdy serwer nie przyjmuje jeszcze serii, przycisku nie ma. Podsumowanie zawsze można skopiować do czatu 02. Po zmianie instrukcji odhaczone serie nie przechodzą na nową wersję, ale tekst wcześniejszego wykonania pozostaje do skopiowania.
 
 Przy ćwiczeniu widać poprzednie wykonanie: do trzech wcześniejszych treningów z raportów. Dopasowanie opiera się na nazwie, dlatego używaj w planie tej samej nazwy co w raportach. Inna pisownia, np. „Hip thrust” i „hip thrust”, może oznaczać brak historii. Aplikacja nie łączy podobnych nazw samodzielnie.
