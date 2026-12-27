@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
-import { describeMatch, matchRole, matchView, meetings, orderUnknown } from '../assets/v3-matches.js';
+import { describeMatch, filterMatches, isMatchFiltered, matchDefaults, matchRole, matchRoles, matchView, meetings, noRole, orderUnknown } from '../assets/v3-matches.js';
 
 const half = (extra = {}) => ({ duration_s: 2760, distance_m: 5000, average_hr_bpm: 150, max_hr_bpm: 180, training_load: 60, ...extra });
 const activity = (id, started_at_utc, extra = {}) => ({ garmin_activity_id: id, activity_type: 'running', started_at_utc, duration_s: 5520, distance_m: 10000, average_hr_bpm: 151, max_hr_bpm: 182, training_load: 120, segments: [half(), half()], ...extra });
@@ -155,4 +155,43 @@ test('dwa pełne zapisy sumują się bez raportu, a zero pozostaje pomiarem', ()
   assert.deepEqual([full.values.duration, full.values.distance, full.report], [5460, 10100, '']);
   const zero = sharedMatch([2700, 5000], [0, 0]).match;
   assert.deepEqual([zero.values.duration, zero.values.distance, zero.notes.distance], [2700, 5000, undefined]);
+});
+
+const today = '2026-12-26';
+const season = find([
+  activity(1, '2026-12-20T12:00:00Z', { activity_name: 'Łódź: Mecz A' }), activity(2, '2026-12-20T16:00:00Z', { activity_name: 'Mecz B' }),
+  activity(3, '2026-11-02T12:00:00Z', { activity_name: 'Bieg', segments: [half()] }), activity(4, '2025-10-02T12:00:00Z', { activity_name: 'Mecz D' }),
+], [report('a', '2026-12-20', { garmin_activity_id: 1, match_role: 'main' }), report('b', '2026-12-20', { garmin_activity_id: 2, match_role: 'technical' }),
+  report('c', '2026-11-02', { garmin_activity_id: 3 }), report('d', '2025-10-02', { garmin_activity_id: 4, match_role: 'main' })]);
+const filtered = (filter, options) => filterMatches(season, { ...matchDefaults, ...filter }, { today, ...options });
+const ids = result => result.found.map(({ key }) => key);
+
+test('okres, rola i tekst ograniczają listę, a połowy pozostają jednym meczem', () => {
+  assert.deepEqual([ids(filtered({})), filtered({}).outside, filtered({}).narrowed], [['g:2', 'g:1', 'g:3'], 1, false]);
+  assert.deepEqual(ids(filtered({ period: 3650 })), ['g:2', 'g:1', 'g:3', 'g:4']);
+  const main = filtered({ role: 'Sędzia główny' });
+  assert.deepEqual([ids(main), main.outside, main.narrowed], [['g:1'], 1, true]);
+  assert.deepEqual(ids(filtered({ search: 'lodz mecz' })), ['g:1']);
+  assert.deepEqual(ids(filtered({ period: 'custom', from: '2026-11-01', to: '2026-11-30' })), ['g:3']);
+});
+
+test('brak roli to osobna kategoria, a lista ról pochodzi z danych', () => {
+  assert.deepEqual(matchRoles(season, 'all'), ['all', 'Sędzia główny', 'Sędzia techniczny', noRole]);
+  assert.deepEqual(ids(filtered({ role: noRole })), ['g:3']);
+  assert.deepEqual(matchRoles([], 'Sędzia asystent'), ['all', 'Sędzia asystent']);
+});
+
+test('wyszukiwanie obejmuje tytuł planu, który widać przy meczu', () => {
+  const planTitle = ({ key }) => key === 'g:3' ? 'Sparing <syntetyczny>' : '';
+  assert.deepEqual(ids(filtered({ search: 'sparing' }, { planTitle })), ['g:3']);
+  assert.match(matchView(season[2], { planTitle: planTitle(season[2]) }), /Plan: Sparing &lt;syntetyczny&gt;/);
+  assert.doesNotMatch(matchView(season[2], { planTitle: 'Bieg' }), /Plan:/);
+});
+
+test('błędne daty nie pokazują meczów ani liczby spoza okresu', () => {
+  const wrong = filtered({ period: 'custom', from: '2026-12-02', to: '2026-12-01' });
+  assert.deepEqual([wrong.found, wrong.outside], [[], 0]);
+  assert.match(wrong.range.error, /późniejsza/);
+  assert.equal(isMatchFiltered(matchDefaults), false);
+  assert(isMatchFiltered({ ...matchDefaults, search: 'a' }) && isMatchFiltered({ ...matchDefaults, period: 90 }) && isMatchFiltered({ ...matchDefaults, role: noRole }));
 });
