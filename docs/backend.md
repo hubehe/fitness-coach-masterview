@@ -29,7 +29,7 @@ Frontend nie czyta bazy bezpośrednio. Korzysta z logowania Supabase i dwóch fu
 | Wywołanie | Kiedy | Oczekiwana odpowiedź |
 |---|---|---|
 | `GET fitness-dashboard/api` | start i odświeżenie | `sessions`, `activities`, `daily`, `sets`, `runs`, `imports`. Brak którejkolwiek listy oznacza błąd danych podstawowych. |
-| `GET fitness-dashboard/api?from=&to=&cursor=` | starszy okres w Dzienniku, Sile i mocy lub Analityce, tylko gdy odpowiedź podstawowa ma `capabilities.history = 1` | część historii: `history` (`covered`, `next`, `sources`, `undated_activities`), `sessions`, `activities`, `sets`, `runs`, `metadata`, `fit` |
+| `GET fitness-dashboard/api?from=&to=&cursor=` | starszy okres w Dzienniku, Sile i mocy, Analityce, Bieganiu, Szybkości lub u Sędziego, tylko gdy odpowiedź podstawowa ma `capabilities.history = 1` | część historii: `history` (`covered`, `next`, `sources`, `undated_activities`), `sessions`, `activities`, `sets`, `runs`, `metadata`, `fit` |
 | `GET fitness-dashboard-v3/api` | start i odświeżenie | `metadata`, `classifications`, `favorites`, `fit`, `summaries`, `plan` oraz znaczniki błędów `summaryError`, `planError`. Każda część może być niedostępna osobno. |
 | `GET fitness-dashboard-v3/api?activity=<id>` | otwarcie analizy FIT, w meczu osobno dla wybranej połowy (`id` z `segments`) | `laps` i `records` |
 | `POST fitness-dashboard/api` z `{"action":"report","target","request_id","values"}` | „Zapisz raport”, tylko gdy odpowiedź podstawowa ma `capabilities.reports = 1` | `target` i aktualny `report`; przy odmowie `error` i zwykle `report` |
@@ -68,6 +68,7 @@ Kod funkcji jest przygotowany w prywatnym repozytorium. **Nie jest wdrożony.** 
 - Aplikacja pobiera części od najnowszej, aż `covered.from` sięgnie początku okresu. Tylko wtedy pisze, że pobrano wszystkie treningi zapisane w bazie.
 - Sesja pochodzi zawsze w całości z jednej odpowiedzi, razem z seriami. Świeższa odpowiedź zastępuje starszą.
 - Błąd, nieznana odpowiedź albo brak listy nie jest kompletem. Pobrane dni zostają, a ponowienie zaczyna od brakujących.
+- Historia oddaje listę plików FIT, ale nie podsumowania biegów. Starszy bieg bez podsumowania jest na liście sesji, a nie na wykresie tempa.
 - Komplet wierszy z bazy nie dowodzi, że zegarek zapisał każdy trening.
 
 ## Jak powtórzyć inwentaryzację

@@ -48,8 +48,20 @@ export function fitAnalysis(row, meta) {
   if (row.summary) return 'noLap';
   if (!row.a) return 'manual';
   if (meta.fit == null) return 'fitError';
-  if (!row.fit) return 'noFile';
+  if (!row.fit) return meta.fitGap ? 'fitError' : 'noFile';
   return meta.summaries == null || meta.summaryError ? 'summaryError' : 'noSummary';
+}
+
+// Ile biegów ma analizę i czego brakuje pozostałym. Bieg bez analizy nadal jest sesją.
+export function analysisCoverage(runs, meta) {
+  const counts = new Map();
+  for (const run of runs) {
+    const reason = fitAnalysis(run, meta);
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  const analyzed = counts.get('available') ?? 0;
+  counts.delete('available');
+  return { total: runs.length, analyzed, missing: [...counts].sort((a, b) => b[1] - a[1]) };
 }
 
 export const fitReasons = {
