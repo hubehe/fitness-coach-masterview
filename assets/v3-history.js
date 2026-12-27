@@ -4,7 +4,7 @@ import { unnamedExercise } from './v3-strength.js';
 const sessionLimit = 3;
 
 // Osobne wystąpienia i nazwy w jednym treningu zachowują własną numerację serii.
-function reportedBlocks(sets) {
+export function reportedBlocks(sets) {
   const blocks = new Map();
   for (const set of sets) {
     const name = String(set.exercise_name ?? '').trim();

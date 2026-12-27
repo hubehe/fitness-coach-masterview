@@ -12,6 +12,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
 - Kod funkcji, migracje, zadania synchronizacji z Garminem i opis dostępu są w prywatnym repozytorium `hubehe/fitness-coach-backend`. Każda zmiana w Supabase musi najpierw się tam znaleźć. Scalenie w nim niczego nie wdraża.
 - Powiązania frontendu z backendem i listę niesprawdzonych elementów opisuje `docs/backend.md`. Inwentaryzację bazy wykonuje `tools/backend/inventory.sql` (tylko odczyt). Jej wynik, schemat i kod funkcji zapisuj wyłącznie w prywatnym repozytorium.
+- Frontend, `assets/v3-plan-sets.js`: zestawienie ćwiczeń z planu z zapisanymi seriami w szczegółach treningu siłowego. Serie stoją numer przy numerze tylko przy jednoznacznym dopasowaniu.
 - Kopie, odtwarzanie i wycofywanie zmian backendu opisuje `docs/backup.md`. Istnienie kopii prawdziwych danych nie jest potwierdzone, więc nie zmieniaj backendu przed jej sprawdzeniem.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.

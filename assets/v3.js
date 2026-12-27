@@ -9,6 +9,7 @@ import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.
 import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
 import {exerciseHistory} from './v3-history.js';
+import {comparePlan,missingRecords,planSetsView} from './v3-plan-sets.js';
 import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,widerRange} from './v3-exercises.js';
 import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
@@ -864,13 +865,28 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  }
  // Gdy odpowiedź podstawowa ucięła serie, lista sesji jest pewna dopiero po pobraniu jej okresu.
  const setsUncertain=r=>r.s&&state.phase!=="demo"&&responseCoverage(data.base??data,meta,"sets").limited&&!(data.history?.from<=r.date);
- function setsView(r){
-  const exercises=recordedExercises(r.sets),note=setsUncertain(r)?`<p class="small warn">Lista serii może być niepełna.</p>${historyBox("sets-history",r.date)}`:"";
+ const setsNote=r=>setsUncertain(r)?`<p class="small warn">Lista serii może być niepełna.</p>${historyBox("sets-history",r.date)}`:"";
+ function setsView(r,note=setsNote(r)){
+  const exercises=recordedExercises(r.sets);
   if(!exercises.length)return section("Ćwiczenia i serie",box(empty(note?"W pobranych danych nie ma serii tego treningu.":"Brak zapisanych serii tego treningu.")+note));
   return section("Ćwiczenia i serie",note+`<div class="block exercise-log">${exercises.map(({name,sets})=>`<div><div class="section-title"><h3>${esc(name)}</h3><span class="small">${formatCount(sets.length,"set")}</span></div>${
    setsTable(sets)}${
    sets.some(x=>x.reported_notes)?`<details class="original"><summary>Notatki do ćwiczenia</summary><div class="note">${sets.filter(x=>x.reported_notes).map(x=>`<p><strong>${esc(x.set_number)}.</strong> ${esc(x.reported_notes)}</p>`).join("")}</div></details>`:""}</div>`).join("")}</div>`,
    `<span class="small">${formatCount(exercises.length,"exercise")} · ${formatCount(r.sets.length,"set")}</span>`);
+ }
+ // Plan i zapis stoją obok siebie, a tabela serii schodzi pod nie, żeby nie powtarzać tych samych liczb.
+ function plannedSets(r){
+  const linked=r.group==="strength"?schedule.entries.filter(({session})=>session?.key===r.key):[];
+  if(!linked.length||(linked.length===1&&!String(linked[0].plan.instructions??"").trim()))return setsView(r);
+  const view=(body,after=setsView(r))=>section("Plan a wykonanie",body)+after;
+  if(linked.length>1)return view(box('<p class="small">Ten zapis jest powiązany z kilkoma jednostkami planu, więc nie wiadomo, z którą go zestawić. Plany otworzysz u góry.</p>'));
+  const parsed=parsePrescription(linked[0].plan.instructions),items=comparePlan(parsed,r.sets);
+  const original=`<details class="prescription-source" data-view-key="plan-original"><summary>Oryginalna instrukcja</summary>${prescriptionText(parsed.original,"prescription-text prescription-source-text")}</details>`;
+  if(!items)return view(box(`<p class="small">Plan nie ma rozpisanych ćwiczeń w formacie, który można zestawić z zapisem.</p>${original}`));
+  const gaps=r.sets.length?missingRecords(items):["W zapisie tego treningu nie ma serii. Poniżej jest tylko plan, a nie wykonanie."];
+  return view(`<div class="block">${setsNote(r)}<p class="small">Plan trenera i zapisane serie. Ćwiczenia łączy nazwa. Różnice liczb nie są oceną treningu.</p>${
+   gaps.map(x=>`<p class="small warn">${esc(x)}</p>`).join("")}${planSetsView(items)}${original}</div>`,
+   r.sets.length?`<details class="block detail-kind detail-sets" data-view-key="detail-sets"><summary><strong>Zapisane serie w tabeli</strong> <span class="small">${formatCount(r.sets.length,"set")}</span></summary>${setsView(r,"")}</details>`:"");
  }
  function halvesView(r){
   const halves=r.a.segments??[],note=halvesNote(r),missing=missingParts(r.a);
@@ -907,7 +923,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const partly=field=>a?.segments?.some(x=>num(x[field])!==null)&&num(a[field])===null?"Tylko część pomiarów, patrz niżej":"";
   const origin=(field,value)=>partly(field)||(value===null?"":reported(field));
   const views={
-   sets:()=>setsView(r),
+   sets:()=>plannedSets(r),
    halves:()=>halvesView(r),
    record:()=>section(a?wholeRecord:fromReport,metrics([["Czas",formatDuration(duration),"",origin("duration_s",duration)],
     ...(r.group==="strength"&&distance===null?[]:[["Dystans",...km(distance),origin("distance_m",distance)]]),
