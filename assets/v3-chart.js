@@ -43,11 +43,11 @@ const fullDate = date => new Date(`${date}T12:00:00Z`).toLocaleDateString('pl-PL
 const pointKey = point => String(point.key ?? point.date);
 
 // Miejsca pomiarów na wykresie w procentach. Punkty bez wartości nie mają miejsca, tylko przerwę.
-function layout(points, { unit = '', lo = null, reverse = false, band = null }) {
+function layout(points, { unit = '', lo = null, reverse = false }) {
   const measured = points.flatMap((point, i) => num(point.y) === null ? [] : [i]);
   if (!measured.length) return null;
   const x = timeAxis(points.map(point => point.date));
-  const y = valueAxis(measured.map(i => num(points[i].y)), { unit, lo, include: band ?? [] });
+  const y = valueAxis(measured.map(i => num(points[i].y)), { unit, lo, include: points.flatMap(point => point.band ?? []) });
   const top = value => round((reverse ? value - y.min : y.max - value) / (y.max - y.min) * 100);
   return { measured, x, y, top, left: i => round(x.positions[i] * 100) };
 }
@@ -93,7 +93,7 @@ export function readingParts(points, options, pick) {
 }
 
 export function timeChart(points, options = {}, pick = null) {
-  const { id = 'chart', unit = '', title = '', color = '#cce38a', band = null } = options;
+  const { id = 'chart', unit = '', title = '', color = '#cce38a' } = options;
   const place = layout(points, options);
   if (!place) return '<p class="empty">Brak pomiarów do wykresu.</p>';
   const { measured, x, y, top, left } = place;
@@ -105,13 +105,18 @@ export function timeChart(points, options = {}, pick = null) {
   // Przy wielu pomiarach zostają punkty bez sąsiadów, bo linia by ich nie pokazała.
   const dots = points.map((point, i) => known(i) && (!dense || (!known(i - 1) && !known(i + 1)))
     ? `<i style="left:${left(i)}%;top:${top(num(point.y))}%;background:${color}"></i>` : '').join('');
-  const bandTop = band && Math.min(top(band[0]), top(band[1]));
+  // Pasmo zakresu należy do swojego dnia i sięga połowy odległości do sąsiednich dni.
+  const edge = (i, j) => points[j] ? (left(i) + left(j)) / 2 : i < j ? 100 : 0;
+  const bands = points.map(({ band }, i) => {
+    if (!band) return '';
+    const tops = band.map(top), from = edge(i, i - 1);
+    return `<rect x="${round(from)}" y="${Math.min(...tops)}" width="${round(edge(i, i + 1) - from)}" height="${round(Math.abs(tops[0] - tops[1]))}" fill="#809c66" opacity=".14" shape-rendering="crispEdges"/>`;
+  }).join('');
   const reading = readingParts(points, options, pick);
   const step = (value, label, sign, end) => `<button class="plain" data-action="chart-step" data-target="${id}" data-value="${value}" aria-label="${label}" aria-disabled="${end}">${sign}</button>`;
   return `<div class="time-chart" data-chart="${id}"><div class="chart-unit">${unit === 'pace' ? 'min/km' : unit === 'h' ? 'godziny' : esc(unit)}</div>
    <div class="chart-values" aria-hidden="true">${y.ticks.map(value => `<span style="top:${top(value)}%">${unit === 'pace' ? time(value) : value.toLocaleString('pl-PL', { useGrouping: false })}</span>`).join('')}</div>
-   <div class="chart-area" id="chart-${id}" role="slider" tabindex="0" aria-label="${esc(title)}. Wybór pomiaru" aria-valuemin="1" aria-valuemax="${measured.length}" aria-valuenow="${reading.index + 1}" aria-valuetext="${esc(reading.text)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${
-    band ? `<rect x="0" y="${bandTop}" width="100" height="${round(Math.abs(top(band[0]) - top(band[1])))}" fill="#809c66" opacity=".14"/>` : ''}${
+   <div class="chart-area" id="chart-${id}" role="slider" tabindex="0" aria-label="${esc(title)}. Wybór pomiaru" aria-valuemin="1" aria-valuemax="${measured.length}" aria-valuenow="${reading.index + 1}" aria-valuetext="${esc(reading.text)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${bands}${
     y.ticks.map(value => `<line class="axis" x1="0" x2="100" y1="${top(value)}" y2="${top(value)}"/>`).join('')}${lines}</svg>${dots}<b class="chart-guide" style="left:${reading.left}%"></b><b class="chart-pick" style="left:${reading.left}%;top:${reading.top}%;border-color:${color}"></b></div>
    <div class="chart-dates" aria-hidden="true">${x.ticks.map(tick => `<span class="${tick.at === 0 ? 'first' : tick.at === 1 ? 'last' : ''}${tick.wide ? ' wide' : ''}" style="left:${round(tick.at * 100)}%">${tick.label}</span>`).join('')}</div>
    <div class="chart-reading"><div class="chart-reading-text">${reading.html}</div>${measured.length > 1 ? `<div class="chart-steps">${

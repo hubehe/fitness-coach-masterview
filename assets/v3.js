@@ -23,6 +23,7 @@ import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
+import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
 import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
@@ -820,14 +821,15 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if($("exerciseSearch").getBoundingClientRect().top<0)$("view").querySelector(".exercise-picker").scrollIntoView({block:"start",behavior:"instant"});
  }
  function recovery(){
-  const rs=daily(recDays),r3=daily(3),latest=lastDaily();const days=Array.from({length:recDays},(_,i)=>day(i-recDays+1));const dm=new Map(rs.map(d=>[d.calendar_date,d]));
+  const rs=daily(recDays);const days=Array.from({length:recDays},(_,i)=>day(i-recDays+1));const dm=new Map(rs.map(d=>[d.calendar_date,d]));
   const series=(f,scale=1)=>days.map(d=>({date:d,source:"Garmin, dane dzienne",y:num(dm.get(d)?.[f])===null?null:Number(dm.get(d)[f])/scale}));
-  const h=series("hrv_last_night_ms"),s=series("sleep_seconds",3600),r=series("resting_hr_bpm");const b0=num(latest?.hrv_baseline_low_ms),b1=num(latest?.hrv_baseline_high_ms);
-  return titleText("Regeneracja","Ostatnie trzy noce do bieżących decyzji. Dłuższy kontekst HRV, snu i RHR.",range("recovery",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"],[90,"90 dni"]],recDays))
-   +metrics([["Sen · 3 noce",sleep(mean(r3.map(x=>x.sleep_seconds))),"",`${r3.filter(x=>num(x.sleep_seconds)!==null).length}/3 pomiarów`],["HRV ostatnie",fmt(latest?.hrv_last_night_ms),"ms",hrvStatusLabel(latest?.hrv_status)],["RHR ostatnie",fmt(latest?.resting_hr_bpm),"bpm",latest?.calendar_date?date(latest.calendar_date):"Brak pomiaru"],["HRV · 7 dni",fmt(mean(daily(7).map(x=>x.hrv_last_night_ms))),"ms","Średnia dostępnych pomiarów"]])
+  // Każdy dzień ma własny zakres bazowy, więc dzisiejszy nie opisuje dawnych pomiarów.
+  const h=series("hrv_last_night_ms").map(p=>({...p,band:baselineOf(dm.get(p.date))})),s=series("sleep_seconds",3600),r=series("resting_hr_bpm");
+  return titleText("Regeneracja","Ostatnie pomiary, trzy noce i dłuższy kontekst snu, HRV i RHR.",range("recovery",[[7,"7 dni"],[14,"14 dni"],[28,"28 dni"],[90,"90 dni"]],recDays))
+   +recoveryView(data.daily||[])
    +coverageNote(["daily"],recDays)
-   +section("Ostatnie 72 godziny",box(r3.length?table(["Noc","Sen","HRV","RHR"],r3.slice().reverse().map(x=>tr([esc(renderDate(x.calendar_date)),esc(sleep(x.sleep_seconds)),fmt(x.hrv_last_night_ms)+" ms",fmt(x.resting_hr_bpm)+" bpm"])).join("")):empty("Brak aktualnych pomiarów.")))
-   +`<div class="section layout"><section><div class="section-title"><h2>HRV · ms</h2></div>${box(chart("hrv",h,{unit:"ms",title:"HRV nocne",color:"#8eb8d3",band:b0!==null&&b1!==null?[b0,b1]:null})+`<p class="chart-caption">Zakres bazowy Garmin ${fmt(b0)}–${fmt(b1)} ms. Zielone pasmo przedstawia ostatni dostępny zakres, nie historyczne zakresy każdego dnia.</p>`+dataTable(h,"ms"))}</section><section><div class="section-title"><h2>Sen · godziny</h2></div>${box(chart("sleep",s,{unit:"h",title:"Czas snu",color:"#cce38a",lo:0})+dataTable(s,"h"))}</section></div>`
+   +section("Ostatnie trzy noce",box(nightsView(data.daily||[])+'<p class="chart-caption">Brak pomiaru nie oznacza zera.</p>'))
+   +`<div class="section layout"><section><div class="section-title"><h2>HRV · ms</h2></div>${box(chart("hrv",h,{unit:"ms",title:"HRV nocne",color:"#8eb8d3"})+`<p class="chart-caption">${h.some(p=>p.band)?"Zielone pasmo to zakres bazowy Garmin zapisany przy danym dniu. Dzień bez pasma nie ma zapisanego zakresu.":"Garmin nie podał zakresu bazowego dla żadnego dnia w tym okresie."}</p>`+dataTable(h,"ms"))}</section><section><div class="section-title"><h2>Sen · godziny</h2></div>${box(chart("sleep",s,{unit:"h",title:"Czas snu",color:"#cce38a",lo:0})+dataTable(s,"h"))}</section></div>`
    +section("Tętno spoczynkowe",box(chart("rhr",r,{unit:"bpm",title:"RHR",color:"#8eb8d3"})+dataTable(r,"bpm")))
    +section("Kompletność danych",box(`<p class="small">Sen: ${rs.filter(x=>num(x.sleep_seconds)!==null).length}/${recDays} nocy. HRV: ${rs.filter(x=>num(x.hrv_last_night_ms)!==null).length}/${recDays}. Brak pomiaru nie oznacza zera. Same HRV i RHR nie rozstrzygają o gotowości ani ryzyku urazu.</p>`));
  }
