@@ -22,6 +22,7 @@ import {awakeText,createAwake} from './v3-awake.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitPartFor,fitParts,fitSelectionFor,halvesNote,lapLength,neighbourLap,partNames,readFragment,recordedExercises} from './v3-detail.js';
 import {volume} from './v3-analytics.js';
+import {pairView} from './v3-week-compare.js';
 import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
 import {filterMatches,isMatchFiltered,matchDefaults,matchPeriods,matchPortion,matchReport,matchRoles,matchView,meetings,orderUnknown} from './v3-matches.js';
 import {resultSummary,setColumns} from './v3-sets.js';
@@ -965,6 +966,14 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +historyBox("weeks-history",from)+coverageNote(["activities","sessions"],weekCount*7)
    +'<p class="chart-caption">Tygodnie od poniedziałku do niedzieli, tylko ukończone sesje z pobranych danych. Także tydzień bez ostrzeżenia może nie obejmować treningów, których nie zapisano. Liczba sesji, czas i obciążenie Garmin to różne miary i nie są równoważne. Obciążenie pochodzi tylko z zapisu urządzenia.</p>'),range("weeks",weekPeriods,weekCount));
  }
+ // Tygodnie wybrane do porównania, zapisane jako daty poniedziałków.
+ let comparedWeeks={};
+ $("view").addEventListener("change",ev=>{const side=ev.target.dataset.weekSide;if(side){comparedWeeks={...comparedWeeks,[side]:ev.target.value};render();}});
+ function weekComparison(){
+  const weeks=weeklyVolume(rows,weekCount,{data:state.phase==="demo"?null:data});
+  return section("Porównanie dwóch tygodni",box(pairView(weeks,comparedWeeks,weekMetric,range("weekMetric",weekMetrics,weekMetric,"Parametr podziału na rodzaje"))
+   +'<p class="chart-caption">Te same sumy co na wykresie, tylko ukończone sesje. Różnica to odejmowanie dostępnych liczb, a nie ocena obciążenia. Sesje, czas i obciążenie Garmin to różne miary.</p>'));
+ }
  function analytics(){
   const {categories,total}=volume(period(28));
   const sourceRows=[["activities","Aktywności Garmin"],["sessions","Raporty"],["sets","Serie siłowe"],["daily","Dane dzienne"]].map(([key,label])=>{
@@ -975,6 +984,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const row=({label,count,duration,timed,load,loaded,unknown},shown)=>tr([esc(label)+(unknown?`<br><small>w tym nieustalony rodzaj: ${fmt(unknown)}</small>`:""),shown,esc(formatDuration(duration))+partly(timed,count),fmt(load,1)+partly(loaded,count)]);
   return titleText("Analityka","Objętość w porównywalnych kategoriach oraz kompletność źródeł.")
    +weekly()
+   +weekComparison()
    +section("Objętość · 28 dni",box(classificationNotice()+'<div class="volume">'+table(["Rodzaj","Sesje","Czas sesji","Obciążenie Garmin"],categories.map(x=>row(x,categoryCount(x.count))).join("")+row({label:"Razem",...total},fmt(total.count)).replace("<tr>",'<tr class="total">'))+'</div>'+coverageNote(["activities","sessions"],28)+`<p class="chart-caption">Czas sesji to suma z dostępnych źródeł: zapisu Garmin, a gdy go brak, z raportu. Raport wspólny dla kilku zapisów Garmin nie jest doliczany. Obciążenie Garmin pochodzi tylko z zapisu urządzenia. Nie porównuj całkowitego dystansu sprintów i spokojnego biegu jako równoważnego bodźca. Sesje z nieprawidłowym GPS mogą zawierać czas/dystans poza właściwym treningiem.</p>`))
    +section("Źródła i ograniczenia",box(table(["Źródło","Status"],[tr(["Garmin",esc(state.phase==="demo"?"Przykładowe dane":"Dane prywatne")]),tr(["FIT",meta.fit==null?"Niedostępny":formatCount(meta.fit.length,"record")]),tr(["Analiza spokojnych biegów",meta.summaryError||meta.summaries==null?"Odczyt niepełny":`${formatCount(meta.summaries.length,"summary")} · limit ${limits.summaries}`]),tr(["Ostatnia udana synchronizacja",esc(stamp((data.imports||[]).find(x=>["succeeded","success"].includes(x.status))?.finished_at))]),...sourceRows,...(data.history?[tr(["Starsza historia",`Wszystkie treningi z bazy od ${esc(renderDate(data.history.from))}`])]:[]),tr(["Wersja metody","3.1 · kwalifikowane odcinki FIT"])] .join(""))));
  }
@@ -1223,6 +1233,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   fitCache.clear();fitState=null;fitChoice=null;fitPart="";missingExercise="";pressed=null;loadedAt=null;wantedSession="";
   compared=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
+  comparedWeeks={};
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   $("freshnessDialog").close();$("freshnessView").replaceChildren();

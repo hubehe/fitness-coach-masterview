@@ -566,6 +566,20 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .week-table td:before{content:attr(data-label);display:block;font-size:12px;color:var(--muted)}
  .week-table .none{display:none}
 }
+.pair-choice,.pair-about{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pair-choice label{display:block;margin-bottom:6px;font-size:13px;color:var(--muted)}
+.pair-choice select{width:100%;min-width:0}
+.pair-about{margin:16px 0}
+.pair-about h3{margin:0 0 4px;font-size:15px}
+.pair-about h3 span{font-weight:400}
+.pair-split{margin:0 0 8px;font-size:15px}
+.pair-table{table-layout:fixed;margin:12px 0 18px}
+.pair-table th,.pair-table td{padding:9px 8px 9px 0;font-size:15px;white-space:normal;vertical-align:top}
+.pair-table thead th{font-size:13px}
+.pair-table tbody th{color:var(--text);text-align:left;font-weight:600}
+.pair-table tbody tr:last-child th{border-bottom:0}
+.pair-table small{display:block;font-size:12px;color:var(--warning)}
+@media(max-width:760px){.pair-choice{grid-template-columns:1fr}.pair-choice>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}.pair-choice label{margin:0}.pair-table th,.pair-table td{font-size:14px}.pair-table th:first-child{width:29%}}
 @media(max-width:360px){.week-chart .chart-dates .mid{display:none}}
 .fit-parts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .fit-parts button{flex:1 1 130px;max-width:240px;min-height:48px;font-weight:600}
