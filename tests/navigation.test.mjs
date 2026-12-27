@@ -222,3 +222,17 @@ test('element wraca na swoją wysokość i mieści się w oknie', () => {
   assert.equal(at({ savedTop: 700, viewport: 390 }), 670);
   assert.equal(at({ savedTop: -20 }), 1000);
 });
+
+test('powrót do listy cofa historię tylko wtedy, gdy jednostkę otwarto z listy', () => {
+  const list = hash => hash === '#planner';
+  const b = browser('#planner');
+  b.open('#planner/2026-12-21/1');
+  assert.equal(b.navigation.backTo(list), true);
+  assert.equal(b.sync().arrival, 'return');
+  assert.equal(b.location.hash, '#planner');
+  // Z ekranu Dziś albo po odświeżeniu nie ma listy do cofnięcia.
+  b.go(1); b.open('#overview'); b.open('#planner/2026-12-22/1');
+  assert.equal(b.navigation.backTo(list), false);
+  b.navigation = b.start(); b.sync();
+  assert.equal(b.navigation.backTo(list), false);
+});

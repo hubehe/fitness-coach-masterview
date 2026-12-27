@@ -50,7 +50,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
  const base="https://ajleirrusjtxsalisfqq.supabase.co/functions/v1/";
  const key="sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM";
- let planOffset=0,planRolling=false,schedule=null,lastPlanFocus=null;
+ let planOffset=0,planRolling=false,schedule=null,lastPlanFocus=null,openedUnit=null;
  let workout=null;
  const navigation=createNavigation(history,location);
  let shown=null,openedLink=null,returning=null;
@@ -614,7 +614,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const chosen=scheduleDay(schedule,chosenDate).entries;
   const controls='<div class="actions"><button data-action="plan-week" data-value="-1" aria-label="Poprzedni tydzień">←</button><button data-action="plan-current">Dzisiaj</button><button data-action="plan-week" data-value="1" aria-label="Następny tydzień">→</button></div>';
   const switcher='<div class="range" role="group" aria-label="Widok planu"><button data-action="plan-mode" data-value="week" aria-pressed="'+(!planRolling)+'">Tydzień</button><button data-action="plan-mode" data-value="rolling" aria-pressed="'+planRolling+'">Najbliższe 7 dni</button></div>';
-  const heading=`<div class="plan-head"><h1>Plan treningowy</h1>${switcher}<h2>${esc(rangeText(start,end,true))}</h2>${controls}</div>`;
+  const heading=`<div class="plan-head"><h1>Plan<span> treningowy</span></h1>${switcher}<h2>${esc(rangeText(start,end,true))}</h2>${controls}</div>`;
   if(!schedule.available){
    const retry=state.phase==="refreshing"?"":retryButton;
    return heading+box(empty(planMessages.unavailable)+retry+'<p><a href="#training">Otwórz historię aktywności</a></p>');
@@ -627,17 +627,18 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   });
   const details=selected.length?selected.map(planDetail).join(""):
    `<p class="small">${esc(renderDate(chosenDate))}</p>${empty(target?.slot!=null?"Nie można wskazać tej jednostki. Wybierz pozycję z planu dnia.":planMessages.empty)}`;
-  return heading+planSummary(summarizePeriod(schedule,start,end))+
+  // Na wąskim ekranie widać albo listę tygodnia, albo wskazaną w adresie jednostkę.
+  return `<div class="planner${target?" has-target":""}">`+heading+planSummary(summarizePeriod(schedule,start,end))+
    `<div class="planner-layout">
     <section id="plan-calendar" tabindex="-1" aria-labelledby="plan-calendar-heading">
      <h2 class="visually-hidden" id="plan-calendar-heading">Rozkład tygodnia</h2>${planListView(days)}
      <p class="chart-caption">Brak potwierdzenia: w dostępnych danych nie ma rozliczenia jednostki.</p>
     </section>
     <section id="plan-details" tabindex="-1" aria-labelledby="plan-details-heading">
-     <h2 class="visually-hidden" id="plan-details-heading">Szczegóły jednostki</h2><button class="plain planner-calendar-jump" data-action="plan-calendar">Rozkład tygodnia</button>
+     <a class="plan-back" href="#planner"><span aria-hidden="true">‹</span> Rozkład tygodnia</a><h2 class="visually-hidden" id="plan-details-heading">Szczegóły jednostki</h2>
      ${details}
     </section>
-   </div>`;
+   </div></div>`;
  }
  function recentSessions(){
   const recent=labels().slice(0,6);
@@ -1285,7 +1286,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   fitCache.clear();fitState=null;fitChoice=null;fitPart="";missingExercise="";pressed=null;loadedAt=null;wantedSession="";
   lapGroups={};lapMetric="pace";paintLapGroup=()=>"";
   compared=null;
-  planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
+  planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;openedUnit=null;workout=null;
   comparedWeeks={};
   demoFit=null;for(const drafts of [demoProgress,demoStrength])drafts.setAccount(null);
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
@@ -1387,6 +1388,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    showPlanDetails();
   }
   settleView();
+  if(returning&&page==="planner"&&!rt.target)focusUnit();
   $("footer").textContent="Athlete Performance Hub 3.0 · "+(demo?"Tryb demonstracyjny":"Prywatne dane · Pobrano (Warszawa) "+stamp(fetchedAt))+" · "+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
   if(activeSession?.fit&&(phase!=="refreshing"||fitCache.has(fitPartFor(activeSession,fitPart).id)))loadFit(activeSession);
  }
@@ -1499,7 +1501,22 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function followLink(ev){
   const el=ev.target.closest("a");
   if(!el||!plainClick(ev))return;
-  if(el.matches(".plan-row")&&el.getAttribute("href")===location.hash)showPlanDetails();
+  if(el.matches(".plan-row")){
+   openedUnit=el.getAttribute("href");
+   if(openedUnit===location.hash)showPlanDetails();
+  }
+  if(el.matches(".plan-back")){
+   ev.preventDefault();
+   openedUnit=location.hash;
+   if(navigation.backTo(hash=>hash==="#planner"))return;
+   // Wejście spoza listy: pokazujemy tydzień tej jednostki, a Wstecz nadal prowadzi do ekranu źródłowego.
+   planOffset=planPeriod(day(),planRolling,planOffset,route().target?.date).offset;
+   history.replaceState(history.state,"","#planner");
+   window.scrollTo({top:0,behavior:"instant"});
+   render();
+   focusUnit();
+   return;
+  }
   if(el.matches("[data-return]")){
    ev.preventDefault();
    if(!navigation.back("#training"))render();
@@ -1513,6 +1530,14 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function focusSection(section,behavior="auto"){
   section?.focus({preventScroll:true});
   section?.scrollIntoView({block:"start",behavior});
+ }
+ // Po powrocie do listy fokus wraca na otwarty wcześniej wiersz, a strona nie skacze, jeśli go widać.
+ function focusUnit(){
+  const row=openedUnit&&[...document.querySelectorAll(".plan-row")].find(el=>el.getAttribute("href")===openedUnit);
+  if(!row)return;
+  row.focus({preventScroll:true});
+  const {top,bottom}=row.getBoundingClientRect();
+  if(top<0||bottom>visibleHeight())row.scrollIntoView({block:"center",behavior:"instant"});
  }
  // Obok listy wystarczy fokus. Strona przewija się tylko wtedy, gdy początku szczegółów nie widać.
  function showPlanDetails(){
@@ -1976,7 +2001,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    history.replaceState(history.state,"","#planner");
    render();
   }
-  if(action==="plan-calendar")return focusSection($("plan-calendar"));
   if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
   if(action==="range"&&target==="runPair")runPair={...runPair,mode:value};
   if(action==="range"){

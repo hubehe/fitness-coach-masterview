@@ -70,6 +70,16 @@ export function createNavigation(history, location, createRun = () => Math.rando
     return false;
   }
 
+  // Cofa do poprzedniego wpisu tylko wtedy, gdy to z niego otwarto bieżący ekran.
+  function backTo(matches) {
+    if (moving) return true;
+    const source = entries.get(current?.source);
+    if (!source || source.position !== current.position - 1 || !matches(source.hash)) return false;
+    moving = true;
+    history.go(-1);
+    return true;
+  }
+
   // Przejście między wpisami o tym samym adresie nie wywołuje hashchange.
   function movedSilently() {
     const saved = readState();
@@ -83,7 +93,7 @@ export function createNavigation(history, location, createRun = () => Math.rando
     entries.clear();
   }
 
-  return { sync, origin, back, movedSilently, reset };
+  return { sync, origin, back, backTo, movedSilently, reset };
 }
 
 const labels = {
