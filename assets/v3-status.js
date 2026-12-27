@@ -25,4 +25,5 @@ export const statusIcon = status => `<svg class="status-icon" viewBox="0 0 20 20
 export const statusMark = (status, label = statusLabels[status]) => `<span class="status-mark status-${esc(status)}">${statusIcon(status)}<span>${esc(label)}</span></span>`;
 
 // Sesja spoza planu ma ten sam znak co jednostka o tym samym wyniku.
-export const sessionMark = (session, label) => statusMark({ completed: 'completed', partial: 'partial', cancelled: 'cancelled' }[session?.status] ?? (session ? 'uncertain' : 'recorded'), label);
+export const sessionStatus = session => ({ completed: 'completed', partial: 'partial', cancelled: 'cancelled' })[session?.status] ?? (session ? 'uncertain' : 'recorded');
+export const sessionMark = (session, label) => statusMark(sessionStatus(session), label);

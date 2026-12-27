@@ -22,6 +22,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Kopie, odtwarzanie i wycofywanie zmian backendu opisuje `docs/backup.md`. Istnienie kopii prawdziwych danych nie jest potwierdzone, więc nie zmieniaj backendu przed jej sprawdzeniem.
 - Frontend, `assets/v3-start.js`: jedyny skrypt wczytywany przez `index.html`. Uruchamia `v3.js` i pokazuje błąd startu z ponowieniem. Nie może mieć własnych importów, bo wtedy ich awaria znów zatrzyma ekran na „Sprawdzanie sesji…”.
 - Frontend, `assets/v3-status.js`: wspólne znaki i podpisy statusów realizacji. Nowy widok bierze je stąd. Znak nie wpływa na rozliczanie planu, które liczy `assets/v3-plan.js`.
+- Frontend, `assets/v3-week-view.js`: tydzień na ekranie Dziś i w Dzienniku. Tętno i RPE bierze tylko z jednoznacznych wierszy `[PARAMETRY]`.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Frontend, `assets/v3-freshness.js`: panel „Aktualność danych” otwierany przy stanie danych w nagłówku. Godzina pobrania przez aplikację i godzina synchronizacji Garmina to dwie różne informacje.
 - Frontend, `assets/v3-demo.js`: zmyślone dane demo w kształcie odpowiedzi API, z datami od dzisiaj i FIT na sekundę. Podsumowania FIT liczy tą samą regułą co serwer (`summary` w `fitness-dashboard-v3`), więc po jej zmianie popraw też demo. Demo nie wysyła żądań, a szkice trzyma tylko w pamięci. Nowy widok sprawdzaj też na tych danych.

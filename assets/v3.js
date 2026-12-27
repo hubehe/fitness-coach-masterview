@@ -35,7 +35,8 @@ import {comparisonView} from './v3-exercise-compare.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
-import {sessionMark,statusLabels,statusMark} from './v3-status.js';
+import {sessionMark,sessionStatus,statusLabels,statusMark} from './v3-status.js';
+import {rangeText,unitParameters,weekView} from './v3-week-view.js';
 import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
 import {createBody,createManualDraft,describe,isManual,manualFailure,manualForm,readManual,sameDayNote} from './v3-manual.js';
@@ -213,41 +214,46 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const reportDate=session.date&&session.date!==plan.plan_date?" z "+date(session.date):"";
   return link(session,(confirmedReport(session)?"Zobacz wykonanie":"Otwórz raport")+reportDate,className);
  }
- function planEntry(entry,{selection=false,selected=false,otherDate=false,compact=false,report=false}={}){
+ function planEntry(entry,{selection=false,selected=false,otherDate=false,report=false}={}){
   const {plan,status}=entry;
   const href=planHref(plan,schedule.entries);
   const title=planTitle(entry);
-  const info=compact?"":[plan.duration_label,plan.intensity].filter(Boolean).map(esc).join(" · ");
+  const info=[plan.duration_label,plan.intensity].filter(Boolean).map(esc).join(" · ");
   const control=selection?`<button data-action="plan-select" data-value="${esc(href)}" aria-pressed="${selected}">${esc(title)}</button>`:
    `<a class="agenda-title" href="${esc(href)}" aria-label="${esc("Plan · "+title)}">${esc(title)}</a>`;
   return `<li class="agenda-item">${statusMark(status)}${control}
    ${otherDate?`<span class="small">Plan z ${esc(date(plan.plan_date))}</span>`:""}
-   ${info?`<span class="small">${info}</span>`:""}${compact?"":reportLink(entry)}${report?settledReport(entry):""}</li>`;
+   ${info?`<span class="small">${info}</span>`:""}${reportLink(entry)}${report?settledReport(entry):""}</li>`;
  }
  // Tylko jednoznacznie powiązany i wykonany trening.
  const settledReport=({status,session})=>["completed","partial"].includes(status)&&confirmedReport(session)?reportButton(session):"";
- function activityEntry(r,showDuration=false){
+ function activityEntry(r){
   return `<li class="agenda-item">${sessionMark(r.s,activityStatusLabel(r))}
    <a class="agenda-title" href="#session/${encodeURIComponent(r.key)}">${esc(r.a?.activity_name||r.name)}</a>
-   ${showDuration&&r.duration!==null?`<span class="small">${r.group==="strength"?esc(formatDuration(r.duration)):scopeLines(r,false).join("")}</span>`:""}${showDuration?reportButton(r):""}</li>`;
+   ${r.duration!==null?`<span class="small">${r.group==="strength"?esc(formatDuration(r.duration)):scopeLines(r,false).join("")}</span>`:""}${reportButton(r)}</li>`;
  }
  const agenda=items=>items?`<ul class="agenda">${items}</ul>`:"";
- // W Przeglądzie szczegóły dzisiejszych jednostek pokazuje karta Dzisiaj.
- function week(today=day(),compactToday=false){
+ const planUnit=(entry,extra=[])=>{
+  const {plan,status,session}=entry,{time,lines}=unitParameters(plan,parsePrescription(plan.instructions));
+  const moved=session?.date&&session.date!==plan.plan_date?" z "+date(session.date):"";
+  return {status,title:planTitle(entry),href:planHref(plan,schedule.entries),time,lines:[...extra,...lines],
+   link:session&&{href:sessionHref(session),text:(confirmedReport(session)?"Wykonanie":"Raport")+moved}};
+ };
+ // Czas z raportu nie uchodzi za pomiar zegarka.
+ const recordLink=r=>{const seconds=r.a?num(r.a.duration_s):r.duration;return seconds===null?null:{href:sessionHref(r),text:`${r.a?"Garmin":"Zapis"} ${formatDuration(seconds)}`};};
+ const sessionUnit=r=>({status:sessionStatus(r.s),label:r.s?activityStatusLabel(r):"Zapis Garmin",title:r.a?.activity_name||r.name,href:sessionHref(r),
+  link:recordLink(r)});
+ function week(today=day()){
   const {start,end}=planPeriod(today,false,0);
-  const columns=Array.from({length:7},(_,i)=>{
+  const days=Array.from({length:7},(_,i)=>{
    const d=day(i,start);
    const {planStatus,entries,activities,otherDayEntries}=scheduleDay(schedule,d);
    const outsideWeek=otherDayEntries.filter(({plan})=>plan.plan_date<start||plan.plan_date>end);
-   const items=entries.map(e=>planEntry(e,{compact:compactToday&&d===today})).join("")+
-    outsideWeek.map(e=>planEntry(e,{otherDate:true})).join("")+activities.map(r=>activityEntry(r)).join("");
-   const message=schedule.available&&planStatus==="empty"?planMessages.empty:!items?"—":"";
-   return `<div class="day${d===today?" today":""}" data-date="${d}"><div class="agenda-day">
-    <strong>${weekday(d)}</strong><span>${esc(date(d))}${d===today?" · Dziś":""}</span></div>
-    ${message?`<p class="small">${message}</p>`:""}${agenda(items)}</div>`;
+   return {date:d,today:d===today,message:schedule.available&&planStatus==="empty"?planMessages.empty:"",
+    units:[...entries.map(entry=>planUnit(entry)),...outsideWeek.map(entry=>planUnit(entry,["Plan z "+date(entry.plan.plan_date)])),...activities.map(sessionUnit)]};
   });
   const warning=!schedule.available?`<p class="notice">${planMessages.unavailable}. Historia aktywności jest dostępna.</p>`:"";
-  return warning+`<div class="week schedule-week">${columns.join("")}</div>`;
+  return warning+weekView(days);
  }
  const planTitle=({plan,status})=>plan.title||(status==="rest"?"Dzień odpoczynku":"Trening bez nazwy");
  function planAttributes(plan){
@@ -309,7 +315,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   else lead=`<h2>${planMessages.empty}</h2><div class="today-actions"><a class="workout-link plain" href="#planner">Zobacz plan tygodnia</a></div>`;
   const rest=others.map(todayRow).join("");
   const records=agenda(otherDayEntries.map(e=>planEntry(e,{otherDate:true,report:true})).join("")+
-   activities.map(r=>activityEntry(r,true)).join(""));
+   activities.map(activityEntry).join(""));
   return `<section class="block today-card" aria-labelledby="today-heading">
    <header><h1 id="today-heading">Dzisiaj</h1><p><time datetime="${esc(today)}">${weekday(today)}, ${esc(renderDate(today))}</time></p></header>
    <div class="today-layout"><div class="today-main">${lead}</div>
@@ -646,9 +652,9 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
 
  function overview(){
-  const today=day();
+  const today=day(),{start,end}=planPeriod(today,false,0);
   return todayCard(today)
-   +section("Tydzień treningowy",week(today,true),`<a class="small" href="#training">Dziennik →</a>`)
+   +section("Tydzień treningowy",week(today),`<span class="week-range">${rangeText(start,end)}</span><a class="section-link" href="#planner">Otwórz plan →</a>`)
    +section("Ostatnie sesje",box(list(labels().slice(0,6))),'<a href="#training" class="small">Wszystkie →</a>')
    +section("Co się zmieniło",box(classificationNotice()+getInsights()),'<span class="small">Obserwacja / dowód / działanie</span>');
  }
