@@ -51,7 +51,7 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 | Sędzia | obciążenie meczów, protokoły testów | aktywności, raporty |
 | Szczegóły sesji | wynik zależny od rodzaju, plan siłowy obok zapisanych serii, raport i jego formularz, rodzaj sesji | wszystkie powyższe |
 | Analiza FIT | okrążenia, wybrany fragment, próbki tętna | plik FIT jednej aktywności |
-| Tryb treningowy | bieg i szybkość etapami, siła seria po serii, historia ćwiczenia, tekst do skopiowania | instrukcja planu, pamięć karty |
+| Tryb treningowy | bieg i szybkość etapami, siła seria po serii, historia ćwiczenia, zapis wykonanych serii na koncie (gdy serwer na to pozwala), tekst do skopiowania | instrukcja planu, pamięć karty |
 | Konto | logowanie hasłem, kodem lub linkiem, zmiana hasła, wylogowanie | Supabase Auth |
 
 Instrukcje dla trybu treningowego mają format [APH PLAN V1](docs/training-plan-format.md). Demo korzysta wyłącznie ze zmyślonych danych i nie zawiera planu ani meczów.

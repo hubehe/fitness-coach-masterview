@@ -17,7 +17,7 @@ Oznaczenia:
 | Uprawnienia, RLS i lista dostępu po stronie serwera | Potwierdzone | prywatne repozytorium |
 | Synchronizacja z Garminem | Potwierdzone: działa w Supabase jako zadanie cykliczne | prywatne repozytorium |
 | Pliki FIT | Potwierdzone: prywatny magazyn plików Supabase, a odczytane próbki w bazie | prywatne repozytorium |
-| Kto zapisuje raporty, serie i plan | Wniosek: asystent podłączony do bazy. Obecna produkcja nie robi tego z aplikacji. Nowa wersja funkcji przyjmuje raport zawodnika i trening dodany ręcznie, ale nadal nie plan. | informacja od właściciela |
+| Kto zapisuje raporty, serie i plan | Wniosek: asystent podłączony do bazy. Obecna produkcja nie robi tego z aplikacji. Nowa wersja funkcji przyjmuje raport zawodnika, trening dodany ręcznie i wykonane serie, ale nadal nie plan. | informacja od właściciela |
 | Ustawienia logowania | Nieznane | panel Supabase |
 
 Prywatne repozytorium to `hubehe/fitness-coach-backend`. Agent bez dostępu do niego nie zgaduje, tylko prosi właściciela o dostęp.
@@ -35,6 +35,7 @@ Frontend nie czyta bazy bezpośrednio. Korzysta z logowania Supabase i dwóch fu
 | `POST fitness-dashboard/api` z `{"action":"report","target","request_id","values"}` | „Zapisz raport”, tylko gdy odpowiedź podstawowa ma `capabilities.reports = 1` | `target` i aktualny `report`; przy odmowie `error` i zwykle `report` |
 | `POST fitness-dashboard/api` z `{"action":"create","request_id","session"}` | „Dodaj trening” w Dzienniku, tylko gdy `capabilities.manual_sessions = 1`. Pola `session`: `date`, `kind`, `status`, opcjonalnie `match_role`, `duration_seconds`, `distance_m` | `target` nowej sesji, `date`, `kind`, `status`; `already_created`, gdy pod tym numerem jest już inny trening |
 | `POST fitness-dashboard/api` z `{"action":"link","target","activity"}` | „Połącz z aktywnością Garmin” w szczegółach ręcznego treningu, tylko gdy `capabilities.links = 1` | `target` i `activity`; przy odmowie `error`, np. `activity_taken` lub `report_conflict`. Trening ma potem klucz `g:<aktywność>`, a adres `s:<sesja>` nadal do niego prowadzi |
+| `POST fitness-dashboard/api` z `{"action":"save_sets","target","sets"}` | „Zapisz trening” w podsumowaniu trybu siłowego, tylko gdy `capabilities.sets = 1` i `manual_sessions = 1`. Seria: `exercise_order`, `set_number`, `exercise_name`, opcjonalnie `repetitions`, `load_kg`, `rpe`, `duration_seconds`, `reported_notes` | `target` i liczba `sets`; przy odmowie `error`, np. `sets_exist`. Ponowienie tego samego zestawu niczego nie dubluje |
 | `POST fitness-dashboard/api` z `{"action":"correct","target","request_id","version","before","values"}` | „Zatwierdź zmiany”, tylko gdy `capabilities.corrections = 1` | aktualny `report`; `conflict`, gdy raport zmienił się w międzyczasie |
 | `POST fitness-dashboard-v3/api` z `{"action":"favorite","name","value"}` | ulubione ćwiczenie | nowe `favorites` i `classifications` |
 | `POST fitness-dashboard-v3/api` z `{"action":"classify","key","value"}` | zmiana rodzaju sesji | nowe `favorites` i `classifications` |

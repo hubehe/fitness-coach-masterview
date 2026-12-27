@@ -153,7 +153,9 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
     const response = await request(endpoint, session.access_token, { ...options, signal });
     if (!current(signal)) throw new Error();
     if (response.status === 401 || response.status === 403) {
-      setWorkoutAccount(null, response.status);
+      // Wygasłe logowanie ukrywa szkice do powrotu tego samego konta. Odebrany dostęp je usuwa.
+      if (response.status === 401) suspendWorkout();
+      else setWorkoutAccount(null);
       unavailable();
       throw Object.assign(new Error(), { status: response.status });
     }

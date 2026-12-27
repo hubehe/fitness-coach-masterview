@@ -665,3 +665,14 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #linkContent .link-facts div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px;margin:0;align-items:baseline}
 #linkContent>.message{margin:0 0 10px}
 #linkContent>.message:empty{display:none}
+.strength-state{margin:8px 0 0;font-size:14px;color:var(--warning)}
+.strength-state[data-saved=true]{color:var(--accent)}
+.strength .notice.saved{border-color:var(--accent);color:var(--text)}
+.save-list{margin:4px 0 12px;padding-left:20px;font-size:14px;overflow-wrap:anywhere}
+.save-exercise strong{overflow-wrap:anywhere}
+.report-dialog fieldset.save-targets{margin-top:16px;display:grid;gap:8px}
+.save-targets legend{padding:0;margin-bottom:8px;font-weight:600}
+.dialog form .save-option{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:center;margin:0;min-height:56px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--radius);color:var(--text);font-size:15px;cursor:pointer;overflow-wrap:anywhere}
+.save-option:has(input:checked){border-color:var(--accent)}
+.report-dialog .save-option input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--accent)}
+.save-option .small{display:block}

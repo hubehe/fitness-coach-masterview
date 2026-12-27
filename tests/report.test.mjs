@@ -169,14 +169,14 @@ test('formularz nie podstawia wartości, pokazuje istniejące i zabezpiecza tre�
   assert.ok(!reportNotes(report({ notes: '<b>x</b>' }, { version: 1 }), '1 akapit').includes('<b>'));
 });
 
-test('odmowa zapisu przekazuje odpowiedź serwera, a 401 ukrywa dane i przekazuje status', async () => {
+test('odmowa zapisu przekazuje odpowiedź serwera, a 401 ukrywa dane i szkice bez ich usuwania', async () => {
   const accounts = [];
   let next = null;
   const dashboard = createDashboard({
     auth: { getSession: async () => ({ data: { session: { user: { id: 'a' }, access_token: 't' } } }), onAuthStateChange() {} },
     request: async (endpoint, token, options) => options.method === 'POST' ? next
       : { ok: true, status: 200, json: async () => endpoint.includes('-v3') ? {} : { sessions: [], activities: [], daily: [], sets: [], runs: [], imports: [] } },
-    setWorkoutAccount: (...args) => accounts.push(args), demoData: () => ({}), reset() {}, render() {},
+    setWorkoutAccount: id => accounts.push(id), suspendWorkout: () => accounts.push('ukryte'), demoData: () => ({}), reset() {}, render() {},
   });
   await dashboard.start();
   const post = () => dashboard.api('fitness-dashboard/api', { method: 'POST' });
@@ -186,6 +186,6 @@ test('odmowa zapisu przekazuje odpowiedź serwera, a 401 ukrywa dane i przekazuj
   await assert.rejects(post(), error => error.status === 502 && error.body === null);
   next = { ok: false, status: 401 };
   await assert.rejects(post(), error => error.status === 401);
-  assert.deepEqual(accounts.at(-1), [null, 401]);
+  assert.deepEqual(accounts.slice(-2), ['a', 'ukryte']);
   assert.equal(dashboard.state.data, null);
 });

@@ -1,5 +1,7 @@
 import { esc } from './v3-model.js';
+import { describe } from './v3-manual.js';
 import { setColumns } from './v3-sets.js';
+import { sentSets } from './v3-strength-save.js';
 import {
   actualText, decimal, draftProgress, exactPlan, fieldValues, hasResult, itemOrder, itemProgress,
   pendingInput, plannedText, positions, readInput, setLabel, setRecord, strengthReport, strengthSummary,
@@ -152,8 +154,8 @@ export function historyView(history, incomplete, open, formatDate) {
    ${notes ? `<p class="small">${notes}</p>` : ''}`;
 }
 
-export function reportCopy(text, value, label) {
-  return `<div class="strength-copy">${button('copy', label, { value, primary: value === 'current' })}
+export function reportCopy(text, value, label, primary = value === 'current') {
+  return `<div class="strength-copy">${button('copy', label, { value, primary })}
    <textarea readonly hidden rows="8" aria-label="Tekst do skopiowania">${esc(text)}</textarea></div>`;
 }
 
@@ -164,10 +166,11 @@ function previousDrafts(previous) {
    ${button('forget', 'Usuń poprzedni szkic')}</section>`;
 }
 
-function storageNote(persisted) {
+function storageNote(persisted, saving) {
+  const now = saving ? 'Zapisz trening' : 'Skopiuj podsumowanie';
   return persisted
-    ? '<p class="small">Szkic istnieje tylko w tej karcie przeglądarki. Zniknie po jej zamknięciu lub wylogowaniu. Gdy logowanie wygaśnie, wróci po zalogowaniu na to samo konto. Skopiuj podsumowanie zaraz po treningu.</p>'
-    : '<p class="notice">Przeglądarka nie pozwala zapisać szkicu. Odświeżenie strony usunie wpisane dane. Skopiuj podsumowanie przed odświeżeniem.</p>';
+    ? `<p class="small">Szkic istnieje tylko w tej karcie przeglądarki. Zniknie po jej zamknięciu lub wylogowaniu. Gdy logowanie wygaśnie, wróci po zalogowaniu na to samo konto. ${now} zaraz po treningu.</p>`
+    : `<p class="notice">Przeglądarka nie pozwala zapisać szkicu. Odświeżenie strony usunie wpisane dane. ${now} przed odświeżeniem.</p>`;
 }
 
 function progressText({ sets, blocks }) {
@@ -179,22 +182,26 @@ function progressText({ sets, blocks }) {
   return parts.join(' · ');
 }
 
-function summaryView(plan, items, state, persisted) {
-  const content = strengthSummary(state, items).map(({ title, rows }) => `<section class="strength-summary"><h3>${esc(title)}</h3>
+function summaryView(plan, items, state, persisted, saving) {
+  const { save } = state, saved = save?.done, locked = save?.pending === 'sets';
+  // Wysłane serie mogą pochodzić z wcześniejszej wersji planu.
+  const content = save?.earlier ? `<p class="small">Serie według wcześniejszej wersji planu.</p>${sentSets(save.sets)}` : strengthSummary(state, items).map(({ title, rows }) => `<section class="strength-summary"><h3>${esc(title)}</h3>
    <ul>${rows.map(row => `<li data-status="${row.status}"><strong>${esc(row.short)} — ${esc(row.result)}</strong>${
     row.plan ? `<span class="small">Plan: ${esc(row.plan)}</span>` : ''}${
     row.unsaved ? `<span class="small warn">Wpisane, niezatwierdzone: ${esc(row.unsaved)}</span>` : ''}</li>`).join('')}</ul></section>`).join('');
   return `<section class="block workout-current" aria-labelledby="strength-summary">
-   <h2 id="strength-summary" tabindex="-1">Podsumowanie szkicu</h2>
-   <p class="small">To lokalny szkic. Raport treningowy zatwierdzasz osobno w czacie 02.</p>${content}
-   <label for="strength-note">Notatka o treningu (opcjonalnie)</label>
-   <textarea id="strength-note" rows="3" maxlength="2000">${esc(state.note)}</textarea>
-   ${reportCopy(strengthReport(plan, items, state), 'current', 'Skopiuj podsumowanie do czatu 02')}
-   ${button('summary', 'Wróć do ćwiczeń')}</section>${persisted ? '' : storageNote(false)}`;
+   <h2 id="strength-summary" tabindex="-1">${saved ? 'Zapisane wykonanie' : locked ? 'Niepotwierdzony zapis' : 'Podsumowanie szkicu'}</h2>
+   ${saved ? '' : locked ? '<p class="small">Serie zostały wysłane, ale nie wiadomo, czy się zapisały. Do czasu wyjaśnienia nie można ich zmienić ani zapisać do innego treningu.</p>' : `<p class="small">${saving ? 'To lokalny szkic. Na koncie zapisze go dopiero „Zapisz trening”.'
+    : 'To lokalny szkic. Zapis z aplikacji nie jest jeszcze włączony na serwerze, więc raport zatwierdzasz osobno w czacie 02.'}</p>`}${content}
+   ${saved ? state.note.trim() ? `<p><strong>Notatka:</strong> ${esc(state.note.trim())}</p>` : '' : `<label for="strength-note">Notatka o treningu (opcjonalnie)</label>
+   <textarea id="strength-note" rows="3" maxlength="2000">${esc(state.note)}</textarea>`}
+   ${saving && !saved ? button('store', locked ? 'Dokończ zapis' : 'Zapisz trening', { primary: true }) : ''}
+   ${reportCopy(strengthReport(plan, items, state), 'current', 'Skopiuj podsumowanie do czatu 02', !saving && !saved)}
+   ${saved ? button('reset', 'Wyczyść szkic z tej karty') : locked ? '' : button('summary', 'Wróć do ćwiczeń')}</section>${persisted || saved ? '' : storageNote(false, saving)}`;
 }
 
 export function strengthView({ plan, items, sections, back }, { state, persisted }, { summary, reordering, errors, open }, helpers) {
-  const item = items[state.item];
+  const item = items[state.item], { saving = false } = helpers, { save } = state, locked = save?.pending === 'sets';
   const progress = draftProgress(state, items);
   const total = progress.sets.total + progress.blocks.total;
   const done = progress.sets.done + progress.blocks.done;
@@ -219,12 +226,15 @@ export function strengthView({ plan, items, sections, back }, { state, persisted
     <a class="workout-link plain" href="${esc(back)}">Wróć do pełnego planu</a>
     ${lead('goal', 'Cel')}${lead('priority', 'Priorytet')}
     <div class="workout-progress"><label for="strength-progress">${progressText(progress)}</label>
-     <progress id="strength-progress" value="${done}" max="${total}"></progress></div></header>
+     <progress id="strength-progress" value="${done}" max="${total}"></progress></div>
+    <p class="strength-state" data-saved="${Boolean(save?.done)}">${save?.done ? 'Zapisany na koncie' : save?.pending ? 'Szkic lokalny, zapis niepotwierdzony' : 'Szkic lokalny, niezapisany na koncie'}</p></header>
+   ${save?.done ? `<section class="notice saved" id="strength-saved" tabindex="-1"><p>Serie są zapisane${save.session ? `: ${esc(describe(save.session))}` : ''}. Status jednostki w planie się nie zmienił.</p>
+    <a class="workout-link primary" href="#session/${encodeURIComponent(save.target)}">Pokaż zapisany trening</a></section>` : ''}
    ${previousDrafts(state.previous)}
-   ${!progress.todo ? '<p class="notice" id="strength-finished" tabindex="-1">Wszystkie pozycje mają oznaczenie. Skopiuj podsumowanie i zatwierdź raport. Status treningu zmieni dopiero raport.</p>' : ''}
-   ${summary ? summaryView(plan, items, state, persisted) : `<div class="strength-layout">${exercise}<div class="strength-side">
-    ${button('summary', 'Podsumowanie i kopiowanie', { primary: !progress.todo })}${itemList(state, items, reordering)}
+   ${!progress.todo && !save?.done && !locked ? `<p class="notice" id="strength-finished" tabindex="-1">Wszystkie pozycje mają oznaczenie. ${saving ? 'Otwórz podsumowanie i zapisz trening.' : 'Skopiuj podsumowanie i zatwierdź raport. Status treningu zmieni dopiero raport.'}</p>` : ''}
+   ${summary || save?.done || locked ? summaryView(plan, items, state, persisted, saving) : `<div class="strength-layout">${exercise}<div class="strength-side">
+    ${button('summary', saving ? 'Podsumowanie i zapis' : 'Podsumowanie i kopiowanie', { primary: !progress.todo })}${itemList(state, items, reordering)}
     ${helpers.parameters(sections)}${helpers.notes(sections.filter(section => !['goal', 'exercise'].includes(section.kind)))}
-    ${storageNote(persisted)}${started ? button('reset', 'Wyczyść szkic tej jednostki') : ''}</div></div>`}
+    ${storageNote(persisted, saving)}${started ? button('reset', 'Wyczyść szkic tej jednostki') : ''}</div></div>`}
   </article>`;
 }

@@ -167,11 +167,24 @@ export function plannedText({ load, work }) {
   return (load ? `${load.text} × ` : '') + workText(work, work.amount, work.unit, Boolean(load));
 }
 
+// Granice planu do porównania z wykonaniem. Opis słowny, „max” i masa własna ich nie mają.
+const bounds = (low, high, factor = 1) => low === undefined ? null : [toNumber(low) * factor, toNumber(high ?? low) * factor];
+export function loadBounds(load) {
+  const match = load?.unit ? loadPattern.exec(load.text) : null;
+  return match ? bounds(match[2], match[3]) : null;
+}
+export function workBounds({ amount, unit }) {
+  const [low, high] = amount.split('–');
+  return amount === 'max' ? null : bounds(low, high, unit === 'min' ? 60 : 1);
+}
+
+export const shortLabel = set => `${set.type === 'warmup' ? 'Rozgrzewkowa ' : 'S'}${set.number}${set.type === 'working' ? ' (robocza)' : ''}`;
+
 export function setLabel({ type, number: setNumber }) {
   return `${type === 'warmup' ? 'Seria rozgrzewkowa' : type === 'working' ? 'Seria robocza' : 'Seria'} ${setNumber}`;
 }
 
-function actualLoadText(load, { load: value, bodyweight }) {
+export function actualLoadText(load, { load: value, bodyweight }) {
   if (load?.kind === 'bodyweight') {
     if (value == null) return bodyweight ? load.text : '';
     return bodyweight ? `${load.text} + ${decimal(value)} kg` : `dodatkowo ${decimal(value)} kg`;
@@ -215,16 +228,17 @@ export function readInput(set, input) {
   const actual = {};
   const errors = {};
   const rules = {
-    load: [value => value <= 9999, 'Wpisz ciężar jako liczbę, np. 72,5.'],
+    load: [value => value <= 9999, 'Wpisz ciężar jako liczbę, np. 72,5.', 2],
     work: set.work.kind === 'time'
-      ? [value => value <= 9999, 'Wpisz czas w sekundach, np. 20.']
-      : [value => value <= 999 && Number.isInteger(value), 'Wpisz całkowitą liczbę powtórzeń.'],
-    rpe: [value => value <= 10, 'Wpisz RPE od 0 do 10, np. 6,5.'],
+      ? [value => value <= 9999, 'Wpisz czas w sekundach, np. 20.', 2]
+      : [value => value <= 999 && Number.isInteger(value), 'Wpisz całkowitą liczbę powtórzeń.', 2],
+    rpe: [value => value <= 10, 'Wpisz RPE od 0 do 10, np. 6,5.', 1],
   };
-  for (const [key, [valid, message]] of Object.entries(rules)) {
+  for (const [key, [valid, message, places]] of Object.entries(rules)) {
     if (!filled(input[key])) continue;
     const text = input[key].trim();
-    const value = /^\d+(?:[.,]\d+)?$/.test(text) ? toNumber(text) : NaN;
+    // Dokładność jest taka jak w bazie, żeby zapis niczego nie zaokrąglał.
+    const value = new RegExp(`^\\d+(?:[.,]\\d{1,${places}})?$`).test(text) ? toNumber(text) : NaN;
     if (valid(value)) actual[key] = value;
     else errors[key] = message;
   }
@@ -238,7 +252,7 @@ export const positions = item => item.type === 'sets' ? item.sets.length : 1;
 const keyOf = (item, set) => `${item}:${set}`;
 export const setRecord = (state, item, set) => state.sets[keyOf(item, set)] ?? {};
 const statusOf = (state, item, set) => setRecord(state, item, set).status ?? 'todo';
-const initialDraft = () => ({ item: 0, set: 0, order: null, sets: {}, note: '', previous: [] });
+const initialDraft = () => ({ item: 0, set: 0, order: null, sets: {}, note: '', previous: [], save: null });
 const validPosition = (items, item, set = 0) => Number.isInteger(item) && item >= 0 && item < items.length &&
   Number.isInteger(set) && set >= 0 && set < positions(items[item]);
 
@@ -276,7 +290,18 @@ function nextPosition(state, items, item, set) {
   return findIn(item, set + 1) ?? later.reduce((found, index) => found ?? findIn(index), null) ?? { item, set };
 }
 
+// Rozpoczęty zapis wiąże szkic z jednym treningiem, dopóki serwer nie rozstrzygnie wyniku. `target` to null, gdy nie wiadomo, czy nowy trening powstał.
+export function boundSave(save) {
+  if (!save || save.done) return null;
+  const made = save.target ? save.target === `s:${save.id}` : save.pending === 'create';
+  return save.pending || made ? { target: save.target, session: save.session, made } : null;
+}
+
 export function updateStrength(state, items, action, value) {
+  // Zapisany trening nie jest już szkicem do edycji. Serie wysłane bez odpowiedzi muszą zostać takie same do ponowienia.
+  if (state.save?.done && !['reset', 'forget'].includes(action)) return state;
+  if (state.save?.pending === 'sets' && !['saving', 'item', 'set', 'note', 'forget'].includes(action)) return state;
+  if (action === 'saving') return { ...state, save: restoreSave(value) };
   const { item, set } = state;
   const plan = items[item].type === 'sets' ? items[item].sets[set] : null;
   const record = setRecord(state, item, set);
@@ -330,13 +355,28 @@ export function updateStrength(state, items, action, value) {
     return { ...state, order: order.every((index, i) => index === i) ? null : order };
   }
   if (action === 'note' && typeof value === 'string') return { ...state, note: value.slice(0, maxNote) };
-  if (action === 'reset') return { ...initialDraft(), previous: state.previous };
+  if (action === 'reset') return { ...initialDraft(), previous: state.previous, save: boundSave(state.save) ? state.save : null };
   if (action === 'forget') return { ...state, previous: [] };
   return state;
 }
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const texts = value => Array.isArray(value) ? value.filter(text => typeof text === 'string' && text) : [];
+
+// Numer zapisu, cel i wysłane serie przetrwają odświeżenie, więc ponowienie jest dokładnie tą samą próbą.
+function restoreSave(value) {
+  if (!isRecord(value) || typeof value.id !== 'string' || !value.id) return null;
+  const session = isRecord(value.session) && ['date', 'kind', 'status'].every(key => typeof value.session[key] === 'string')
+    ? { date: value.session.date, kind: value.session.kind, status: value.session.status } : null;
+  const target = typeof value.target === 'string' && value.target.startsWith('s:') ? value.target : null;
+  const sets = target && Array.isArray(value.sets) && value.sets.length && value.sets.every(isRecord) ? value.sets : null;
+  const done = value.done === true && target !== null;
+  const pending = done ? null : value.pending === 'sets' && sets ? 'sets' : value.pending === 'create' && !target ? 'create' : null;
+  return {
+    id: value.id, target, session, done, ...(pending && { pending }), ...(sets && (done || pending) && { sets }),
+    ...(pending === 'sets' && value.conflict === true && { conflict: true }), ...(sets && value.earlier === true && { earlier: true }),
+  };
+}
 
 function restoreDraft(saved, items) {
   const state = initialDraft();
@@ -345,6 +385,7 @@ function restoreDraft(saved, items) {
       items.every((_, index) => saved.order.includes(index))) state.order = [...saved.order];
   if (typeof saved?.note === 'string') state.note = saved.note.slice(0, maxNote);
   state.previous = texts(saved?.previous);
+  state.save = restoreSave(saved?.save);
   items.forEach((item, index) => {
     for (let set = 0; set < positions(item); set++) {
       const source = saved?.sets?.[keyOf(index, set)];
@@ -398,7 +439,7 @@ export function strengthSummary(state, items) {
       const detail = status === 'done' && set ? actualText(set, record.actual) : '';
       return {
         status, label: set ? setLabel(set) : 'Całość',
-        short: set ? `${set.type === 'warmup' ? 'Rozgrzewkowa ' : 'S'}${set.number}${set.type === 'working' ? ' (robocza)' : ''}` : 'Całość',
+        short: set ? shortLabel(set) : 'Całość',
         result: !set && status === 'done' ? 'wykonano (opis bez rozpisanych serii)'
           : !detail ? result : detail === 'bez podanych parametrów' ? `wykonano, ${detail}` : detail,
         plan: set ? plannedText(set) + (set.rpe ? `, docelowe RPE ${set.rpe}` : '') : '',
@@ -412,7 +453,9 @@ export function strengthSummary(state, items) {
 export function strengthReport(plan, items, state) {
   const date = plan.plan_date.split('-').reverse().join('.');
   const lines = [
-    'Szkic wykonania z APH. Zapis lokalny, nie jest raportem w bazie.',
+    state.save?.done ? 'Wykonanie zapisane w APH.'
+      : boundSave(state.save) ? 'Szkic wykonania z APH. Zapis w aplikacji jest rozpoczęty i niepotwierdzony. Sprawdź Dziennik, zanim zapiszesz te serie inną drogą.'
+        : 'Szkic wykonania z APH. Zapis lokalny, nie jest raportem w bazie.',
     `Jednostka: ${plan.title || 'Trening siłowy'}`,
     `Data w planie: ${date}`,
     'Po myślniku: wykonanie podane przeze mnie. W nawiasie: plan trenera.',
@@ -439,8 +482,10 @@ export const createStrengthDrafts = getStorage => createUnitStore({
   initial: initialDraft,
   restore: restoreDraft,
   update: updateStrength,
-  started: record => Boolean(record?.item || record?.set || record?.order || record?.report || record?.previous?.length),
+  started: record => Boolean(record?.item || record?.set || record?.order || record?.report || record?.previous?.length || record?.save),
   // Gotowy tekst pozwala odzyskać wykonanie także po zmianie instrukcji.
   derive: (plan, items, state) => ({ report: hasResults(state) ? strengthReport(plan, items, state) : null }),
-  revise: savedReports,
+  // Po zmianie planu nieznany wynik poprzedniej próby nadal ma ten sam numer, cel i serie.
+  revise: record => ({ ...savedReports(record), save: record?.save && !record.save.done
+    ? { ...record.save, ...(record.save.pending === 'sets' && { earlier: true }) } : null }),
 }, getStorage);

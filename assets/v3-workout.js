@@ -55,7 +55,13 @@ const instructionVersion = plan => fingerprint(JSON.stringify(['instructions', p
 // Sam odczyt. Rozpoczęty szkic ma oznaczenia lub wyniki w bieżącej wersji instrukcji.
 export async function isWorkoutStarted(store, plan) {
   const [record, version] = await Promise.all([store.find(plan), instructionVersion(plan)]);
-  return Boolean(version && record?.version === version && (record.report || record.done?.length));
+  return Boolean(version && record?.version === version && !record.save?.done && (record.report || record.done?.length || record.save?.pending));
+}
+
+// Trening, którego serie z bieżącej wersji instrukcji są już zapisane na koncie.
+export async function savedWorkout(store, plan) {
+  const [record, version] = await Promise.all([store.find(plan), instructionVersion(plan)]);
+  return version && record?.version === version && record.save?.done ? record.save.target : null;
 }
 
 // Lokalny zapis przypisany do konta, jednostki i wersji instrukcji.
