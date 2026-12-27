@@ -8,7 +8,7 @@ import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
 import {createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
-import {analysisCoverage} from './v3-running.js';
+import {analysisCoverage,comparePaces,paceDifference} from './v3-running.js';
 import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
 import {exerciseHistory} from './v3-history.js';
@@ -760,6 +760,28 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const {total,analyzed,missing}=analysisCoverage(runs,fitMeta());
   return !total||analyzed===total?"":`<p class="small">Analizę FIT ma ${fmt(analyzed)} z ${fmt(total)} pobranych spokojnych biegów. Pozostałe są na liście sesji, ale nie w wykresie i tabeli: ${missing.map(([reason,count])=>`${fitReasons[reason][0]} (${fmt(count)})`).join(", ")}.</p>`;
  }
+ let comparedRuns=[null,null];
+ function compareView(points){
+  const result=comparePaces(points,comparedRuns);
+  if(!result)return "";
+  const {options,first,second,difference,missing}=result,chosen=[first,second];
+  // Rok w liście wyboru tylko wtedy, gdy pomiary są z różnych lat. Inaczej tempo nie mieści się na telefonie.
+  const years=new Set(options.map(x=>x.date.slice(0,4))).size>1;
+  const when=(x,day=renderDate)=>day(x.date)+(options.some(o=>o!==x&&o.date===x.date)&&startTime(x.r)?", "+startTime(x.r):"");
+  const select=(i,label)=>`<div><label for="compareRun${i}">${label}</label><select id="compareRun${i}" data-compare-run>${options.map(x=>`<option value="${esc(x.key)}"${x===chosen[i]?" selected":""}${x===chosen[1-i]?" disabled":""}>${esc(when(x,years?renderDate:date))} · ${esc(pace(x.y))}</option>`).join("")}</select></div>`;
+  const row=(label,value)=>`<tr><th scope="row">${label}</th>${chosen.map(x=>`<td>${value(x)}</td>`).join("")}</tr>`;
+  const unconfirmed=chosen.filter(x=>x.r.summary.quality!=="reported_segment");
+  return `<div class="run-compare"><h3>Porównaj dwa pomiary</h3>${missing.map(x=>`<p class="small warn">Wybrany wcześniej pomiar z ${esc(renderDate(x.date))} nie występuje w tym zakresie HR i okresie. Pokazano inny.</p>`).join("")}
+   <div class="run-compare-picks">${select(0,"Pierwszy")}${select(1,"Drugi")}</div>
+   <p class="run-compare-result" role="status"><strong>${esc(paceDifference(difference))}</strong> <span>${esc(when(second))} względem ${esc(when(first))}, HR ${band}–${band+4} bpm</span></p>
+   <table class="table"><thead><tr><td></td>${chosen.map(x=>`<th scope="col">${esc(when(x))}</th>`).join("")}</tr></thead><tbody>${row("Tempo",x=>esc(pace(x.y)))}${row("Średnie HR",x=>esc(measured(x.hr,v=>fmt(v,1)+" bpm")))}${row("Próbki biegu",x=>fmt(x.n))}${row("Okrążenie",x=>esc(lapName(x.r.summary.lap.index)))}${row("Dopasowanie",x=>esc(lapRole(x.r.summary)))}${row("Trening",x=>link(x.r,"Szczegóły →"))}</tbody></table>
+   ${unconfirmed.length?`<p class="small warn">Część główna wybrana automatycznie, bez potwierdzenia: ${unconfirmed.map(x=>esc(when(x))).join(", ")}.</p>`:""}
+   <p class="small">Oba pomiary: podsumowanie FIT, ta sama metoda i ten sam zakres HR. To różnica dwóch biegów, a nie ocena wydolności. Na tempo wpływają też teren, pogoda i czujnik tętna.</p></div>`;
+ }
+ function chooseRuns(){
+  comparedRuns=[0,1].map(i=>{const key=$("compareRun"+i).value;return {key,date:rows.find(r=>r.key===key)?.date};});
+  render();
+ }
  function running(){
   const from=since(runDays);
   dashboard.history.want(from);
@@ -775,7 +797,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const comp=p.length?table(["Data i okrążenie","Tempo","Śr. HR","Kadencja","Próbki biegu"],p.slice().reverse().map(x=>tr([link(x.r,date(x.r.date))+`<br><small>${esc(x.scope)}</small>`,esc(pace(x.y)),fmt(x.hr,1),fmt(x.cadence,0),fmt(x.n)])).join("")):empty(classificationPartial()?"Brak spokojnych biegów z FIT w dostępnej klasyfikacji.":"Potrzebne sklasyfikowane spokojne biegi z FIT.");
   return titleText("Bieganie i wydolność","Baza tlenowa i porównania przy podobnym HR. Sprinty i mecze analizowane osobno.",range("running",longRanges,runDays))+historyBox("running-history",from)
    +metrics([["Spokojne biegi",categoryCount(e.length),"",classificationPartial()?classificationMessage:loadingPrefix(from)?"Dotąd pobrane":"Tylko sklasyfikowane sesje"],[lapLabel+" · czas",last?formatSegmentDuration(last.seconds):"—","",about(last&&lapRole(latest.run.summary))],[lapLabel+" · średnie HR",fmt(last?.hr),num(last?.hr)===null?"":"bpm",about(last&&lapRole(latest.run.summary))],["Próbki w zakresie 130–145 bpm",share?fmt(share.percent)+"%":"—","",about(share?share.count+" · podsumowanie FIT":noSamples(t))]])
-   +section("Tempo przy porównywalnym tętnie",box(classificationNotice()+`<div class="filters"><label for="hrBand">Zakres HR</label><select id="hrBand">${[120,125,130,135,140,145,150,155,160].map(n=>`<option value="${n}" ${band===n?"selected":""}>${n}–${n+4} bpm</option>`).join("")}</select><span class="small">${summariesUnavailable?"Odczyt podsumowań FIT niepełny":formatCount(classifiedCount(meta,qualified.length),"qualifyingSession")}</span></div><p class="small">Wykres i tabela: gotowe podsumowanie FIT, próbki biegu z podanego okrążenia, HR ${band}–${band+4} bpm.</p>${qualified.length>=2?chart("running",p,{title:"Tempo przy porównywalnym HR",unit:"pace",reverse:true}):empty("Trend wymaga co najmniej dwóch sesji z ≥60 próbkami w wybranym zakresie.")}${coverageNote(["activities","sessions","summaries"],from)}${analysisNote(e)}${comp}<p class="chart-caption">Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Metoda v3.1: Dla spokojnych biegów uwzględniamy wybrane okrążenie po pominięciu pierwszych 5 minut, przy prędkości 1,5–5,5 m/s i kadencji 120–220 kroków/min. Średnia prędkość przeliczona na tempo. Dopasowanie odcinka może być kandydatem, nie ręcznym potwierdzeniem. Warunki, teren i czujnik tętna wpływają na wynik.</p>`))
+   +section("Tempo przy porównywalnym tętnie",box(classificationNotice()+`<div class="filters"><label for="hrBand">Zakres HR</label><select id="hrBand">${[120,125,130,135,140,145,150,155,160].map(n=>`<option value="${n}" ${band===n?"selected":""}>${n}–${n+4} bpm</option>`).join("")}</select><span class="small">${summariesUnavailable?"Odczyt podsumowań FIT niepełny":formatCount(classifiedCount(meta,qualified.length),"qualifyingSession")}</span></div><p class="small">Wykres i tabela: gotowe podsumowanie FIT, próbki biegu z podanego okrążenia, HR ${band}–${band+4} bpm.</p>${qualified.length>=2?chart("running",p,{title:"Tempo przy porównywalnym HR",unit:"pace",reverse:true}):empty("Trend i porównanie wymagają co najmniej dwóch sesji z ≥60 próbkami w wybranym zakresie.")}${compareView(p)}${coverageNote(["activities","sessions","summaries"],from)}${analysisNote(e)}${comp}<p class="chart-caption">Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Metoda v3.1: Dla spokojnych biegów uwzględniamy wybrane okrążenie po pominięciu pierwszych 5 minut, przy prędkości 1,5–5,5 m/s i kadencji 120–220 kroków/min. Średnia prędkość przeliczona na tempo. Dopasowanie odcinka może być kandydatem, nie ręcznym potwierdzeniem. Warunki, teren i czujnik tętna wpływają na wynik.</p>`))
    +`<div class="section layout"><section><div class="section-title"><h2>Ostatni spokojny bieg</h2></div>${box(latestRunCard(latest))}</section><section><div class="section-title"><h2>Progi i strefy HR</h2></div>${box(`<div class="readout"><div><small>Orientacyjny cel spokojnego biegu</small><strong>130–145</strong><small>bpm</small></div><div><small>LT1 / VT1</small><strong>—</strong><small>Brak testu</small></div><div><small>LT2 / VT2</small><strong>—</strong><small>Brak testu</small></div></div><p class="small">Strefa robocza, nie zmierzony próg. Nie wyznaczamy LT1/LT2 automatycznie ze spokojnego biegu.</p>`)}</section></div>`
    +section("Sesje tlenowe",box(longList("running",rs,missingText("biegów",from))+coverageNote(["activities","sessions"],from)));
  }
@@ -1133,6 +1155,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const current=route();
   if((data||meta)&&(current.page==="detail"||current.page==="workout"||current.target))history.replaceState(history.state,"",location.pathname+location.search+"#overview");
   navigation.reset();shown=null;openedLink=null;returning=null;
+  comparedRuns=[null,null];
   data=null;meta=null;rows=[];activeSession=null;
   speedDays=90;matchDays=365;listCounts={};
   fitCache.clear();fitState=null;fitChoice=null;fitPart="";missingExercise="";pressed=null;loadedAt=null;wantedSession="";
@@ -1257,7 +1280,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   overview:[()=>({overviewDays}),v=>{({overviewDays}=v);}],
   training:[()=>({journal}),v=>{({journal}=v);}],
   strength:[()=>({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
-  running:[()=>({chartPicks,runDays,band,listCounts}),v=>{({chartPicks,runDays,band,listCounts}=v);}],
+  running:[()=>({chartPicks,runDays,band,listCounts,comparedRuns}),v=>{({chartPicks,runDays,band,listCounts,comparedRuns}=v);}],
   speed:[()=>({speedDays,listCounts}),v=>{({speedDays,listCounts}=v);}],
   recovery:[()=>({chartPicks,recDays}),v=>{({chartPicks,recDays}=v);}],
   referee:[()=>({matchCount,matchDays}),v=>{({matchCount,matchDays}=v);}],
@@ -1560,6 +1583,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="lap-step"&&fitState){const next=neighbourLap(fitState.fit.laps,fitState.lap,Number(value));if(next!==null&&chooseLap(next))refocus(actionButton({action,value}));}
  });
  $("view").addEventListener("change",ev=>{const id=ev.target.id,v=ev.target.value;if(id==="hrBand"){band=Number(v);render();}if(ev.target.dataset.journal&&id!=="journalSearch")changeJournal({[ev.target.dataset.journal]:v});if(id==="fitFrom"||id==="fitTo")selectFragment(ev.target);});
+ $("view").addEventListener("change",ev=>{if("compareRun" in ev.target.dataset)chooseRuns();});
  $("view").addEventListener("toggle",ev=>{
   const key=ev.target.dataset.detail;
   if(key&&workout?.items)workout.ui.open[ev.target.open?"add":"delete"](key);

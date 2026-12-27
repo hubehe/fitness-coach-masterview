@@ -44,7 +44,7 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 | Plan | tydzień lub 7 dni, instrukcje trenera, realizacja | plan, sesje |
 | Dziennik | wyszukiwanie, filtry i historia sesji | aktywności, raporty |
 | Postępy → Siła i moc | ćwiczenia, serie, porównanie ciężaru | serie, raporty |
-| Postępy → Bieganie | ostatni spokojny bieg, tempo przy podobnym tętnie | aktywności, podsumowania FIT |
+| Postępy → Bieganie | ostatni spokojny bieg, tempo przy podobnym tętnie i różnica dwóch pomiarów | aktywności, podsumowania FIT |
 | Postępy → Szybkość | sprinty i technika | aktywności, FIT |
 | Postępy → Regeneracja | sen, HRV, tętno spoczynkowe | dane dzienne |
 | Postępy → Analityka | tydzień do tygodnia, objętość z 28 dni, stan źródeł | aktywności, raporty |
