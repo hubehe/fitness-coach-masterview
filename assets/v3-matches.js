@@ -1,6 +1,7 @@
-import { esc, fmt, num, sum } from './v3-model.js';
+import { esc, fmt, missingParts, num, sum } from './v3-model.js';
+import { partNames } from './v3-detail.js';
 import { activityStatusLabel, formatDuration } from './v3-format.js';
-import { fromReport, newestFirst, recordedScopes, startTime, startedAt } from './v3-running.js';
+import { newestFirst, startTime, startedAt } from './v3-running.js';
 
 export const matchPortion = 10;
 
@@ -33,71 +34,6 @@ export function matchRole({ kind, s }) {
   return saved ? roles.get(saved) ?? `Rola w raporcie: ${saved}` : '';
 }
 
-const fields = [['duration', 'duration_s'], ['distance', 'distance_m'], ['hr', 'average_hr_bpm'], ['maxHr', 'max_hr_bpm'], ['load', 'training_load']];
-const halvesOf = row => row.a?.segments ?? [];
-
-function single(row) {
-  const whole = recordedScopes(row);
-  const values = {
-    duration: row.duration, distance: row.distance, hr: num(row.a?.average_hr_bpm), maxHr: num(row.a?.max_hr_bpm), load: row.load,
-  };
-  const halves = halvesOf(row), notes = {};
-  for (const [name, field] of fields) {
-    const known = halves.filter(half => num(half[field]) !== null).length;
-    if (known && known < halves.length) notes[name] = values[name] === null ? `${known} z ${halves.length} części w szczegółach` : `tylko ${known} z ${halves.length} części`;
-  }
-  // Wartość z raportu nie jest częścią zapisu Garmin.
-  for (const name of ['duration', 'distance']) {
-    if (whole.at(-1).label === fromReport && whole.at(-1)[name] !== null) notes[name] = 'z raportu';
-  }
-  return { values, notes };
-}
-
-// Wspólny raport opisuje całość, więc nie zastępuje pomiaru brakującego w jednym z zapisów.
-function joined(parts) {
-  const all = parts.map(part => ({ ...single(part).values, duration: num(part.a.duration_s), distance: num(part.a.distance_m) })), notes = {};
-  const known = name => all.filter(values => values[name] !== null).length;
-  for (const [name] of fields) if (known(name) && known(name) < parts.length) notes[name] = `tylko ${known(name)} z ${parts.length} zapisów`;
-  const peaks = all.map(values => values.maxHr).filter(value => value !== null);
-  // Średnich z osobnych zapisów nie łączymy w jedną liczbę.
-  notes.hr = known('hr') ? 'osobno w każdym zapisie' : undefined;
-  return { values: {
-    duration: sum(all.map(values => values.duration)), distance: sum(all.map(values => values.distance)),
-    hr: null, maxHr: peaks.length ? Math.max(...peaks) : null, load: sum(all.map(values => values.load)),
-  }, notes };
-}
-
-// Co wiadomo o kompletności. Bez potwierdzenia suma nigdy nie jest wynikiem całego meczu.
-export function matchRecord(parts, notes = {}) {
-  const [row] = parts;
-  if (parts.length > 1) return { complete: false, text: `Kompletność niepotwierdzona: osobne zapisy z jednego raportu (${parts.length})` };
-  if (!row.a) return { complete: false, text: 'Tylko raport, bez zapisu Garmin' };
-  const count = halvesOf(row).length;
-  if (!count) return { complete: false, text: 'Kompletność niepotwierdzona: zapis bez podziału na połowy' };
-  if (count === 1) return { complete: false, text: 'Zapis niepełny: tylko jedna część meczu' };
-  const text = count === 2 ? 'Zapis obu połów' : `Zapis ${count} części meczu`;
-  const missing = fields.some(([name]) => /części/.test(notes[name] ?? ''));
-  return { complete: !missing, text: missing ? `${text}, bez części pomiarów` : text };
-}
-
-// Wartości całego raportu stoją obok sumy zapisów Garmin i nigdy do niej nie wchodzą.
-function sharedReport(parts) {
-  if (parts.length < 2 || parts.every(({ a }) => num(a.duration_s) !== null && num(a.distance_m) !== null)) return null;
-  const duration = num(parts[0].r?.duration_seconds), distance = num(parts[0].r?.distance_m);
-  return duration === null && distance === null ? null : { duration, distance };
-}
-
-export function describeMatch({ parts, date }, planTitle = '') {
-  const [row] = parts;
-  const { values, notes } = parts.length > 1 ? joined(parts) : single(row);
-  const record = matchRecord(parts, notes);
-  return {
-    date, time: startTime(row), values, notes, record, report: sharedReport(parts),
-    name: parts.map(part => part.a?.activity_name).find(Boolean) || planTitle || '',
-    role: matchRole(row), partial: parts.some(part => part.status === 'partial'),
-  };
-}
-
 const shown = {
   duration: ['Czas aktywności', formatDuration],
   distance: ['Dystans', value => value === null ? '—' : `${fmt(value / 1000, 2)} km`],
@@ -105,17 +41,80 @@ const shown = {
   maxHr: ['Maks. HR', value => value === null ? '—' : `${fmt(value)} bpm`],
   load: ['Obciążenie Garmin', value => fmt(value, 1)],
 };
+const fields = Object.entries({ duration: 'duration_s', distance: 'distance_m', hr: 'average_hr_bpm', maxHr: 'max_hr_bpm', load: 'training_load' });
+const garminValues = activity => Object.fromEntries(fields.map(([name, field]) => [name, num(activity[field])]));
+
+// Przy niepełnym pomiarze każda część mówi, co w niej jest, a czego brakuje. O braku całej części mówi matchRecord.
+function partNotes(names, parts, incomplete = false) {
+  const notes = {};
+  for (const [name] of fields) {
+    const known = parts.filter(values => values[name] !== null).length;
+    if (known && (incomplete || known < parts.length)) notes[name] = parts.map((values, i) => `${names[i]}: ${values[name] === null ? 'brak' : shown[name][1](values[name])}`);
+  }
+  return notes;
+}
+
+function single(row) {
+  // Bez zapisu Garmin jedynym źródłem jest raport.
+  if (!row.a) {
+    const values = { duration: row.duration, distance: row.distance, hr: null, maxHr: null, load: null };
+    return { values, notes: Object.fromEntries(['duration', 'distance'].filter(name => values[name] !== null).map(name => [name, ['z raportu']])) };
+  }
+  return { values: garminValues(row.a), notes: partNotes(partNames(row), (row.a.segments ?? []).map(garminValues), missingParts(row.a) > 0) };
+}
+
+// Osobne zapisy z jednym raportem. Suma powstaje tylko wtedy, gdy każdy zapis ma pomiar.
+function joined(parts) {
+  const all = parts.map(part => garminValues(part.a)), notes = partNotes(parts.map((_, i) => `Zapis ${i + 1}`), all);
+  const total = name => all.every(values => values[name] !== null) ? sum(all.map(values => values[name])) : null;
+  const peaks = all.map(values => values.maxHr).filter(value => value !== null);
+  // Średnich z osobnych zapisów nie łączymy w jedną liczbę.
+  if (!notes.hr && all[0].hr !== null) notes.hr = all.map((values, i) => `Zapis ${i + 1}: ${shown.hr[1](values.hr)}`);
+  return { values: { duration: total('duration'), distance: total('distance'), hr: null, maxHr: peaks.length ? Math.max(...peaks) : null, load: total('load') }, notes };
+}
+
+// Co wiadomo o kompletności. Bez potwierdzenia suma nigdy nie jest wynikiem całego meczu.
+export function matchRecord(parts, { values, notes }) {
+  const [row] = parts;
+  if (parts.length > 1) return { complete: false, text: `Kompletność niepotwierdzona: osobne zapisy z jednego raportu (${parts.length})` };
+  if (!row.a) return { complete: false, text: 'Tylko raport, bez zapisu Garmin' };
+  const count = row.a.segments?.length ?? 0, missing = missingParts(row.a);
+  if (!count) return { complete: false, text: 'Kompletność niepotwierdzona: zapis bez podziału na połowy' };
+  if (missing) return { complete: false, text: count === 1 ? `Zapis niepełny: dostępna 1 z ${count + missing} części` : `Zapis niepełny: brakuje ${missing} z ${count + missing} części` };
+  const text = count === 2 ? 'obie połowy' : `${count} części`;
+  // Pomiar nieznany w całości lub w jednej z części nie nadaje się do porównania.
+  const partial = fields.some(([name]) => values[name] === null || notes[name]);
+  return partial ? { complete: false, text: `Są ${text}, ale bez kompletu pomiarów` } : { complete: true, text: `Kompletny zapis: ${text}` };
+}
+
+// Wartości raportu stoją obok zapisu Garmin i nigdy nie wypełniają brakującego pomiaru.
+export function matchReport(parts) {
+  if (!parts[0].a || parts.every(({ a }) => num(a.duration_s) !== null && num(a.distance_m) !== null)) return '';
+  const report = { duration: num(parts[0].r?.duration_seconds), distance: num(parts[0].r?.distance_m) };
+  const text = ['duration', 'distance'].filter(name => report[name] !== null).map(name => shown[name][1](report[name])).join(' · ');
+  return text && `Według raportu, osobno od pomiarów Garmin: ${text}`;
+}
+
+export function describeMatch({ parts, date }, planTitle = '') {
+  const [row] = parts;
+  const { values, notes } = parts.length > 1 ? joined(parts) : single(row);
+  return {
+    date, time: startTime(row), values, notes, record: matchRecord(parts, { values, notes }), report: matchReport(parts),
+    name: parts.map(part => part.a?.activity_name).find(Boolean) || planTitle || '',
+    role: matchRole(row), partial: parts.some(part => part.status === 'partial'),
+  };
+}
 
 export function matchView(meeting, { planTitle = '', formatDate = value => value, href = row => `#session/${encodeURIComponent(row.key)}` } = {}) {
   const match = describeMatch(meeting, planTitle), { parts } = meeting;
   const about = [match.role, match.partial ? activityStatusLabel({ s: { status: 'partial' } }) : ''].filter(Boolean).join(' · ');
   const links = parts.length > 1
     ? parts.map((part, i) => `<a href="${esc(href(part))}">Zapis ${i + 1}${startTime(part) ? ` · ${startTime(part)}` : ''} →</a>`).join('')
-    : `<a href="${esc(href(parts[0]))}">${halvesOf(parts[0]).length > 1 ? 'Szczegóły i połowy' : 'Szczegóły'} →</a>`;
+    : `<a href="${esc(href(parts[0]))}">${parts[0].a?.segments?.length ? 'Szczegóły i połowy' : 'Szczegóły'} →</a>`;
   return `<article class="match"><div class="match-head"><p class="mono">${esc([formatDate(match.date), match.time].filter(Boolean).join(' · '))}</p>
    <h4>${esc(match.name || 'Mecz bez nazwy w danych')}</h4>${about ? `<p class="small">${esc(about)}</p>` : ''}</div>
    <dl class="match-values">${Object.entries(shown).map(([name, [label, text]]) =>
-    `<div><dt>${label}</dt><dd>${esc(text(match.values[name]))}${match.notes[name] ? `<small>${esc(match.notes[name])}</small>` : ''}</dd></div>`).join('')}</dl>
-   ${match.report ? `<p class="small">Według wspólnego raportu, poza sumą zapisów: ${esc(['duration', 'distance'].filter(name => match.report[name] !== null).map(name => shown[name][1](match.report[name])).join(' · '))}</p>` : ''}
+    `<div><dt>${label}</dt><dd>${esc(text(match.values[name]))}${(match.notes[name] ?? []).map(note => `<small>${esc(note.replace(/(?<=: .*) /g, '\u00a0'))}</small>`).join('')}</dd></div>`).join('')}</dl>
+   ${match.report ? `<p class="small">${esc(match.report)}</p>` : ''}
    <div class="match-foot"><p class="small${match.record.complete ? '' : ' warn'}">${esc(match.record.text)}</p><div class="match-links">${links}</div></div></article>`;
 }

@@ -1,4 +1,4 @@
-const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise}=(function makeModel(){
+const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise}=(function makeModel(){
  const types={easy:["Baza tlenowa · spokojny bieg","endurance"],tempo:["Bieg tempowy / progowy","endurance"],intervals:["Interwały","endurance"],recovery:["Bieg regeneracyjny","endurance"],acceleration:["Przyspieszenia i technika","speed"],sprints:["Sprinty / 40 m","speed"],cod:["Zmiany kierunku · COD","speed"],test:["Test sędziowski","speed"],lower:["Siła · dolna część ciała i stabilizacja","strength"],upper:["Siła · górna część ciała i stabilizacja","strength"],power:["Siła i moc","strength"],strength:["Trening siłowy","strength"],match:["Mecz sędziowski","match"],technical:["Mecz · sędzia techniczny","match"],mobility:["Mobilność / regeneracja","recovery"],other:["Inna aktywność","other"],unknown:["Niesklasyfikowana","other"]};
  const num=v=>v===null||v===undefined||v===""?null:Number.isFinite(Number(v))?Number(v):null;
  const fmt=(v,d=0)=>num(v)===null?"—":Number(v).toLocaleString("pl-PL",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -25,6 +25,14 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
   if(/landmine.*strict press/.test(t))return "Landmine strict press";
   if(/landmine.*press/.test(t))return "Landmine press";
   return String(v||"Bez nazwy").trim();
+ }
+ // Części jednego zapisu łączy powiązanie w bazie. Pojedyncza część oznacza, że brakuje pozostałych.
+ const missingParts=a=>{const n=a?.segments?.length??0;return n?Math.max((a.segments_expected??(n===1?2:n))-n,0):0;};
+ // Wynik całości istnieje tylko przy komplecie pomiarów z każdej części, niezależnie od wersji serwera.
+ function wholeActivity(a){
+  if(!a?.segments?.length)return a;
+  const unknown=["duration_s","distance_m","training_load"].filter(field=>a[field]!=null&&(missingParts(a)||a.segments.some(part=>num(part[field])===null)));
+  return unknown.length?{...a,...Object.fromEntries(unknown.map(field=>[field,null]))}:a;
  }
  function sessions(data,meta={}){
   const metadata=new Map((meta.metadata||[]).map(s=>[String(s.id),s]));
@@ -55,7 +63,7 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
    return {key,kind,name:display[0],group:display[1],a,s,r,sharedReport:Boolean(a&&shares.get(s)>1),fit,summary:a?summaries.get(String(a.garmin_activity_id)):null,sets:s?(sets.get(String(s.id))||[]):[],date:s?.session_date||local(a?.started_at_utc),status:s?.status||"completed",source:a?(s?"Garmin + raport":"Garmin"):"Raport",rpe:num(s?.session_rpe),duration:num(a?.duration_s??r?.duration_seconds),distance:num(a?.distance_m??r?.distance_m),load:num(a?.training_load),classification:labels[key]?"użytkownik":md?.kind&&md.kind!=="unknown"?"raport / typ":"typ podstawowy"};
   }
   const out=[];
-  for(const a of data.activities||[]){const s=reportOf(a);if(s)used.add(String(s.id));out.push(build(a,s));}
+  for(const a of data.activities||[]){const s=reportOf(a);if(s)used.add(String(s.id));out.push(build(wholeActivity(a),s));}
   for(const s of data.sessions||[])if(!used.has(String(s.id)))out.push(build(null,s));
   return out.sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.a?.started_at_utc||b.s?.recorded_at||"").localeCompare(String(a.a?.started_at_utc||a.s?.recorded_at||"")));
  }
@@ -86,6 +94,6 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
   }
   return null;
  }
- return {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise};
+ return {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise};
 })();
-export {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,exerciseGroups,bestSet,compareExercise};
+export {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonical,sessions,missingParts,exerciseGroups,bestSet,compareExercise};

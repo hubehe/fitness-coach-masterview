@@ -31,7 +31,7 @@ test('serie zapisane w innym rodzaju sesji pozostają dostępne', () => {
 
 test('niepełny zapis meczu nie wygląda na kompletny', () => {
   assert.equal(halvesNote(row('match', { a: { segments: [{}, {}] } })), '');
-  assert.match(halvesNote(row('match', { a: { segments: [{}] } })), /tylko jednej części/);
+  assert.match(halvesNote(row('match', { a: { segments: [{}] } })), /tylko 1 z 2 części/);
   assert.match(halvesNote(row('match')), /Nie wiadomo/);
   assert.equal(halvesNote(row('match', { kind: 'technical' })), '');
 });

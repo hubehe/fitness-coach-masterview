@@ -1,3 +1,5 @@
+import { missingParts } from './v3-model.js';
+
 // Kolejność sekcji zależy od rodzaju sesji: najpierw to, co rozstrzyga o ocenie wykonania.
 export function detailSections(row) {
   const halves = row.a?.segments?.length || (row.kind === 'match' && row.a) ? ['halves'] : [];
@@ -9,11 +11,16 @@ export function detailSections(row) {
 }
 
 // Zapis Garmin nie mówi, której połowy brakuje, więc nie zgadujemy.
-export function halvesNote(row) {
-  if (row.kind !== 'match') return '';
+export function partNames(row) {
   const count = row.a?.segments?.length ?? 0;
-  if (!count) return 'Dane nie zawierają podziału na połowy. Nie wiadomo, czy zapis obejmuje cały mecz.';
-  return count === 1 ? 'W danych jest zapis tylko jednej części meczu. Wyniki mogą nie obejmować całego spotkania.' : '';
+  const name = missingParts(row.a) ? 'Dostępna część' : row.group === 'match' && count === 2 ? 'Połowa' : 'Część';
+  return Array.from({ length: count }, (_, i) => count === 1 ? name : `${name} ${i + 1}`);
+}
+
+export function halvesNote(row) {
+  const count = row.a?.segments?.length ?? 0, missing = missingParts(row.a);
+  if (missing) return `W danych ${count === 1 ? 'jest tylko 1' : `są tylko ${count}`} z ${count + missing} części. Nie wiadomo, której brakuje, więc nie ma wyniku całości.`;
+  return row.kind === 'match' && !count ? 'Dane nie zawierają podziału na połowy. Nie wiadomo, czy zapis obejmuje cały mecz.' : '';
 }
 
 // Ćwiczenia w kolejności wykonania. Powtórzona nazwa pozostaje jednym ćwiczeniem.

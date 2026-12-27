@@ -42,7 +42,7 @@ To jedyne dwa zapisy wykonywane przez aplikację. Wykonanie treningu siłowego i
 
 | Dane | Pola | Gdzie widoczne |
 |---|---|---|
-| `activities` | `garmin_activity_id`, `session_id`, `activity_name`, `activity_type`, `started_at_utc`, `duration_s`, `distance_m`, `average_hr_bpm`, `max_hr_bpm`, `training_load`, `segments` (połowy meczu) | wszystkie widoki |
+| `activities` | `garmin_activity_id`, `session_id`, `activity_name`, `activity_type`, `started_at_utc`, `duration_s`, `distance_m`, `average_hr_bpm`, `max_hr_bpm`, `training_load`, `segments` (połowy meczu), `segments_expected` (liczba powiązanych części, tylko nowa wersja funkcji) | wszystkie widoki |
 | `sessions` | `id`, `garmin_activity_id`, `session_date`, `session_type`, `status`, `session_rpe`, `user_notes`, `match_role`, `pain_report`, `source`, `recorded_at` | Dziennik, Dziś, Sędzia |
 | `sets` | `session_id`, `exercise_name`, `exercise_order`, `set_number`, `load_kg`, `repetitions`, `duration_seconds`, `rpe`, `reported_notes` | Siła i moc, szczegóły, tryb siłowy |
 | `runs` | `session_id`, `duration_seconds`, `distance_m`, `effort_category` | biegi i mecze z raportu |
