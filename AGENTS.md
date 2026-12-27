@@ -18,6 +18,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
 - Frontend, `assets/v3-freshness.js`: panel „Aktualność danych” otwierany przy stanie danych w nagłówku. Godzina pobrania przez aplikację i godzina synchronizacji Garmina to dwie różne informacje.
 - Testy logiki i prezentacji korzystają z danych syntetycznych. Uruchom je przez `node --test`.
+- Frontend, `assets/v3-awake.js`: przełącznik „Nie wygaszaj ekranu podczas treningu”. Pokazuje rzeczywisty stan blokady w przeglądarce i zwalnia ją przy każdym wyjściu z trybu treningowego.
 
 Jeżeli kod mówi co innego niż ten plik, wierz kodowi i popraw ten plik w tej samej zmianie.
 

@@ -16,6 +16,7 @@ import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBo
 import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
 import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
 import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-account.js';
+import {awakeText,createAwake} from './v3-awake.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitPartFor,fitParts,fitSelectionFor,halvesNote,lapLength,partNames,recordedExercises} from './v3-detail.js';
 import {volume} from './v3-analytics.js';
@@ -440,6 +441,19 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   </article>`;
   focusSection($(focusId),"instant");
  }
+ const awake=createAwake({wakeLock:navigator.wakeLock,isVisible:()=>document.visibilityState==="visible",changed:paintAwake});
+ function paintAwake(){
+  $("awakeToggle").setAttribute("aria-checked",String(awake.state.active));
+  $("awakeState").textContent=awakeText(awake.state);
+ }
+ // Blokada działa tylko w otwartym trybie treningowym. Każde wyjście, także wylogowanie, ją zwalnia.
+ function syncAwake(){
+  const training=document.body.classList.contains("workout-mode");
+  if(!training)awake.off();
+  if($("awake").hidden!==!(training&&awake.supported)){$("awake").hidden=!(training&&awake.supported);paintAwake();}
+ }
+ $("awakeToggle").addEventListener("click",()=>awake.toggle());
+ document.addEventListener("visibilitychange",()=>awake.returned());
  function renderWorkout(target){
   const entry=findPlanEntry(schedule.entries,target);
   const back=target?`#planner/${target.date}${target.slot==null?"":"/"+encodeURIComponent(target.slot)}`:"#planner";
@@ -452,6 +466,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const items=state.signedIn?strengthItems(entry,parsed):[];
   workout=null;
   document.body.classList.toggle("workout-mode",stages.length+items.length>0);
+  syncAwake();
   if(!stages.length&&!items.length){
    $("view").innerHTML=titleText("Tryb treningowy niedostępny",state.signedIn&&!schedule.available?planMessages.unavailable+".":"Otwórz oczekującą jednostkę z instrukcją etapów.")+
     `<div class="actions"><a class="workout-link plain" href="${esc(back)}">Wróć do planu</a>
@@ -1095,6 +1110,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(!data||rt.page!=="workout"){
    workout=null;
    document.body.classList.remove("workout-mode");
+   syncAwake();
   }
   if(!data){
    $("nav").replaceChildren();$("subnav").replaceChildren();$("footer").textContent="";
