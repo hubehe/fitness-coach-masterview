@@ -56,6 +56,12 @@
 <p id="authMessage" class="message" role="status"></p>
 <div id="accountExit" class="account-exit" hidden><button id="logout" type="button">Wyloguj się</button><p class="small">Ukryje dane i usunie z tej karty niedokończone szkice treningów. Tak samo zmienisz konto: wyloguj się i zaloguj na inne.</p></div>
 </dialog>
+<dialog id="reportDialog" class="dialog report-dialog" aria-labelledby="reportTitle">
+<button class="close plain" type="button" id="closeReport" aria-label="Zamknij raport">Zamknij</button>
+<h2 id="reportTitle"></h2>
+<div id="reportContext"></div>
+<form id="reportForm" novalidate></form>
+</dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="./assets/v3.js"></script>
 </body>
