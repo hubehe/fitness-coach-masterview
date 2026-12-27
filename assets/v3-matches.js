@@ -1,6 +1,9 @@
 import { esc, fmt, missingParts, num, sum } from './v3-model.js';
 import { partNames } from './v3-detail.js';
+import { customPeriod, journalRange, plain } from './v3-journal.js';
 import { activityStatusLabel, formatDuration } from './v3-format.js';
+import { earliest } from './v3-archive.js';
+import { wholeHistory } from './v3-exercises.js';
 import { newestFirst, startTime, startedAt } from './v3-running.js';
 
 export const matchPortion = 10;
@@ -32,6 +35,44 @@ export function matchRole({ kind, s }) {
   if (kind === 'technical') return saved && saved !== 'technical' ? 'Rola niejednoznaczna w danych' : roles.get('technical');
   if (saved === 'technical') return 'Rola niejednoznaczna w danych';
   return saved ? roles.get(saved) ?? `Rola w raporcie: ${saved}` : '';
+}
+
+export const matchPeriods = [[90, '90 dni'], [180, '6 mies.'], [365, 'Rok'], [wholeHistory, 'Całość'], [customPeriod, 'Własny zakres']];
+export const matchDefaults = { period: 365, from: '', to: '', role: 'all', search: '' };
+export const noRole = 'Brak roli w danych';
+const roleOrder = [...new Set(roles.values())];
+
+const roleOf = ({ parts }) => matchRole(parts[0]) || noRole;
+
+// Tylko role obecne w danych i aktualny wybór. Brak roli jest osobną kategorią, na końcu.
+export function matchRoles(found, selected) {
+  const labels = new Set(found.map(roleOf));
+  if (selected !== 'all') labels.add(selected);
+  const rank = label => label === noRole ? roleOrder.length + 1 : (roleOrder.indexOf(label) + 1 || roleOrder.length + 1) - 1;
+  return ['all', ...[...labels].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'pl'))];
+}
+
+export function matchRange({ period, from, to }, today) {
+  if (period === customPeriod) return journalRange({ period, from, to }, today);
+  return { from: period === wholeHistory ? earliest : journalRange({ period }, today).from, to: '', error: '' };
+}
+
+export const isMatchFiltered = filter => Boolean(filter.search.trim()) || filter.period !== matchDefaults.period || filter.role !== 'all';
+
+// Szukamy tylko w nazwie z zegarka i tytule planu, czyli w opisach widocznych przy meczu.
+export function filterMatches(found, filter, { today, planTitle = () => '' } = {}) {
+  const range = matchRange(filter, today), words = plain(filter.search).split(/\s+/).filter(Boolean);
+  const matching = found.filter(meeting => {
+    if (filter.role !== 'all' && roleOf(meeting) !== filter.role) return false;
+    const text = plain([...meeting.parts.map(part => part.a?.activity_name), planTitle(meeting)].filter(Boolean).join(' '));
+    return words.every(word => text.includes(word));
+  });
+  const inside = range.error ? [] : matching.filter(({ date }) => (!range.from || date >= range.from) && (!range.to || date <= range.to));
+  return {
+    range, found: inside, outside: range.error ? 0 : matching.length - inside.length,
+    // Najnowszy z zawężonej listy nie musi być ostatnim meczem.
+    narrowed: Boolean(words.length) || filter.role !== 'all' || Boolean(range.to),
+  };
 }
 
 const shown = {
@@ -98,16 +139,18 @@ export function matchReport(parts) {
 export function describeMatch({ parts, date }, planTitle = '') {
   const [row] = parts;
   const { values, notes } = parts.length > 1 ? joined(parts) : single(row);
+  const name = parts.map(part => part.a?.activity_name).find(Boolean) || planTitle || '';
   return {
+    plan: planTitle && planTitle !== name ? planTitle : '',
     date, time: startTime(row), values, notes, record: matchRecord(parts, { values, notes }), report: matchReport(parts),
-    name: parts.map(part => part.a?.activity_name).find(Boolean) || planTitle || '',
+    name,
     role: matchRole(row), partial: parts.some(part => part.status === 'partial'),
   };
 }
 
 export function matchView(meeting, { planTitle = '', formatDate = value => value, href = row => `#session/${encodeURIComponent(row.key)}` } = {}) {
   const match = describeMatch(meeting, planTitle), { parts } = meeting;
-  const about = [match.role, match.partial ? activityStatusLabel({ s: { status: 'partial' } }) : ''].filter(Boolean).join(' · ');
+  const about = [match.role, match.plan && `Plan: ${match.plan}`, match.partial ? activityStatusLabel({ s: { status: 'partial' } }) : ''].filter(Boolean).join(' · ');
   const links = parts.length > 1
     ? parts.map((part, i) => `<a href="${esc(href(part))}">Zapis ${i + 1}${startTime(part) ? ` · ${startTime(part)}` : ''} →</a>`).join('')
     : `<a href="${esc(href(parts[0]))}">${parts[0].a?.segments?.length ? 'Szczegóły i połowy' : 'Szczegóły'} →</a>`;

@@ -19,7 +19,7 @@ import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
 import {detailSections,fitChoiceFrom,fitPartFor,fitParts,fitSelectionFor,halvesNote,lapLength,partNames,recordedExercises} from './v3-detail.js';
 import {volume} from './v3-analytics.js';
 import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
-import {matchPortion,matchReport,matchView,meetings,orderUnknown} from './v3-matches.js';
+import {filterMatches,isMatchFiltered,matchDefaults,matchPeriods,matchPortion,matchReport,matchRoles,matchView,meetings,orderUnknown} from './v3-matches.js';
 import {resultSummary,setColumns} from './v3-sets.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
@@ -696,7 +696,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   $("journal-status").focus({preventScroll:true});
  }
  // Bieganie, Szybkość i Sędzia dobierają starszą historię dla wybranego okresu.
- let speedDays=90,matchDays=365,listCounts={};
+ let speedDays=90,listCounts={};
  const longRanges=[[28,"28 dni"],[90,"90 dni"],[180,"6 mies."],[365,"Rok"],[wholeHistory,"Całość"]];
  const since=days=>days===wholeHistory?earliest:day(1-days);
  const rowsSince=days=>labels().filter(r=>r.date>=since(days)&&r.date<=day());
@@ -771,21 +771,64 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    +section("Sprinty i technika",box(longList("speed",rs,missingText("sesji szybkości",from))+coverageNote(["activities","sessions"],from)))
    +'<p class="section"><a href="#referee">Mecze i testy sędziowskie →</a></p>';
  }
+ let matchFilter={...matchDefaults};
+ const planTitleOf=({parts})=>schedule.entries.find(e=>parts.some(r=>r.key===e.session?.key))?.plan.title??"";
+ function matchResult(){
+  const all=meetings(rows),result=filterMatches(all,matchFilter,{today:day(),planTitle:planTitleOf});
+  if(!result.range.error)dashboard.history.want(journalFrom(result.range));
+  return {...result,all};
+ }
+ function matchStatus({range,found}){
+  if(range.error)return range.error;
+  const from=journalFrom(range),since=range.from>earliest?`od ${renderDate(range.from)}`:"",until=range.to?`do ${renderDate(range.to)}`:"";
+  return `${loadingPrefix(from)}${classificationPartial()&&!found.length?"—":formatCount(found.length,"match")} · ${[since,until].filter(Boolean).join(" ")||"cała dostępna historia"}`;
+ }
+ function matchList({range,found,outside,narrowed}){
+  const shown=found.slice(0,matchCount),rest=found.length-shown.length,[latest,...earlier]=shown;
+  const view=x=>matchView(x,{formatDate:renderDate,href:sessionHref,planTitle:planTitleOf(x)}),block=items=>`<div class="match-list">${items.map(view).join("")}</div>`;
+  if(range.error)return "";
+  return classificationNotice()+(!latest?empty(classificationPartial()?"Brak pasujących meczów w dostępnej klasyfikacji.":missingText(narrowed?"meczów pasujących do filtrów":"meczów",journalFrom(range)))
+   :narrowed?block(shown):`<h3>Ostatni mecz</h3>${orderUnknown(found)?'<p class="small">Tego dnia był też inny mecz, a dane nie pozwalają ustalić, który był ostatni.</p>':""}${view(latest)}`
+    +(earlier.length?`<h3>Wcześniejsze mecze</h3>${block(earlier)}`:""))
+   +(rest?`<div class="journal-more"><button data-action="match-more">Pokaż kolejne ${fmt(Math.min(matchPortion,rest))}</button><span class="small">Widoczne ${fmt(shown.length)} z ${fmt(found.length)}</span></div>`
+    :outside?`<div class="journal-outside"><p>Pasujące mecze poza wybranym okresem: ${fmt(outside)}.</p><button data-action="matches-wider">Pokaż wszystkie pasujące</button></div>`:"")
+   +(latest?'<p class="chart-caption">Czas aktywności pochodzi z zegarka lub raportu i nie jest oficjalnym czasem meczu. „—” oznacza brak pomiaru.</p>':"");
+ }
+ const matchCoverage=({range})=>range.error?"":historyBox("matches-history",journalFrom(range))+coverageNote(["activities","sessions"],journalFrom(range));
+ // Pola filtrów zostają na miejscu, więc wyszukiwanie nie traci fokusu ani klawiatury telefonu.
+ function paintMatches(){
+  const result=matchResult(),roles=matchRoles(result.all,matchFilter.role),roleField=$("matchRole");
+  if(roleField!==document.activeElement&&[...roleField.options].map(o=>o.value).join("|")!==roles.join("|"))roleField.replaceChildren(...roles.map(v=>new Option(v==="all"?"Wszystkie":v,v)));
+  for(const field of $("view").querySelectorAll("[data-match-filter]")){
+   const value=String(matchFilter[field.dataset.matchFilter]);
+   if(field.value!==value&&field!==document.activeElement)field.value=value;
+  }
+  $("match-dates").hidden=matchFilter.period!==customPeriod;
+  const status=$("match-status"),text=matchStatus(result);
+  if(status.textContent!==text)status.textContent=text;
+  status.classList.toggle("warn",Boolean(result.range.error));
+  $("match-clear").hidden=!isMatchFiltered(matchFilter);
+  $("match-coverage").innerHTML=matchCoverage(result);
+  $("match-list").innerHTML=matchList(result);
+ }
+ function changeMatches(change){
+  if(change.period&&change.period!==customPeriod)change.period=Number(change.period);
+  // Własny zakres zaczyna się od dat, które użytkownik właśnie ogląda.
+  if(change.period===customPeriod)change={...change,from:matchFilter.period===wholeHistory?"":since(matchFilter.period),to:day()};
+  matchFilter={...matchFilter,...change};matchCount=matchPortion;
+  paintMatches();
+ }
  function referee(){
-  const from=since(matchDays);
-  dashboard.history.want(from);
-  const all=meetings(rows),found=all.filter(x=>x.date>=from),older=all.length-found.length,shown=found.slice(0,matchCount),rest=found.length-shown.length;
-  const view=x=>matchView(x,{formatDate:renderDate,href:sessionHref,planTitle:schedule.entries.find(e=>x.parts.some(r=>r.key===e.session?.key))?.plan.title??""});
-  const [latest,...earlier]=shown;
-  const list=!latest?empty(classificationPartial()?"Brak meczów w dostępnej klasyfikacji.":missingText("meczów",from))
-   :`<h3>Ostatni mecz</h3>${orderUnknown(found)?'<p class="small">Tego dnia był też inny mecz, a dane nie pozwalają ustalić, który był ostatni.</p>':""}${view(latest)}`
-    +(earlier.length?`<h3>Wcześniejsze mecze</h3><div class="match-list">${earlier.map(view).join("")}</div>`:"")
-    +(rest?`<div class="journal-more"><button data-action="match-more">Pokaż kolejne ${fmt(Math.min(matchPortion,rest))}</button><span class="small">Widoczne ${fmt(shown.length)} z ${fmt(found.length)}</span></div>`:"")
-    +'<p class="chart-caption">Czas aktywności pochodzi z zegarka lub raportu i nie jest oficjalnym czasem meczu. „—” oznacza brak pomiaru.</p>';
+  const result=matchResult(),{error}=result.range;
+  const select=(id,key,label,options)=>`<div><label for="${id}">${label}</label><select id="${id}" data-match-filter="${key}">${options.map(([v,t])=>`<option value="${esc(v)}" ${v===matchFilter[key]?"selected":""}>${esc(t)}</option>`).join("")}</select></div>`;
+  const dateField=(key,label)=>`<div><label for="match-${key}">${label}</label><input id="match-${key}" type="date" data-match-filter="${key}" value="${esc(matchFilter[key])}" aria-describedby="match-status"></div>`;
   return titleText("Sędzia","Mecze i testy sędziowskie z dostępnych danych.")
-   +section("Mecze",box(range("matches",longRanges.slice(1),matchDays)+historyBox("matches-history",from)+classificationNotice()+list
-    +(older&&!rest?`<div class="journal-outside"><p>Starsze pobrane, poza wybranym okresem: ${formatCount(older,"match")}.</p><button data-action="range" data-target="matches" data-value="${wholeHistory}">Pokaż całą historię</button></div>`:"")
-    +coverageNote(["activities","sessions"],from)),`<span class="small">${loadingPrefix(from)}${classificationPartial()&&!found.length?"—":formatCount(found.length,"match")}</span>`)
+   +section("Mecze",box(`<div class="journal-filters match-filters"><div class="journal-search"><label for="matchSearch">Szukaj w nazwie meczu lub planu</label><input id="matchSearch" type="search" data-match-filter="search" value="${esc(matchFilter.search)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+     ${select("matchPeriod","period","Okres",matchPeriods)}${select("matchRole","role","Rola",matchRoles(result.all,matchFilter.role).map(v=>[v,v==="all"?"Wszystkie":v]))}
+     <div class="journal-dates" id="match-dates"${matchFilter.period===customPeriod?"":" hidden"}>${dateField("from","Od")}${dateField("to","Do")}</div></div>
+    <div class="journal-summary"><p id="match-status" role="status" tabindex="-1"${error?' class="warn"':""}>${esc(matchStatus(result))}</p><button class="plain" id="match-clear" data-action="matches-clear"${isMatchFiltered(matchFilter)?"":" hidden"}>Wyczyść filtry</button></div>
+    <div id="match-coverage">${matchCoverage(result)}</div>
+    <div id="match-list">${matchList(result)}</div>`))
    +section("Testy sędziowskie",box(`<div class="readout"><div><small>Sprint</small><strong>6 × 40 m</strong><small>Wyniki pomiarowe nieuzupełnione</small></div><div><small>Interwały</small><strong>48 × 75 m</strong><small>15 s biegu / 18 s marszu na 25 m · protokół roboczy</small></div></div><p class="small">Nie wyliczamy oficjalnych czasów sprintów z chwilowych odczytów GPS. Rejestracja poszczególnych prób i konfiguracja norm zaliczenia należą do kolejnego etapu.</p>`));
  }
  function strengthSelection(){
@@ -1070,7 +1113,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if((data||meta)&&(current.page==="detail"||current.page==="workout"||current.target))history.replaceState(history.state,"",location.pathname+location.search+"#overview");
   navigation.reset();shown=null;openedLink=null;returning=null;
   data=null;meta=null;rows=[];activeSession=null;
-  speedDays=90;matchDays=365;listCounts={};
+  speedDays=90;listCounts={};matchFilter={...matchDefaults};
   fitCache.clear();fitState=null;fitChoice=null;fitPart="";missingExercise="";pressed=null;loadedAt=null;wantedSession="";
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
@@ -1173,11 +1216,12 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  // Kolejna część historii. Pola, w których można właśnie pisać, zostają na miejscu.
  function renderHistory(){
   const paint=page==="training"&&$("journal-list")?paintJournal:page==="strength"&&$("exercise-panel")&&document.activeElement===$("exerciseSearch")?paintExercises:null;
-  if(!paint||shown?.hash!==location.hash)return render();
+  const repaint=paint??(page==="referee"&&$("match-list")?paintMatches:null);
+  if(!repaint||shown?.hash!==location.hash)return render();
   ({data,meta}=state);
   rows=withReports(sessions(data,meta),sentReports,state.fetchedAt);schedule=buildSchedule(meta,rows,day());
   const release=returning?null:holdView();
-  paint();
+  repaint();
   release?.();
   settleView();
  }
@@ -1190,7 +1234,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   running:[()=>({chartPicks,runDays,band,listCounts}),v=>{({chartPicks,runDays,band,listCounts}=v);}],
   speed:[()=>({speedDays,listCounts}),v=>{({speedDays,listCounts}=v);}],
   recovery:[()=>({chartPicks,recDays}),v=>{({chartPicks,recDays}=v);}],
-  referee:[()=>({matchCount,matchDays}),v=>{({matchCount,matchDays}=v);}],
+  referee:[()=>({matchCount,matchFilter}),v=>{({matchCount,matchFilter}=v);}],
   planner:[()=>({planOffset,planRolling}),v=>{({planOffset,planRolling}=v);}],
  };
  // Ta sama sesja może mieć link w wykresie, tabeli i historii. Każde z tych miejsc jest osobne.
@@ -1466,12 +1510,15 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="plan-select")return selectPlanLocation(value);
   if(action==="range"){
    if(target==="speed")speedDays=Number(value);
-   if(target==="matches"){matchDays=Number(value);matchCount=matchPortion;}
    listCounts={...listCounts,[target]:portion};
   }
   if(action==="range"){if(target==="overview")overviewDays=Number(value);if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
   if(action==="chart-step")return stepChart(target,Number(value));
   if(action==="list-more")return moreRows(target);
+  if(action==="matches-clear"||action==="matches-wider"){
+   changeMatches(action==="matches-clear"?{...matchDefaults}:{period:wholeHistory,from:"",to:""});
+   return $("match-status").focus({preventScroll:true});
+  }
   if(action==="match-more"){const seen=matchCount;matchCount+=matchPortion;render();return $("view").querySelectorAll(".match")[seen]?.querySelector("a").focus({preventScroll:true});}
   if(action==="history-retry"){dashboard.history.retry();return render();}
   if(action==="history-search"){wantedSession=location.hash;return render();}
@@ -1518,6 +1565,9 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  });
  $("view").addEventListener("click",followLink);
  window.addEventListener("hashchange",()=>render());
+ // Filtry meczów działają tak samo jak w Dzienniku: przy pisaniu i po wyborze, bez utraty fokusu.
+ $("view").addEventListener("input",ev=>{if(ev.target.id==="matchSearch")changeMatches({search:ev.target.value});});
+ $("view").addEventListener("change",ev=>{const key=ev.target.dataset.matchFilter;if(key&&key!=="search")changeMatches({[key]:ev.target.value});});
  window.addEventListener("popstate",()=>{if(navigation.movedSilently())render();});
  for(const type of ["pointerdown","wheel","touchstart","keydown"])window.addEventListener(type,()=>{returning=null;},{passive:true});
  window.addEventListener("scroll",()=>{

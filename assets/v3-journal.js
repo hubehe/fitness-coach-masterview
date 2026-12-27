@@ -9,7 +9,7 @@ export const periods = [[7, '7 dni'], [14, '14 dni'], [28, '28 dni'], [90, '90 d
 export const groups = [['all', 'Wszystkie'], ['endurance', 'Biegi'], ['speed', 'Szybkość'], ['strength', 'Siła'], ['match', 'Mecze'], ['recovery', 'Mobilność / regeneracja'], ['other', 'Inne']];
 export const journalDefaults = { search: '', period: 28, from: '', to: '', group: 'all', status: 'all', count: portion };
 
-const plain = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ł', 'l');
+export const plain = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ł', 'l');
 const groupLabels = new Map(groups);
 
 // Szukamy tylko w nazwach i rodzaju sesji. Treść raportu nie bierze udziału w wyszukiwaniu.
