@@ -12,6 +12,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Frontend, `assets/v3-exercise-compare.js`: zestawienie dwóch wybranych wykonań ćwiczenia w widoku Siła i moc, bez oceny.
 - Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
 - Frontend, `assets/v3-week-compare.js`: porównanie dwóch tygodni w Analityce na sumach z `assets/v3-weeks.js`. Różnicy nie ma, gdy tydzień trwa albo brakuje danych.
+- Frontend, `assets/v3-match-pair.js`: porównanie dwóch meczów w zakładce Sędzia. Różnica B − A powstaje tylko przy tej samej, znanej roli i potwierdzonym zapisie wszystkich części. Mecz ukryty przez filtr nie jest podmieniany.
 - Kod funkcji, migracje, zadania synchronizacji z Garminem i opis dostępu są w prywatnym repozytorium `hubehe/fitness-coach-backend`. Każda zmiana w Supabase musi najpierw się tam znaleźć. Scalenie w nim niczego nie wdraża.
 - Frontend, `assets/v3-recovery.js`: ostatnie pomiary regeneracji z własną datą, średnie z liczbą pomiarów i trzy ostatnie noce. Status i zakres bazowy HRV należą do dnia pomiaru.
 - Powiązania frontendu z backendem i listę niesprawdzonych elementów opisuje `docs/backend.md`. Inwentaryzację bazy wykonuje `tools/backend/inventory.sql` (tylko odczyt). Jej wynik, schemat i kod funkcji zapisuj wyłącznie w prywatnym repozytorium.
