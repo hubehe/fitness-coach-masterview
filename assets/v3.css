@@ -246,7 +246,23 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .exercise-title .star.on{color:var(--accent)}
 .exercise-wider{margin-top:14px}
 .exercise-more{margin-top:14px}
+.compare-open,.compare-none{margin-top:16px}
+.exercise-compare{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.compare-choice,.compare-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
+.compare-choice{margin-bottom:12px}
+.compare-choice label{display:block;color:var(--muted);font-size:13px;margin-bottom:4px}
+.compare-columns{margin-top:14px}
+.compare-column{min-width:0}
+.compare-column+.compare-column{border-left:1px solid var(--line);padding-left:24px}
+.compare-name{font-weight:600;margin-top:10px}
+.compare-sets{list-style:none;margin:4px 0 0;padding:0}
+.compare-sets li{display:grid;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.compare-column>p:last-child{margin-top:12px}
+.compare-column .note{margin-top:10px}
 @media(max-width:760px){
+ .compare-choice{grid-template-columns:1fr}
+ .compare-columns{gap:12px}
+ .compare-column+.compare-column{padding-left:12px}
  .exercise-title .star span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .exercise-title .star{min-width:44px;font-size:20px}
  .favorites{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}

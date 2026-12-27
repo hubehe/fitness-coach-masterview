@@ -25,6 +25,7 @@ import {volume} from './v3-analytics.js';
 import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
 import {filterMatches,isMatchFiltered,matchDefaults,matchPeriods,matchPortion,matchReport,matchRoles,matchView,meetings,orderUnknown} from './v3-matches.js';
 import {resultSummary,setColumns} from './v3-sets.js';
+import {comparisonView} from './v3-exercise-compare.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
@@ -880,6 +881,8 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   exercise=selection.selected;
   return {groups,names,selection};
  }
+ // Wybór dotyczy jednego ćwiczenia, więc zmiana ćwiczenia zamyka porównanie.
+ let compared=null;
  function exerciseResult(name,groups,{only,phrase}){
   const all=groups.get(name),gs=all.filter(g=>inRange(g.row.date,strengthDays)),latest=gs[0],compare=compareExercise(gs);
   const ranges=availableRanges(groups,strengthDays);
@@ -888,7 +891,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const hist=gs.map(g=>`<details class="original" data-view-key="${esc(JSON.stringify([name,g.row.key]))}" ${g===latest?"open":""}><summary><strong>${esc(renderDate(g.row.date))}</strong> · ${esc(g.row.name)} · ${formatCount(g.sets.length,"set")}</summary>${setsTable(g.sets)}${g.sets.some(s=>s.reported_notes)?`<div class="note">${g.sets.filter(s=>s.reported_notes).map(s=>`<p><strong>Seria ${esc(s.set_number)}:</strong> ${esc(s.reported_notes)}</p>`).join("")}</div>`:""}<p class="small">${link(g.row,"Pełny trening →")}</p></details>`).join("");
   const coverage=coverageNote(["sessions","sets"],strengthDays);
   const wider=widerRange(all[0].row.date,ranges);
-  const body=latest?`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${coverage}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?chart("strength",chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"},"strength|"+name)+dataTable(chartPoints,"kg"):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${hist}`
+  const body=latest?`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${coverage}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?chart("strength",chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"},"strength|"+name)+dataTable(chartPoints,"kg"):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Dla hantli jednostka zależy od raportu; sprawdź notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${comparisonView(gs,compared,{open:compared?.exercise===name,link:r=>link(r,"Pełny trening →")})}${hist}`
    :`<p><strong>Brak wykonań w wybranym okresie (${esc(ranges.find(([n])=>n===strengthDays)?.[1])}).</strong></p><p class="small">Ostatnie pobrane wykonanie: ${esc(renderDate(all[0].row.date))}.</p>${coverage}${wider?`<div class="actions exercise-wider"><button class="primary" data-action="range" data-target="strength" data-value="${wider[0]}">Rozszerz zakres: ${esc(wider[1])}</button></div>`:""}`;
   return `<section class="section" id="exercise-result"><div class="section-title exercise-title"><div><p class="small">${only?`Jedyne dopasowanie do „${esc(phrase)}”`:"Wybrane ćwiczenie"}</p><h2 id="exercise-title" tabindex="-1">${esc(name)}</h2></div><div class="actions">${only?`<button class="primary" data-action="exercise" data-name="${esc(name)}">Wybierz</button>`:""}${canEditPreferences(meta)?favoriteButton(name,meta.favorites,true):""}</div></div>${box(body)}<p class="exercise-more"><button data-action="exercise-browse">Inne ćwiczenia ↑</button></p></section>`;
  }
@@ -1218,6 +1221,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   data=null;meta=null;rows=[];activeSession=null;
   speedDays=90;listCounts={};matchFilter={...matchDefaults};
   fitCache.clear();fitState=null;fitChoice=null;fitPart="";missingExercise="";pressed=null;loadedAt=null;wantedSession="";
+  compared=null;
   planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;workout=null;
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;overviewDays=7;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
@@ -1633,6 +1637,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="history-search"){wantedSession=location.hash;return render();}
   if(action.startsWith("journal-"))return journalAction(action.slice(8),b.dataset);
   if(action==="exercise")return chooseExercise(name,b.dataset.source);
+  if(action==="exercise-compare"){const own=$("exercise-title").textContent;compared=compared?.exercise===own?null:{exercise:own};paintExercises();return refocus(actionButton({action}));}
   if(action==="exercise-browse")return browseExercises();
   if(action==="exercise-clear"){pickExercises();return $("exerciseSearch").focus({preventScroll:true});}
   if(action==="exercise-cancel")return pickExercises({open:false});
@@ -1677,6 +1682,11 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   }
  });
  $("view").addEventListener("click",followLink);
+ $("view").addEventListener("change",ev=>{
+  const {id}=ev.target;if(id!=="compareFirst"&&id!=="compareSecond")return;
+  compared={exercise:$("exercise-title").textContent,first:$("compareFirst").value,second:$("compareSecond").value};
+  paintExercises();refocus($(id));
+ });
  window.addEventListener("hashchange",()=>render());
  // Filtry meczów działają tak samo jak w Dzienniku: przy pisaniu i po wyborze, bez utraty fokusu.
  $("view").addEventListener("input",ev=>{if(ev.target.id==="matchSearch")changeMatches({search:ev.target.value});});
