@@ -16,6 +16,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Frontend, `assets/v3-recovery.js`: ostatnie pomiary regeneracji z własną datą, średnie z liczbą pomiarów i trzy ostatnie noce. Status i zakres bazowy HRV należą do dnia pomiaru.
 - Powiązania frontendu z backendem i listę niesprawdzonych elementów opisuje `docs/backend.md`. Inwentaryzację bazy wykonuje `tools/backend/inventory.sql` (tylko odczyt). Jej wynik, schemat i kod funkcji zapisuj wyłącznie w prywatnym repozytorium.
 - Frontend, `assets/v3-plan-sets.js`: zestawienie ćwiczeń z planu z zapisanymi seriami w szczegółach treningu siłowego. Serie stoją numer przy numerze tylko przy jednoznacznym dopasowaniu.
+- Frontend, `assets/v3-lap-compare.js`: porównanie okrążeń wybranych z jednego zapisu FIT, bez rozpoznawania interwałów. Próbki biegu kwalifikuje jedna reguła w `assets/v3-samples.js`, wspólna z analizą pojedynczego okrążenia.
 - Kopie, odtwarzanie i wycofywanie zmian backendu opisuje `docs/backup.md`. Istnienie kopii prawdziwych danych nie jest potwierdzone, więc nie zmieniaj backendu przed jej sprawdzeniem.
 - Frontend, `assets/v3-start.js`: jedyny skrypt wczytywany przez `index.html`. Uruchamia `v3.js` i pokazuje błąd startu z ponowieniem. Nie może mieć własnych importów, bo wtedy ich awaria znów zatrzyma ekran na „Sprawdzanie sesji…”.
 - Instrukcje struktury planu opisuje `docs/training-plan-format.md`.
