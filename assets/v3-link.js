@@ -31,7 +31,7 @@ export function candidateList(row, candidates, { limited = false } = {}) {
 
 const facts = (title, rows) => `<h3>${title}</h3><dl class="report-saved link-facts">${rows.filter(([, value]) => value).map(([name, value]) => `<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;
 const reportSummary = ({ report }) => hasReport(report) ? reportFields.filter(field => report.values[field] !== null)
-  .map(field => field === 'notes' ? 'notatka' : `${{ session_rpe: 'RPE', pain_level: 'ból', pain_location: 'miejsce bólu' }[field]} ${valueText(field, report.values[field])}`).join(', ') : '';
+  .map(field => field === 'notes' ? 'notatka' : `${{ session_rpe: 'RPE sesji', pain_level: 'ból', pain_location: 'miejsce bólu' }[field]} ${valueText(field, report.values[field])}`).join(', ') : '';
 
 export function linkSummary(row, other) {
   // Rodzaj wybrany przez użytkownika przy aktywności ma pierwszeństwo.

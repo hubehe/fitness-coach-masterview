@@ -61,3 +61,12 @@ test('kilka równych najcięższych serii pokazuje zakres RPE i czasu, a nie pie
     ['Czas serii', '30 s – 32 s', 'Kolejno: 30 s, 31 s, 32 s'], ['RPE serii', '6 – 8', 'Kolejno: 6, 7, 8'],
   ]);
 });
+
+test('sposób liczenia ciężaru stoi przy wartości, a sama wartość się nie zmienia', () => {
+  const pair = set(1, { load_kg: 14, repetitions: 6, rpe: 7, reported_notes: '2 hantle po 14 kg' });
+  const total = set(2, { load_kg: 14, repetitions: 6, rpe: 7, reported_notes: '14 kg łącznie' });
+  assert.deepEqual(rows([pair, total, set(3, { reported_notes: '2 hantle po 14 kg' })]).map(row => row[1]), ['Ciężar', '14 kg na\u00a0hantel', '14 kg łącznie', null]);
+  assert.deepEqual(summary([pair])[0], ['Ostatni ciężar maks.', '14 kg', 'na hantel · Seria nr 1']);
+  // Różne sposoby w równych seriach nie dostają wspólnego podpisu.
+  assert.deepEqual(summary([pair, total])[0], ['Ostatni ciężar maks.', '14 kg', 'Serie nr 1, 2']);
+});

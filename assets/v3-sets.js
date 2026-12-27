@@ -1,4 +1,5 @@
 import { bestSet, num } from './v3-model.js';
+import { basisLabel } from './v3-load.js';
 import { formatCount, formatSegmentDuration } from './v3-format.js';
 
 const exact = value => value.toLocaleString('pl-PL', { useGrouping: false, maximumFractionDigits: 3 });
@@ -17,7 +18,8 @@ export function setColumns(sets) {
   const timed = recorded(sets, 'duration_seconds');
   return [
     ['Seria', set => num(set.set_number) === null ? null : exact(num(set.set_number))],
-    ['Ciężar', set => text(set, 'load_kg')],
+    // Podpis przenosi się do nowego wiersza w całości.
+    ['Ciężar', set => [text(set, 'load_kg'), basisLabel(set).replace(' ', '\u00a0')].filter(Boolean).join(' ') || null],
     ...(!timed || recorded(sets, 'repetitions') ? [['Powt.', set => text(set, 'repetitions')]] : []),
     ...(timed ? [['Czas', set => text(set, 'duration_seconds')]] : []),
     ['RPE serii', set => text(set, 'rpe')],
@@ -43,8 +45,9 @@ export function resultSummary(group) {
     // Kilka serii z tym samym ciężarem i powtórzeniami opisujemy razem, bo wybór jednej byłby przypadkowy.
     const equal = sets.filter(set => num(set.load_kg) === num(best.load_kg) && num(set.repetitions) === num(best.repetitions));
     const single = item => item && equal.length === 1 ? { ...item, foot: '' } : item;
+    const labels = [...new Set(equal.map(basisLabel))], number = equal.length === 1 ? `Seria nr ${best.set_number}` : `Serie nr ${equal.map(set => set.set_number).join(', ')}`;
     return [
-      { label: 'Ostatni ciężar maks.', value: text(best, 'load_kg'), foot: equal.length === 1 ? `Seria nr ${best.set_number}` : `Serie nr ${equal.map(set => set.set_number).join(', ')}` },
+      { label: 'Ostatni ciężar maks.', value: text(best, 'load_kg'), foot: [labels.length === 1 && labels[0], number].filter(Boolean).join(' · ') },
       { label: 'Powtórzenia', value: text(best, 'repetitions'), foot: '' },
       single(spread(equal, 'Czas serii', 'duration_seconds')),
       single(spread(equal, 'RPE serii', 'rpe')) ?? missingRpe,

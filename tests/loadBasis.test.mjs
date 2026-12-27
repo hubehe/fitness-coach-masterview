@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compareExercise, exerciseGroups, unconfirmedLoads } from '../assets/v3-model.js';
-import { loadBasis } from '../assets/v3-load.js';
+import { basisLabel, loadBasis } from '../assets/v3-load.js';
 
 const set = (load_kg, reported_notes, more = {}) => ({ exercise_name: 'Bułgarski przysiad', set_number: 1, repetitions: 6, rpe: 7, load_kg, reported_notes, ...more });
 const groups = (...sessions) => exerciseGroups(sessions.map((sets, i) => ({ key: String(i), date: `2026-12-0${i + 1}`, status: 'completed', sets: [sets].flat() }))).get('Bułgarski przysiad');
@@ -15,6 +15,15 @@ test('sposób liczenia jest odczytywany z notatki, bez przeliczania', () => {
     [28, '2 × 14 kg', 'unclear'], [14, '2 × 14 kg, 14 kg łącznie', 'unclear'], [14, 'hantle', 'unclear'], [14, 'hantle po 14 kg', 'unclear'],
     [5, '5 kg, ciężar w planie: guma zielona', 'unclear'], [15, 'pomoc 15 kg', 'unclear'], [14, 'na jedną rękę', 'unclear'], [85, 'masa własna z obciążeniem', 'unclear'],
   ]) assert.equal(loadBasis(set(load, note)), expected, `${load}: ${note}`);
+});
+
+test('podpis ciężaru powstaje tylko z jednoznacznej notatki', () => {
+  for (const [load, note, expected] of [
+    [14, '2 hantle po 14 kg; 6 powt. na nogę', 'na hantel'], [16, '2 kettle po 16 kg', 'na kettlebell'], [14, '2 × 14 kg', 'na sztukę'], [20, '2 talerze po 20 kg', 'na sztukę'],
+    [14, '14 kg na jedną rękę', 'na rękę'], [14, '14 kg na stronę', 'na stronę'], [14, '14 kg na nogę', 'na nogę'], [14, '14 kg na hantel', 'na hantel'],
+    [28, '28 kg łącznie', 'łącznie'], [10, 'masa własna + 10 kg', 'dodatkowo'], [0, '+ 0 kg', 'dodatkowo'],
+    [70, null, ''], [40, '6 powt. na nogę', ''], [28, '2 × 14 kg', ''], [null, '2 hantle po 14 kg', ''], [null, '28 kg łącznie', ''], [null, '+ 0 kg', ''],
+  ]) assert.equal(basisLabel(set(load, note)), expected, `${load}: ${note}`);
 });
 
 test('28 kg łącznie i dwa hantle po 14 kg: bez werdyktu, z zapisanymi wartościami', () => {

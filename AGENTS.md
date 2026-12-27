@@ -80,6 +80,8 @@ Podaj też: zmienione pliki, wynik testów, czego nie sprawdzono, znane ogranicz
 - Każdy element odpowiada na pytanie „co z tym zrobię?”. Jeżeli nie odpowiada, usuń go.
 - Obserwacja, dowód, działanie: wniosek zawsze z datą i liczbą, na której się opiera.
 - Pokazuj regres tak samo wyraźnie jak postęp.
+- Jedna nazwa na jeden rodzaj pomiaru: „Cały zapis”, „Okrążenie N”, „Próbki biegu”, „Średnie HR”, „Maks. HR”, „RPE serii”, „RPE sesji”, „Obciążenie Garmin”. Tempo podawaj w min/km, a prędkość w km/h. Przy ciężarze podaj sposób liczenia, jeżeli wynika z notatki.
+- Gdy aplikacja nie ma danych, pisz, że nie ma ich w APH lub w pobranych danych. Nie pisz, że pomiaru nie wykonano.
 - Bez dekoracyjnych gradientów, nadmiaru kart i wskaźników typu „wynik 0–100” bez jawnej reguły.
 
 ## Znane problemy
