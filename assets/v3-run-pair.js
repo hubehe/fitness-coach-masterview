@@ -32,7 +32,7 @@ const formats = {
   lapDuration: { round: value => asShown(value, 3), text: value => formatSegmentDuration(asShown(value, 3)), show: formatSegmentDuration },
   distance: { round: value => asShown(value / 1000, 2), text: value => `${fmt(value, 2)} km`, show: value => `${fmt(value / 1000, 2)} km` },
   pace: { round: Math.round, text: value => `${fmt(value)} s/km`, show: pace },
-  bpm: unit('bpm'), cadence: unit('kroków/min'), load: unit('', 1), rpe: unit('', 1),
+  bpm: unit('bpm'), cadence: unit(''), load: unit('', 1), rpe: unit('', 1),
 };
 
 // Wartość bez pomiaru nie ma źródła. blocked podaje, dlaczego widoczna wartość nie nadaje się do odejmowania.
@@ -64,7 +64,7 @@ function lapValues({ summary }) {
 const fields = {
   whole: [['duration', 'Czas', 'duration'], ['distance', 'Dystans', 'distance'], ['pace', 'Średnie tempo', 'pace'], ['hr', 'Średnie HR', 'bpm'],
     ['maxHr', 'Maks. HR', 'bpm'], ['load', 'Obciążenie Garmin', 'load'], ['rpe', 'RPE sesji', 'rpe']],
-  lap: [['lapDuration', 'Czas', 'lapDuration'], ['distance', 'Dystans', 'distance'], ['pace', 'Tempo', 'pace'], ['hr', 'Średnie HR', 'bpm'], ['cadence', 'Kadencja', 'cadence']],
+  lap: [['lapDuration', 'Czas', 'lapDuration'], ['distance', 'Dystans', 'distance'], ['pace', 'Tempo', 'pace'], ['hr', 'Średnie HR', 'bpm'], ['cadence', 'Kadencja (kroków/min)', 'cadence']],
 };
 
 // Prosta różnica B − A. Powstaje tylko dla dwóch wartości z tego samego źródła i zakresu.

@@ -475,7 +475,7 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .run-pair .table :is(th,td){padding:9px 8px 9px 0;white-space:normal;vertical-align:top}
 .run-pair .table td{font-variant-numeric:tabular-nums;overflow-wrap:break-word}
 .run-pair .table thead td{width:28%}
-.run-pair .table tr:last-child th{border-bottom:0}
+.run-pair .table tbody tr:last-child th{border-bottom:0}
 .run-pair .table td small{display:block;color:var(--muted)}
 .run-pair .small+.small{margin-top:8px}
 
