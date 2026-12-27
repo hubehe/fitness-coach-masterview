@@ -537,3 +537,10 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #manual-same-day{margin:10px 0 0}
 #manual-same-day:empty{display:none}
 .page-head button{min-height:48px}
+.link-list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.link-list button{display:grid;gap:2px;width:100%;min-height:60px;text-align:left;overflow-wrap:anywhere}
+.link-list span{color:var(--muted);font-size:14px}
+#linkContent .link-facts{margin-bottom:12px;padding:8px 12px}
+#linkContent .link-facts div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px;margin:0;align-items:baseline}
+#linkContent>.message{margin:0 0 10px}
+#linkContent>.message:empty{display:none}
