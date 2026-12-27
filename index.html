@@ -77,6 +77,11 @@
 <div id="reportContext"></div>
 <form id="reportForm" novalidate></form>
 </dialog>
+<dialog id="manualDialog" class="dialog report-dialog" aria-labelledby="manualTitle">
+<button class="close plain" type="button" id="closeManual">Zamknij</button>
+<h2 id="manualTitle">Dodaj trening</h2>
+<form id="manualForm" novalidate></form>
+</dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <template id="startFailure"><section class="entry error" role="alert"><div class="eyebrow">Athlete Performance Hub</div><h1>Nie udało się uruchomić aplikacji.</h1><p>Nie wczytała się jedna z jej części. Sprawdź połączenie i spróbuj ponownie.</p><div class="actions"><button class="primary" type="button" onclick="location.reload()">Spróbuj ponownie</button></div></section></template>
 <script type="module" src="./assets/v3-start.js" onerror="document.getElementById('view').replaceChildren(document.getElementById('startFailure').content.cloneNode(true))"></script>

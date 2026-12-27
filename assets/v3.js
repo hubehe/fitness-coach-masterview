@@ -16,7 +16,7 @@ import {comparePlan,missingRecords,planSetsView} from './v3-plan-sets.js';
 import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
 import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
-import {fitAnalysis,fitReasons,fragmentScope,fromReport,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,sampleShare,startTime,wholeRecord} from './v3-running.js';
+import {fitAnalysis,fitReasons,fragmentScope,lapName,lapRole,lapScope,latestEasyRun,measured,newestFirst,recordedScopes,reportedLabel,sampleShare,startTime,wholeRecord} from './v3-running.js';
 import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-account.js';
 import {awakeText,createAwake} from './v3-awake.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
@@ -32,6 +32,7 @@ import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigat
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
 import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
+import {createBody,createManualDraft,describe,isManual,manualFailure,manualForm,readManual,sameDayNote} from './v3-manual.js';
 import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
@@ -53,18 +54,19 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const workoutProgress=createWorkoutProgress();
  const strengthDrafts=createStrengthDrafts();
  const reportDrafts=createReportDrafts();
- const dialog=$("accountDialog"),reportDialog=$("reportDialog");
+ const manualDraft=createManualDraft();
+ const dialog=$("accountDialog"),reportDialog=$("reportDialog"),manualDialog=$("manualDialog");
  // Raporty zapisane w tej karcie, zanim pokażą je kolejne pobrane dane.
  const sentReports=new Map();
- let reportOpen=null,reportBusy=false;
+ let reportOpen=null,reportBusy=false,manualOpen=null;
  const dashboard=createDashboard({
   auth:client.auth,demoData,reset:resetAccount,render,renderHistory,
   setWorkoutAccount:(id,status)=>{
    workoutProgress.setAccount(id);strengthDrafts.setAccount(id);
    // Wygasłe logowanie ukrywa wpisany raport do powrotu tego samego konta. Odebrany dostęp go usuwa.
-   if(status===401)reportDrafts.suspend();else reportDrafts.setAccount(id);
+   for(const drafts of [reportDrafts,manualDraft])if(status===401)drafts.suspend();else drafts.setAccount(id);
   },
-  suspendWorkout:()=>{workoutProgress.suspend();strengthDrafts.suspend();reportDrafts.suspend();},
+  suspendWorkout:()=>{workoutProgress.suspend();strengthDrafts.suspend();reportDrafts.suspend();manualDraft.suspend();},
   request:(endpoint,token,options)=>fetch(base+endpoint,{
    ...options,cache:"no-store",signal:AbortSignal.any ? AbortSignal.any([options.signal,AbortSignal.timeout(30000)]) : options.signal,
    headers:{Authorization:"Bearer "+token,apikey:key,...options.headers}
@@ -102,7 +104,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(lap)scopes.push(scopeLine(lapScope(r.summary),formatSegmentDuration(lap.seconds),num(lap.distance)));
   let right=scopes.join("")||"—";
   if(r.group==="strength")right=esc(r.sets.length?formatCount(r.sets.length,"set")+(r.rpe===null?"":" · RPE sesji "+fmt(r.rpe,1)):formatDuration(r.duration));
-  return `<a class="sessionrow${scopes.length>1?" scoped":""}" href="#session/${encodeURIComponent(r.key)}"><div><div class="mono">${esc(date(r.date))}${journal&&startTime(r)?` <small>${esc(startTime(r))}</small>`:""}</div><span class="type ${esc(r.group)}">${esc(r.group==="endurance"?"TLEN":r.group==="speed"?"SZYBKOŚĆ":r.group==="strength"?"SIŁA":r.group==="match"?"MECZ":r.group==="recovery"?"MOBILN.":"INNE")}</span></div><div><strong>${esc(r.name)}</strong>${journal&&r.a?.activity_name?`<span class="meta">${esc(r.a.activity_name)}</span>`:""}<span class="meta">${esc(r.source)}${r.fit?" · FIT":""}${journal&&activityStatusLabel(r)!=="Wykonano"?" · "+esc(activityStatusLabel(r)):r.status!=="completed"?" · "+esc(sessionStatusLabel(r.status)):""}</span></div><div class="data"><div>${right}</div><span class="muted">›</span></div></a>`;
+  return `<a class="sessionrow${scopes.length>1?" scoped":""}" href="#session/${encodeURIComponent(r.key)}"><div><div class="mono">${esc(date(r.date))}${journal&&startTime(r)?` <small>${esc(startTime(r))}</small>`:""}</div><span class="type ${esc(r.group)}">${esc(r.group==="endurance"?"TLEN":r.group==="speed"?"SZYBKOŚĆ":r.group==="strength"?"SIŁA":r.group==="match"?"MECZ":r.group==="recovery"?"MOBILN.":"INNE")}</span></div><div><strong>${esc(r.name)}</strong>${journal&&r.a?.activity_name?`<span class="meta">${esc(r.a.activity_name)}</span>`:""}<span class="meta">${isManual(r)?`<span class="manual-tag">${esc(r.source)}</span>`:esc(r.source)}${r.fit?" · FIT":""}${journal&&activityStatusLabel(r)!=="Wykonano"?" · "+esc(activityStatusLabel(r)):r.status!=="completed"?" · "+esc(sessionStatusLabel(r.status)):""}</span></div><div class="data"><div>${right}</div><span class="muted">›</span></div></a>`;
  };
  const list=(rs,msg="Brak sesji w tym zakresie.")=>rs.length?rs.map(r=>sessionRow(r)).join(""):empty(msg);
  const classificationPartial=()=>!hasClassificationSources(meta);
@@ -189,6 +191,9 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  // Zapis działa tylko na prywatnych danych i na serwerze, który go obsługuje.
  const reportsEnabled=()=>state.signedIn&&data?.capabilities?.reports===1;
  const correctionsEnabled=()=>reportsEnabled()&&data.capabilities.corrections===1;
+ const manualEnabled=()=>state.signedIn&&data?.capabilities?.manual_sessions===1;
+ const manualAccess=()=>manualEnabled()?`<button class="primary" data-action="manual">${manualDraft.started()?"Dokończ dodawanie":"Dodaj trening"}</button>`
+  :`<p class="small">${state.phase==="demo"?"W trybie demonstracyjnym nie dodasz treningu.":"Ręczne dodawanie treningów nie jest jeszcze włączone na serwerze."}</p>`;
  function reportButton(r,className="plain",action=reportAction){
   const target=r&&reportTarget(r),label=target&&reportsEnabled()?action(r,reportDrafts.started(target)):"";
   return label?`<button data-action="report" data-target="${esc(target)}" class="${className}">${label}</button>`:"";
@@ -277,7 +282,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
    ${["cancelled","rest"].includes(status)?"":todayPriority(priorityText(parsed))}
    ${instructions?`<details class="workout-notes"><summary>Instrukcje trenera</summary>${instructions}</details>`:""}
    ${todayActions(entry,parsed)}
-   ${reportsEnabled()&&!entry.session&&["pending","unconfirmed"].includes(status)?'<p class="small">Raport dodasz, gdy trening pojawi się tu po synchronizacji z Garminem.</p>':""}</article>`;
+   ${reportsEnabled()&&!entry.session&&["pending","unconfirmed"].includes(status)?'<p class="small">Raport dodasz, gdy trening pojawi się tu po synchronizacji z Garminem.'+(manualEnabled()?' Trening bez zegarka <a href="#training">dodasz w Dzienniku</a>.':"")+"</p>":""}</article>`;
  }
  function todayRow(entry){
   return `<li class="today-row" data-status="${entry.status}"><div>${statusTag(entry.status)}
@@ -673,7 +678,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const result=journalView(),custom=journal.period===customPeriod;
   const select=(id,key,label,options)=>`<div><label for="${id}">${label}</label><select id="${id}" data-journal="${key}">${options.map(([v,t])=>`<option value="${esc(v)}" ${v===journal[key]?"selected":""}>${esc(t)}</option>`).join("")}</select></div>`;
   const dateField=(key,label)=>`<div><label for="journal-${key}">${label}</label><input id="journal-${key}" type="date" data-journal="${key}" value="${esc(journal[key])}" aria-describedby="journal-status"></div>`;
-  return titleText("Dziennik","Wykonane treningi z Garmina i raportów.")
+  return titleText("Dziennik","Wykonane treningi z Garmina, raportów i dodane ręcznie.",manualAccess())
    +`<details class="block journal-week" data-view-key="journal-week"${window.matchMedia("(min-width:761px)").matches?" open":""}><summary><h2>Plan i wykonanie tygodnia</h2></summary>${week()}<p class="small"><a href="#planner">Pełny plan →</a></p></details>`
    +section("Historia wykonania",box(`<div class="journal-filters"><div class="journal-search"><label for="journalSearch">Szukaj po nazwie lub rodzaju</label><input id="journalSearch" type="search" data-journal="search" value="${esc(journal.search)}" placeholder="np. mecz" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
      ${select("journalPeriod","period","Okres",journalPeriods)}${select("trainingFilter","group","Rodzaj",journalGroups)}${select("journalState","status","Status",statusOptions(rows,journal.status).map(v=>[v,v==="all"?"Wszystkie":v]))}
@@ -1048,10 +1053,10 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const a=r.a,s=r.summary?.lap,time=startTime(r),status=activityStatusLabel(r);
   const linkedPlans=schedule.entries.filter(entry=>entry.session?.key===r.key);
   const head=`<div class="detail-head">${returnLink()}<div class="eyebrow">${esc([renderDate(r.date),time,r.source].filter(Boolean).join(" · "))}</div><h1>${esc(r.name)}</h1>
-   <p class="small">${esc(a?.activity_name||"Raport treningowy")}${status==="Wykonano"?"":` · <strong>${esc(status)}</strong>`}</p>
+   <p class="small">${esc(a?.activity_name||(isManual(r)?"Trening bez zapisu z zegarka":"Raport treningowy"))}${status==="Wykonano"?"":` · <strong>${esc(status)}</strong>`}</p>
    ${linkedPlans.map(({plan})=>`<p><a class="detail-plan" href="${esc(planHref(plan,schedule.entries))}">Plan · ${esc(plan.title||renderDate(plan.plan_date))}</a></p>`).join("")}${reportButton(r,"primary report-open")}</div>`;
   // Wartość uzupełniona z raportu nie jest częścią zapisu Garmin.
-  const reported=field=>a&&a[field]==null?fromReport:"",km=value=>value===null?["—",""]:[fmt(value/1000,2),"km"],bpm=value=>[fmt(value),num(value)===null?"":"bpm"];
+  const reported=field=>a&&a[field]==null?reportedLabel(r):"",km=value=>value===null?["—",""]:[fmt(value/1000,2),"km"],bpm=value=>[fmt(value),num(value)===null?"":"bpm"];
   // Raport meczu nie zastępuje pomiaru, a suma bez jednej z części nie jest wynikiem meczu.
   const match=r.group==="match"&&a,duration=match?num(a.duration_s):r.duration,distance=match?num(a.distance_m):r.distance,report=match?matchReport([r]):"";
   const partly=field=>a?.segments?.some(x=>num(x[field])!==null)&&num(a[field])===null?"Tylko część pomiarów, patrz niżej":"";
@@ -1059,7 +1064,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   const views={
    sets:()=>plannedSets(r),
    halves:()=>halvesView(r),
-   record:()=>section(a?wholeRecord:fromReport,metrics([["Czas",formatDuration(duration),"",origin("duration_s",duration)],
+   record:()=>section(a?wholeRecord:reportedLabel(r),metrics([["Czas",formatDuration(duration),"",origin("duration_s",duration)],
     ...(r.group==="strength"&&distance===null?[]:[["Dystans",...km(distance),origin("distance_m",distance)]]),
     ["Średnie HR",...bpm(a?.average_hr_bpm),partly("average_hr_bpm")],[rpeSessionLabel,fmt(r.rpe,1),r.rpe===null?"":"/10","Raport zawodnika"]])+(report?`<p class="small coverage">${esc(report)}</p>`:""),a?'<span class="small">Cała aktywność, nie zawsze sama część główna</span>':""),
    lap:()=>{
@@ -1238,7 +1243,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   $("freshnessDialog").close();$("freshnessView").replaceChildren();
   if(dialog.open)dialog.close();
-  sentReports.clear();closeReport();
+  sentReports.clear();closeReport();closeManual();
   $("loginForm").reset();clearAccountForms();
  }
  function entry(phase){
@@ -1520,9 +1525,10 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   for(const b of $("reportForm").querySelectorAll(`[data-report-pick="${field}"]`))b.setAttribute("aria-pressed",String(!status.error&&value.trim()!==""&&Number(value.replace(",","."))===Number(b.dataset.value)));
   $("reportMessage").textContent="";
  }
- async function sendReport(target,draft,changes){
-  const account=dashboard.account,body=reportDrafts.request(draft,saveBody(target,draft,changes));
-  // Odświeżenie danych lub logowania przerywa zapytanie. Powtórka ma ten sam numer, więc jest bezpieczna.
+ const sendReport=(target,draft,changes)=>send(reportDrafts.request(draft,saveBody(target,draft,changes)));
+ async function send(body){
+  const account=dashboard.account;
+  // Odświeżenie danych lub logowania przerywa zapytanie. Każdy zapis da się bezpiecznie powtórzyć.
   for(let attempt=0;;attempt++){
    const signal=dashboard.signal;
    try{return await dashboard.api("fitness-dashboard/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});}
@@ -1574,6 +1580,99 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   toast(`Zapisano raport${row?`: ${row.name}, ${date(row.date)}`:""}.`);
   if(activeSession&&reportTarget(activeSession)===target)focusSection($("report-section"));
  }
+ // Okno dodawania treningu. Wpisane wartości zostają do potwierdzenia zapisu.
+ function openManual(){
+  const draft=manualEnabled()?manualDraft.open(day()):null;
+  if(!draft)return;
+  manualOpen={draft,busy:false,errors:{}};
+  paintManual();
+  manualDialog.showModal();
+  $("manualForm").querySelector(draft.saved?"button":"select")?.focus({preventScroll:true});
+  manualDialog.scrollTop=0;
+ }
+ function paintManual(message=""){
+  const {draft,busy,errors}=manualOpen,off=busy?" disabled":"";
+  $("closeManual").disabled=busy;
+  $("manualForm").innerHTML=draft.saved?`<p>Zapisany trening: <strong>${esc(describe(draft.saved))}</strong></p>
+   <div class="report-save"><p class="message" id="manualMessage" role="alert">${esc(message)}</p><button class="primary" type="button" data-manual="show">Pokaż zapisany trening</button><button type="button" data-manual="separate">Zapisz moje wpisy jako osobny trening</button></div>`
+   :`<fieldset${off}>${manualForm(draft,{today:day(),note:sameDayNote(rows,draft.fields.date),errors})}</fieldset>
+   <div class="report-save"><p class="message" id="manualMessage" role="alert">${esc(message)}</p><button class="primary" type="submit"${off}>${busy?"Zapisywanie…":"Zapisz trening"}</button>${
+   reportsEnabled()?`<button type="submit" data-with-report${off}>Zapisz i dodaj raport</button>`:""}</div>`;
+ }
+ function closeManual(){
+  manualOpen=null;
+  if(manualDialog.open)manualDialog.close();
+  $("manualForm").replaceChildren();
+ }
+ function manualInput(field,value){
+  const {draft,errors}=manualOpen;
+  draft.fields[field]=value;
+  // Rodzaj zmienia zestaw pól, a data listę treningów z tego dnia.
+  if(field==="kind"||field==="status"){delete errors[field];paintManual();return manualDialog.querySelector(field==="kind"?"#manual-kind":`[data-manual-status="${value}"]`).focus({preventScroll:true});}
+  if(field==="date")$("manual-same-day").textContent=sameDayNote(rows,value);
+  if(errors[field]){delete errors[field];$("manual-"+field).removeAttribute("aria-invalid");$(`manual-${field}-state`).textContent="";}
+  $("manualMessage").textContent="";
+ }
+ async function saveManual(withReport){
+  if(!manualOpen||manualOpen.busy)return;
+  const open=manualOpen,{draft}=open,account=dashboard.account,{session,errors}=readManual(draft.fields,day()),wrong=Object.keys(errors)[0];
+  open.errors=errors;
+  if(wrong){paintManual("Popraw zaznaczone pole.");return $("manual-"+wrong)?.focus();}
+  open.busy=true;draft.sent=true;paintManual();
+  try{
+   const answer=await send(createBody(draft.id,session));
+   if(dashboard.account!==account||!account)return;
+   if(answer.target!=="s:"+draft.id)throw new Error();
+   manualDraft.clear();closeManual();
+   await showSaved(answer,"Zapisano trening",withReport);
+  }catch(error){
+   if(dashboard.account!==account||!account)return void(state.expired&&toast("Sesja wygasła przed potwierdzeniem zapisu treningu. Zaloguj się na to samo konto i dokończ dodawanie."));
+   const failure=manualFailure(error);
+   if(failure.signedOut)return toast(failure.text);
+   if(failure.renew)manualDraft.renew(draft);
+   if(failure.saved)draft.saved=failure.saved;
+   open.busy=false;
+   if(manualOpen!==open)return;
+   render();paintManual(failure.text);
+   manualDialog.querySelector(".report-save button").focus({preventScroll:true});
+  }
+ }
+ // Zapis jest już potwierdzony. Brak świeżych danych nie może wyglądać jak nieudany zapis.
+ async function showSaved({target,...session},done,withReport=false){
+  toast(`${done}: ${describe(session)}.`);
+  const account=dashboard.account;
+  await dashboard.load();
+  if(!account||dashboard.account!==account||!data)return;
+  const row=reportOf(target);
+  if(!row&&state.stale)return toast(`${done}, ale nie udało się odświeżyć danych. Trening pojawi się po kolejnym pobraniu.`);
+  const hash="#session/"+encodeURIComponent(row?.key??target);
+  // Trening z dawną datą może być poza danymi podstawowymi.
+  if(!row)wantedSession=hash;
+  location.hash=hash;
+  if(row&&withReport)openReport(target);
+ }
+ $("closeManual").addEventListener("click",()=>manualDialog.close());
+ manualDialog.addEventListener("cancel",ev=>{if(manualOpen?.busy)ev.preventDefault();});
+ manualDialog.addEventListener("close",()=>{
+  if(!manualOpen)return;
+  if(!manualDraft.started())manualDraft.clear();
+  closeManual();
+  if(!data)return;
+  if(manualDialog.contains(document.activeElement))document.activeElement.blur();
+  render();refocus(actionButton({action:"manual"}));
+ });
+ $("manualForm").addEventListener("submit",ev=>{ev.preventDefault();void saveManual(ev.submitter?.hasAttribute("data-with-report"));});
+ for(const type of ["input","change"])$("manualForm").addEventListener(type,ev=>{
+  const field=ev.target.dataset.manualField;
+  if(field&&manualOpen&&(type==="change")===(ev.target.tagName==="SELECT"))manualInput(field,ev.target.value);
+ });
+ $("manualForm").addEventListener("click",ev=>{
+  const {manualStatus,manual}=ev.target.dataset;
+  if(!manualOpen)return;
+  if(manualStatus)return manualInput("status",manualStatus);
+  if(manual==="separate"){manualDraft.renew(manualOpen.draft);return paintManual();}
+  if(manual==="show"){const {saved}=manualOpen.draft;manualDraft.clear();closeManual();return void showSaved(saved,"Zapisany trening");}
+ });
  $("closeReport").addEventListener("click",()=>reportDialog.close());
  reportDialog.addEventListener("close",()=>{
   if(!reportOpen)return;
@@ -1615,6 +1714,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(action==="logout")return dashboard.logout();
   if(!data)return;
   if(action==="report")return openReport(target);
+  if(action==="manual")return openManual();
   if(action.startsWith("workout-"))return workoutAction(action.slice(8),value);
   if(action.startsWith("strength-"))return strengthAction(action.slice(9),value,ev);
   if(action==="plan-week"||action==="plan-current"||action==="plan-mode"){

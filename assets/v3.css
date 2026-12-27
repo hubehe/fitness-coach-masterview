@@ -644,3 +644,17 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .report-history{list-style:none;margin:10px 0 0;padding:0}
 .report-history li{padding:10px 0;border-top:1px solid var(--line)}
 .report-history .report-changes{margin:6px 0 0}
+
+/* Trening dodany ręcznie */
+.manual-tag{display:inline-block;padding:1px 7px;border:1px solid var(--accent);border-radius:4px;color:var(--accent)}
+.report-dialog select{font-size:17px;min-height:48px}
+.report-dialog select[aria-invalid=true]{border-color:var(--danger)}
+.manual-label{display:block;margin:0 0 6px;font-size:13px;font-weight:600;color:var(--muted)}
+.manual-status{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.manual-status button{min-height:52px}
+.manual-status button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:700}
+.manual-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+@media(max-width:480px){.manual-pair{grid-template-columns:minmax(0,1fr);gap:0}}
+#manual-same-day{margin:10px 0 0}
+#manual-same-day:empty{display:none}
+.page-head button{min-height:48px}

@@ -77,17 +77,17 @@ export const measured = (value, format) => num(value) === null ? '—' : format(
 
 // Zakres danych: jedno nazewnictwo we wszystkich widokach.
 export const wholeRecord = 'Cały zapis';
-export const fromReport = 'Z raportu';
+export const reportedLabel = row => row.s?.source === 'manual' ? 'Wpisane ręcznie' : 'Z raportu';
 
 // Czas i dystans z Garmina to cały zapis. Wartość uzupełniona z raportu dostaje własny podpis.
 export function recordedScopes(row) {
-  if (!row.a) return [{ label: fromReport, duration: row.duration, distance: row.distance }];
+  if (!row.a) return [{ label: reportedLabel(row), duration: row.duration, distance: row.distance }];
   const ownDuration = row.a.duration_s != null, ownDistance = row.a.distance_m != null;
   const scopes = [{
     label: wholeRecord, duration: ownDuration ? row.duration : null, distance: ownDistance ? row.distance : null,
   }];
   const reported = {
-    label: fromReport, duration: ownDuration ? null : row.duration, distance: ownDistance ? null : row.distance,
+    label: reportedLabel(row), duration: ownDuration ? null : row.duration, distance: ownDistance ? null : row.distance,
   };
   if (reported.duration !== null || reported.distance !== null) scopes.push(reported);
   return scopes;
