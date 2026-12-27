@@ -32,6 +32,19 @@ export function loadBasis({ load_kg: load, reported_notes: notes }) {
   return found.size || mismatch || hints.test(note) ? 'unclear' : null;
 }
 
+const sides = { ręk: 'na rękę', stron: 'na stronę', nog: 'na nogę', hant: 'na hantel', kettl: 'na kettlebell' };
+
+// Podpis przy liczbie tylko wtedy, gdy notatka mówi jednoznacznie, czego dotyczy ciężar.
+export function basisLabel(set) {
+  if (set.load_kg == null || set.load_kg === '') return '';
+  const [kind, side] = (loadBasis(set) ?? '').split(':');
+  if (kind === 'total') return 'łącznie';
+  if (kind === 'added') return 'dodatkowo';
+  if (kind === 'side') return sides[side];
+  // „2 × 14 kg” nie mówi, co to za sprzęt.
+  return kind !== 'each' ? '' : /hant/i.test(set.reported_notes) ? sides.hant : /kett/i.test(set.reported_notes) ? sides.kettl : 'na sztukę';
+}
+
 // Porównywalne są dwa zapisy o tym samym sposobie liczenia albo dwa zapisy bez żadnej informacji o nim.
 export function sameBasis(a, b) {
   const basis = loadBasis(a);
