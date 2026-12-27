@@ -37,7 +37,7 @@ import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigat
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
 import {sessionMark,sessionStatus,statusLabels,statusMark} from './v3-status.js';
 import {displayName,recentHead,recentRow} from './v3-recent.js';
-import {rangeText,unitParameters,weekView} from './v3-week-view.js';
+import {planListView,planTotalsText,rangeText,unitParameters,weekView} from './v3-week-view.js';
 import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
 import {createBody,createManualDraft,describe,isManual,manualFailure,manualForm,readManual,sameDayNote} from './v3-manual.js';
@@ -215,14 +215,12 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const reportDate=session.date&&session.date!==plan.plan_date?" z "+date(session.date):"";
   return link(session,(confirmedReport(session)?"Zobacz wykonanie":"Otwórz raport")+reportDate,className);
  }
- function planEntry(entry,{selection=false,selected=false,otherDate=false,report=false}={}){
+ function planEntry(entry,{otherDate=false,report=false}={}){
   const {plan,status}=entry;
   const href=planHref(plan,schedule.entries);
   const title=planTitle(entry);
   const info=[plan.duration_label,plan.intensity].filter(Boolean).map(esc).join(" · ");
-  const control=selection?`<button data-action="plan-select" data-value="${esc(href)}" aria-pressed="${selected}">${esc(title)}</button>`:
-   `<a class="agenda-title" href="${esc(href)}" aria-label="${esc("Plan · "+title)}">${esc(title)}</a>`;
-  return `<li class="agenda-item">${statusMark(status)}${control}
+  return `<li class="agenda-item">${statusMark(status)}<a class="agenda-title" href="${esc(href)}" aria-label="${esc("Plan · "+title)}">${esc(title)}</a>
    ${otherDate?`<span class="small">Plan z ${esc(date(plan.plan_date))}</span>`:""}
    ${info?`<span class="small">${info}</span>`:""}${reportLink(entry)}${report?settledReport(entry):""}</li>`;
  }
@@ -353,16 +351,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  function planSummary(totals){
   if(!totals)return "";
-  const measures=[
-   ["W planie",totals.planned],
-   ...["completed","partial","pending","unconfirmed"].map(status=>[statusMark(status),totals[status]]),
-  ];
-  const renderTotal=([label,value],i)=>`<div><dt>${label}</dt><dd>${value||!totals.uncertain||i===0?fmt(value):"—"}</dd></div>`;
-  const incomplete=totals.uncertain?
-   `<p class="small">${statusMark("uncertain")} · ${formatCount(totals.uncertain,"session")}. Pozostałe wartości obejmują dostępne dane.</p>`:"";
-  return box(`<dl class="plan-totals" aria-label="Realizacja planu">${measures.map(renderTotal).join("")}</dl>
-   ${incomplete}${totals.restDays?`<p class="small">${statusMark("rest")} · ${formatCount(totals.restDays,"day")}</p>`:""}`);
+  return `<p class="plan-totals">${planTotalsText(totals).map(([kind,text])=>`<span class="status-${kind}">${esc(text)}</span>`).join(" ")}</p>
+   ${totals.uncertain?'<p class="small">Podsumowanie obejmuje tylko jednostki o ustalonej realizacji.</p>':""}`;
  }
+
  function prescriptionText(text,className="prescription-text"){
   // Unikamy normalizacji CR przez parser HTML również w oryginalnym tekście.
   return `<div class="${className}">${esc(text).replace(/\r/g,"&#13;")}</div>`;
@@ -619,41 +611,34 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const {start,end}=planPeriod(today,planRolling,planOffset,target?.date);
   const fallback=schedule.entries.find(e=>e.plan.plan_date>=start&&e.plan.plan_date<=end);
   const chosenDate=target?.date||(start<=today&&today<=end?today:fallback?.plan.plan_date||start);
-  const chosen=scheduleDay(schedule,chosenDate);
-  const active=findPlanEntry(chosen.entries,target);
-  const totals=summarizePeriod(schedule,start,end);
+  const chosen=scheduleDay(schedule,chosenDate).entries;
   const controls='<div class="actions"><button data-action="plan-week" data-value="-1" aria-label="Poprzedni tydzień">←</button><button data-action="plan-current">Dzisiaj</button><button data-action="plan-week" data-value="1" aria-label="Następny tydzień">→</button></div>';
   const switcher='<div class="range" role="group" aria-label="Widok planu"><button data-action="plan-mode" data-value="week" aria-pressed="'+(!planRolling)+'">Tydzień</button><button data-action="plan-mode" data-value="rolling" aria-pressed="'+planRolling+'">Najbliższe 7 dni</button></div>';
-  const heading=titleText("Plan treningowy","Zatwierdzony mikrocykl i jego wykonanie.",switcher);
-  const rangeHeading=`<div class="section-title"><h2>${esc(renderDate(start))} – ${esc(renderDate(end))}</h2>${controls}</div>`;
+  const heading=`<div class="plan-head"><h1>Plan treningowy</h1>${switcher}<h2>${esc(rangeText(start,end,true))}</h2>${controls}</div>`;
   if(!schedule.available){
    const retry=state.phase==="refreshing"?"":retryButton;
-   return heading+rangeHeading+box('<p class="small">'+esc(renderDate(chosenDate))+'</p>'+empty(planMessages.unavailable)+retry+'<p><a href="#training">Otwórz historię aktywności</a></p>');
+   return heading+box(empty(planMessages.unavailable)+retry+'<p><a href="#training">Otwórz historię aktywności</a></p>');
   }
+  // Bez wskazanej jednostki: najbliższa do wykonania. Adres samego dnia pokazuje wszystkie jego jednostki.
+  const selected=target?.slot!=null?[findPlanEntry(chosen,target)].filter(Boolean):target?chosen:[selectToday(chosen).main??chosen[0]].filter(Boolean);
   const days=Array.from({length:7},(_,i)=>{
    const d=day(i,start);
-   const {entries}=scheduleDay(schedule,d);
-   return `<div class="planner-day">
-    <button class="plain" data-action="plan-day" data-value="${d}" aria-pressed="${d===chosenDate}">${weekday(d)} · ${date(d)}${d===today?" · Dziś":""}</button>
-    ${entries.length?agenda(entries.map(entry=>planEntry(entry,{selection:true,selected:entry===active})).join("")):`<p class="small">${planMessages.empty}</p>`}
-   </div>`;
-  }).join("");
-  const detailEntries=target?.slot!=null?(active?[active]:[]):chosen.entries;
-  const details=detailEntries.length?detailEntries.map(planDetail).join(""):
+   return {date:d,today:d===today,message:planMessages.empty,units:scheduleDay(schedule,d).entries.map(entry=>({...planUnit(entry),selected:selected.includes(entry)}))};
+  });
+  const details=selected.length?selected.map(planDetail).join(""):
    `<p class="small">${esc(renderDate(chosenDate))}</p>${empty(target?.slot!=null?"Nie można wskazać tej jednostki. Wybierz pozycję z planu dnia.":planMessages.empty)}`;
-  return heading+rangeHeading+planSummary(totals)+
-   `<div class="section layout planner-layout">
-    <section id="plan-details" tabindex="-1" aria-labelledby="plan-details-heading">
-     <div class="section-title"><h2 id="plan-details-heading">Szczegóły jednostki</h2><button class="plain planner-calendar-jump" data-action="plan-calendar">Rozkład tygodnia</button></div>
-     ${box(details)}
-    </section>
+  return heading+planSummary(summarizePeriod(schedule,start,end))+
+   `<div class="planner-layout">
     <section id="plan-calendar" tabindex="-1" aria-labelledby="plan-calendar-heading">
-     <div class="section-title"><h2 id="plan-calendar-heading">Rozkład tygodnia</h2></div>${box(days)}
+     <h2 class="visually-hidden" id="plan-calendar-heading">Rozkład tygodnia</h2>${planListView(days)}
+     <p class="chart-caption">Brak potwierdzenia: w dostępnych danych nie ma rozliczenia jednostki.</p>
     </section>
-   </div>
-    <p class="small section">Brak potwierdzenia oznacza, że w dostępnych danych nie ma rozliczenia jednostki.</p>`;
+    <section id="plan-details" tabindex="-1" aria-labelledby="plan-details-heading">
+     <h2 class="visually-hidden" id="plan-details-heading">Szczegóły jednostki</h2><button class="plain planner-calendar-jump" data-action="plan-calendar">Rozkład tygodnia</button>
+     ${details}
+    </section>
+   </div>`;
  }
-
  function recentSessions(){
   const recent=labels().slice(0,6);
   return recent.length?`<div class="recent">${recentHead}${recent.map(r=>recentRow(r,{name:nameOf(r),href:sessionHref(r)})).join("")}</div>`:box(empty("Brak sesji w pobranych danych."));
@@ -1399,7 +1384,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   else if(returning)lastPlanFocus=location.hash;
   else if(planDetails&&lastPlanFocus!==location.hash){
    lastPlanFocus=location.hash;
-   focusSection(planDetails);
+   showPlanDetails();
   }
   settleView();
   $("footer").textContent="Athlete Performance Hub 3.0 · "+(demo?"Tryb demonstracyjny":"Prywatne dane · Pobrano (Warszawa) "+stamp(fetchedAt))+" · "+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
@@ -1514,6 +1499,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function followLink(ev){
   const el=ev.target.closest("a");
   if(!el||!plainClick(ev))return;
+  if(el.matches(".plan-row")&&el.getAttribute("href")===location.hash)showPlanDetails();
   if(el.matches("[data-return]")){
    ev.preventDefault();
    if(!navigation.back("#training"))render();
@@ -1528,9 +1514,11 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   section?.focus({preventScroll:true});
   section?.scrollIntoView({block:"start",behavior});
  }
- function selectPlanLocation(hash){
-  if(location.hash===hash)focusSection($("plan-details"));
-  else location.hash=hash;
+ // Obok listy wystarczy fokus. Strona przewija się tylko wtedy, gdy początku szczegółów nie widać.
+ function showPlanDetails(){
+  const details=$("plan-details"),{top}=details.getBoundingClientRect();
+  if(top>=0&&top<visibleHeight()/2)details.focus({preventScroll:true});
+  else focusSection(details);
  }
  function toast(msg){$("toast").textContent=msg;$("toast").hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").hidden=true,4200);}
  async function savePref(body){
@@ -1990,8 +1978,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   }
   if(action==="plan-calendar")return focusSection($("plan-calendar"));
   if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
-  if(action==="plan-day")return selectPlanLocation("#planner/"+value);
-  if(action==="plan-select")return selectPlanLocation(value);
   if(action==="range"&&target==="runPair")runPair={...runPair,mode:value};
   if(action==="range"){
    if(target==="speed")speedDays=Number(value);

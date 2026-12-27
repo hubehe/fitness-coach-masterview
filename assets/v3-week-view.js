@@ -1,5 +1,6 @@
 import { date as shortDate, esc } from './v3-model.js';
-import { statusMark } from './v3-status.js';
+import { formatCount } from './v3-format.js';
+import { statusIcon, statusLabels, statusMark } from './v3-status.js';
 
 const weekdays = ['Niedz.', 'Pon.', 'Wt.', 'Śr.', 'Czw.', 'Pt.', 'Sob.'];
 const noon = date => new Date(`${date}T12:00:00Z`);
@@ -59,4 +60,29 @@ export function weekView(days) {
   return `<div class="week-box"><ol class="week schedule-week" style="--slots:${slots}">${days.map(day => `<li class="day${day.today ? ' today' : ''}" data-date="${day.date}">
    <h3 class="day-head">${shortWeekday(day.date)} ${esc(shortDate(day.date))}${day.today ? ' <span>Dziś</span>' : ''}</h3>
    ${day.message ? `<p class="day-message">${esc(day.message)}</p>` : ''}${day.units.map(unitView).join('')}</li>`).join('')}</ol></div>`;
+}
+
+// Krótki opis pod tytułem: status i czas z planu. Odwołana jednostka nie podaje czasu, bo nie jest już do wykonania.
+function unitNote(unit) {
+  if (unit.status === 'cancelled') return statusLabels.cancelled;
+  const label = unit.label ?? statusLabels[unit.status];
+  return (repeatsStatus(unit) ? [unit.time, ...(unit.lines ?? [])] : [label, unit.time]).filter(Boolean).join(' · ');
+}
+
+// Lista tygodnia w Planie: jeden wiersz na jednostkę, data raz na dzień.
+export function planListView(days) {
+  return `<ol class="plan-list">${days.map(day => `<li class="plan-day${day.today ? ' today' : ''}" data-date="${day.date}">
+   <h3 class="plan-date">${shortWeekday(day.date)}<span>${esc(shortDate(day.date))}</span>${day.today ? '<em>Dziś</em>' : ''}</h3>
+   <div class="plan-units">${day.units.map(unit => `<a class="plan-row status-${esc(unit.status)}" href="${esc(unit.href)}"${unit.selected ? ' aria-current="true"' : ''}>${statusIcon(unit.status)}
+    <span><strong>${esc(unit.title)}</strong>${unitNote(unit) ? `<small>${esc(unitNote(unit))}</small>` : ''}</span><span class="plan-go" aria-hidden="true">›</span></a>`).join('') || `<p class="plan-empty">${esc(day.message)}</p>`}</div></li>`).join('')}</ol>`;
+}
+
+// Jeden wiersz podsumowania. Zerowe pozycje są pomijane, a nieustalone zawsze widoczne.
+export function planTotalsText(totals) {
+  const planned = totals.planned ? formatCount(totals.planned, 'planned') : 'Brak zaplanowanych treningów';
+  return [
+    ['planned', planned], ['completed', totals.completed && `${totals.completed} w całości`], ['partial', totals.partial && `${totals.partial} częściowo`],
+    ['pending', totals.pending && `${totals.pending} do wykonania`], ['unconfirmed', totals.unconfirmed && `${totals.unconfirmed} bez potwierdzenia`],
+    ['uncertain', totals.uncertain && `${totals.uncertain} z nieustaloną realizacją`], ['rest', totals.restDays && `${formatCount(totals.restDays, 'day')} odpoczynku`],
+  ].filter(([, text]) => text);
 }
