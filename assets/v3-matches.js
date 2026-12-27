@@ -24,7 +24,7 @@ export function orderUnknown([latest, next]) {
   return a === null || b === null || a === b;
 }
 
-const roles = new Map([['main', 'Sędzia główny'], ['assistant', 'Sędzia asystent'], ['technical', 'Sędzia techniczny']]);
+const roles = new Map([['main', 'Sędzia główny'], ['referee', 'Sędzia główny'], ['assistant', 'Sędzia asystent'], ['technical', 'Sędzia techniczny']]);
 
 // Rodzaj „Mecz sędziowski” nie mówi, w jakiej roli, dlatego brak zapisu pozostaje brakiem.
 export function matchRole({ kind, s }) {
@@ -58,7 +58,7 @@ function single(row) {
   // Bez zapisu Garmin jedynym źródłem jest raport.
   if (!row.a) {
     const values = { duration: row.duration, distance: row.distance, hr: null, maxHr: null, load: null };
-    return { values, notes: Object.fromEntries(['duration', 'distance'].filter(name => values[name] !== null).map(name => [name, ['z raportu']])) };
+    return { values, notes: Object.fromEntries(['duration', 'distance'].filter(name => values[name] !== null).map(name => [name, [row.s?.source === 'manual' ? 'wpisane ręcznie' : 'z raportu']])) };
   }
   return { values: garminValues(row.a), notes: partNotes(partNames(row), (row.a.segments ?? []).map(garminValues), missingParts(row.a) > 0) };
 }

@@ -90,31 +90,41 @@ export function rebase(draft, report) {
   return true;
 }
 
-// Szkic żyje tylko w pamięci karty i należy do konta. Zasady są takie jak w szkicach treningu.
-export function createReportDrafts(newId = () => crypto.randomUUID()) {
+// Wpisane wartości żyją tylko w pamięci karty i należą do konta. Zasady są takie jak w szkicach treningu.
+export function accountMemory(create) {
   let account = null, suspended = null;
   return {
+    get current() { return account?.data ?? null; },
     setAccount(id) {
       if (id && account?.id === id) return;
-      account = id ? suspended?.id === id ? suspended : { id, drafts: new Map() } : null;
+      account = id ? suspended?.id === id ? suspended : { id, data: create() } : null;
       suspended = null;
     },
     suspend() {
       if (account) suspended = account;
       account = null;
     },
+  };
+}
+
+export function createReportDrafts(newId = () => crypto.randomUUID()) {
+  const memory = accountMemory(() => new Map());
+  return {
+    setAccount: memory.setAccount,
+    suspend: memory.suspend,
     open(target, report) {
-      if (!account) return null;
-      if (!account.drafts.has(target)) {
-        account.drafts.set(target, { base: report, fields: Object.fromEntries(reportFields.map(field => [field, plain(report.values[field])])), clash: [], request: null });
+      const drafts = memory.current;
+      if (!drafts) return null;
+      if (!drafts.has(target)) {
+        drafts.set(target, { base: report, fields: Object.fromEntries(reportFields.map(field => [field, plain(report.values[field])])), clash: [], request: null });
       }
-      return account.drafts.get(target);
+      return drafts.get(target);
     },
     started(target) {
-      const draft = account?.drafts.get(target);
+      const draft = memory.current?.get(target);
       return Boolean(draft) && reportFields.some(field => touched(draft, field));
     },
-    remove(target) { account?.drafts.delete(target); },
+    remove(target) { memory.current?.delete(target); },
     // Ta sama treść zachowuje numer zapisu, więc ponowienie po zerwanym połączeniu niczego nie dubluje.
     request(draft, body) {
       const content = JSON.stringify(body);

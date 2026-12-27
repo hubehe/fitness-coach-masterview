@@ -15,13 +15,13 @@ Raporty, serie, plan ──(zapis poza tą aplikacją)────────�
 Przeglądarka ◀── fitness-dashboard/api ─────── dane podstawowe
              ◀── fitness-dashboard-v3/api ──── FIT, plan, rodzaje sesji, ulubione
              ──▶ fitness-dashboard-v3/api ──── ulubione i rodzaj sesji
-             ──▶ fitness-dashboard/api ─────── raport zawodnika (po wdrożeniu nowej wersji funkcji)
+             ──▶ fitness-dashboard/api ─────── raport zawodnika i ręczny trening (po wdrożeniu nowej wersji funkcji)
 ```
 
 - **Frontend (potwierdzone):** statyczne pliki HTML, CSS i moduły JavaScript. Bez frameworka i kroku budowania. Jedyna zewnętrzna biblioteka to `@supabase/supabase-js`, pobierana z `esm.sh` przy otwarciu strony. Gdy `esm.sh` nie działa, aplikacja się nie uruchomi.
 - **Supabase:** logowanie, dwie funkcje API i baza. Klucz w `assets/v3.js` jest kluczem publicznym. Ochrona danych zależy od logowania, listy dostępu po stronie serwera i RLS.
 - **Garmin:** źródło aktywności, plików FIT i danych dziennych. Pobierają je funkcje w Supabase. Frontend nie łączy się z Garminem.
-- **Pamięć przeglądarki:** postęp rozpoczętego treningu jest w `sessionStorage` bieżącej karty. Nie trafia do bazy. Niezapisany raport jest tylko w pamięci strony i znika po jej odświeżeniu.
+- **Pamięć przeglądarki:** postęp rozpoczętego treningu jest w `sessionStorage` bieżącej karty. Nie trafia do bazy. Niezapisany raport i formularz ręcznego treningu są tylko w pamięci strony i znikają po jej odświeżeniu.
 
 Wywołania, pola i lista niewiadomych: [`docs/backend.md`](docs/backend.md).
 
@@ -40,7 +40,7 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 |---|---|---|
 | Dziś | dzisiejsza jednostka, sen i HRV, tydzień, ostatni raport bólu z 14 dni | plan, dane dzienne, sesje |
 | Plan | tydzień lub 7 dni, instrukcje trenera, realizacja | plan, sesje |
-| Dziennik | wyszukiwanie, filtry i historia sesji | aktywności, raporty |
+| Dziennik | wyszukiwanie, filtry, historia sesji i dodawanie treningu bez zegarka | aktywności, raporty |
 | Postępy → Siła i moc | ćwiczenia, serie, porównanie ciężaru | serie, raporty |
 | Postępy → Bieganie | ostatni spokojny bieg, tempo przy podobnym tętnie | aktywności, podsumowania FIT |
 | Postępy → Szybkość | sprinty i technika | aktywności, FIT |

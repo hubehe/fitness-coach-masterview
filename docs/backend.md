@@ -17,7 +17,7 @@ Oznaczenia:
 | Uprawnienia, RLS i lista dostępu po stronie serwera | Potwierdzone | prywatne repozytorium |
 | Synchronizacja z Garminem | Potwierdzone: działa w Supabase jako zadanie cykliczne | prywatne repozytorium |
 | Pliki FIT | Potwierdzone: prywatny magazyn plików Supabase, a odczytane próbki w bazie | prywatne repozytorium |
-| Kto zapisuje raporty, serie i plan | Wniosek: asystent podłączony do bazy. Obecna produkcja nie robi tego z aplikacji. Nowa wersja funkcji przyjmuje raport zawodnika, ale nadal nie serie ani plan. | informacja od właściciela |
+| Kto zapisuje raporty, serie i plan | Wniosek: asystent podłączony do bazy. Obecna produkcja nie robi tego z aplikacji. Nowa wersja funkcji przyjmuje raport zawodnika i trening dodany ręcznie, ale nadal nie plan. | informacja od właściciela |
 | Ustawienia logowania | Nieznane | panel Supabase |
 
 Prywatne repozytorium to `hubehe/fitness-coach-backend`. Agent bez dostępu do niego nie zgaduje, tylko prosi właściciela o dostęp.
@@ -33,6 +33,7 @@ Frontend nie czyta bazy bezpośrednio. Korzysta z logowania Supabase i dwóch fu
 | `GET fitness-dashboard-v3/api` | start i odświeżenie | `metadata`, `classifications`, `favorites`, `fit`, `summaries`, `plan` oraz znaczniki błędów `summaryError`, `planError`. Każda część może być niedostępna osobno. |
 | `GET fitness-dashboard-v3/api?activity=<id>` | otwarcie analizy FIT, w meczu osobno dla wybranej połowy (`id` z `segments`) | `laps` i `records` |
 | `POST fitness-dashboard/api` z `{"action":"report","target","request_id","values"}` | „Zapisz raport”, tylko gdy odpowiedź podstawowa ma `capabilities.reports = 1` | `target` i aktualny `report`; przy odmowie `error` i zwykle `report` |
+| `POST fitness-dashboard/api` z `{"action":"create","request_id","session"}` | „Dodaj trening” w Dzienniku, tylko gdy `capabilities.manual_sessions = 1`. Pola `session`: `date`, `kind`, `status`, opcjonalnie `match_role`, `duration_seconds`, `distance_m` | `target` nowej sesji, `date`, `kind`, `status`; `already_created`, gdy pod tym numerem jest już inny trening |
 | `POST fitness-dashboard/api` z `{"action":"correct","target","request_id","version","before","values"}` | „Zatwierdź zmiany”, tylko gdy `capabilities.corrections = 1` | aktualny `report`; `conflict`, gdy raport zmienił się w międzyczasie |
 | `POST fitness-dashboard-v3/api` z `{"action":"favorite","name","value"}` | ulubione ćwiczenie | nowe `favorites` i `classifications` |
 | `POST fitness-dashboard-v3/api` z `{"action":"classify","key","value"}` | zmiana rodzaju sesji | nowe `favorites` i `classifications` |
@@ -45,7 +46,7 @@ To jedyne zapisy wykonywane przez aplikację. Raport nie tworzy ani nie zmienia 
 | Dane | Pola | Gdzie widoczne |
 |---|---|---|
 | `activities` | `garmin_activity_id`, `session_id`, `activity_name`, `activity_type`, `started_at_utc`, `duration_s`, `distance_m`, `average_hr_bpm`, `max_hr_bpm`, `training_load`, `segments` (połowy meczu), `segments_expected` (liczba powiązanych części, tylko nowa wersja funkcji) | wszystkie widoki |
-| `sessions` | `id`, `garmin_activity_id`, `session_date`, `session_type`, `status`, `session_rpe`, `user_notes`, `match_role`, `pain_report`, `source`, `recorded_at` | Dziennik, Dziś, Sędzia |
+| `sessions` | `id`, `garmin_activity_id`, `session_date`, `session_type`, `status`, `session_rpe`, `user_notes`, `match_role`, `pain_report`, `source` (`manual` oznacza trening dodany w aplikacji), `recorded_at` | Dziennik, Dziś, Sędzia |
 | `report` w sesji lub w aktywności bez sesji, tylko nowa wersja funkcji | `values` (`session_rpe`, `pain_level`, `pain_location`, `notes`), `pain_report`, `saved_at`, `version`, `corrected_at`, `history` (`saved_at`, `changed`, `previous`, `values`) | szczegóły, Dziś, formularz raportu |
 | `sets` | `session_id`, `exercise_name`, `exercise_order`, `set_number`, `load_kg`, `repetitions`, `duration_seconds`, `rpe`, `reported_notes` | Siła i moc, szczegóły, tryb siłowy |
 | `runs` | `session_id`, `duration_seconds`, `distance_m`, `effort_category` | biegi i mecze z raportu |
