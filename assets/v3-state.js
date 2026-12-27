@@ -1,3 +1,5 @@
+import { createArchive } from './v3-archive.js';
+
 const basicCollections = ['sessions', 'activities', 'daily', 'sets', 'runs', 'imports'];
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isCollection = value => Array.isArray(value) && value.every(isRecord);
@@ -71,15 +73,28 @@ export function canEditPreferences(meta) {
 
 // Dane żyją tylko w tej instancji aplikacji. Każde pobranie ma własny zakres
 // ważności, wspólny dla obu źródeł, szczegółów FIT i zapisów preferencji.
-export function createDashboard({ auth, request, demoData, reset, render, setWorkoutAccount = () => {}, suspendWorkout = () => {}, now = Date.now }) {
+export function createDashboard({ auth, request, demoData, reset, render, setWorkoutAccount = () => {}, suspendWorkout = () => {}, renderHistory = render, now = Date.now }) {
   const empty = { data: null, meta: null, fetchedAt: null, partial: false, stale: false };
   const state = { phase: 'checking', signedIn: false, expired: false, email: null, ...empty };
   let session = null;
   let scope = new AbortController();
   let expiryTimer;
   let signingOut = false;
+  let loaded = null;
+  const archive = createArchive({
+    load: query => api(`fitness-dashboard/api?${query}`),
+    changed() { compose(); renderHistory(); },
+  });
+
+  // Starsza historia uzupełnia dane podstawowe. Preferencje zmieniane na ekranie zostają.
+  function compose() {
+    state.data = archive.data(loaded.data);
+    if (state.data === loaded.data) return;
+    state.meta = { ...state.meta, ...archive.meta(loaded.lists) };
+  }
 
   function invalidate() {
+    archive.pause();
     scope.abort();
     scope = new AbortController();
   }
@@ -94,6 +109,8 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
 
   function clear() {
     Object.assign(state, empty);
+    loaded = null;
+    archive.clear();
     reset();
   }
 
@@ -198,14 +215,18 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
         error.status === 408 || error.status === 429 || error.status >= 500;
       if ((invalid || transient) && state.fetchedAt !== null) {
         state.stale = true;
+        archive.resume(false);
         return show('stale');
       }
       return unavailable();
     }
-    state.data = basic.value;
     state.stale = false;
     const extensions = extra.status === 'fulfilled' ? readExtensions(extra.value) : { meta: {}, partial: true };
     state.meta = extensions.meta;
+    const { metadata, fit } = extensions.meta;
+    loaded = { data: basic.value, lists: { ...(metadata && { metadata }), ...(fit && { fit }) } };
+    archive.resume(true, basic.value.capabilities?.history === 1);
+    compose();
     state.partial = extensions.partial;
     state.fetchedAt = now();
     show('ready');
@@ -245,5 +266,5 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
     }
   }
 
-  return { state, start, demo, load, logout, api, current, get signal() { return scope.signal; }, get account() { return session?.user.id ?? null; } };
+  return { state, history: archive, start, demo, load, logout, api, current, get signal() { return scope.signal; }, get account() { return session?.user.id ?? null; } };
 }

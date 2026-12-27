@@ -1,3 +1,4 @@
+import { earliest } from './v3-archive.js';
 import { day, local } from './v3-model.js';
 
 // Limity pobierania po stronie API. Liczba poniżej limitu nie dowodzi, że historia jest pełna.
@@ -20,8 +21,17 @@ function datesOf(data, key) {
   return data.sets.map(row => reports.get(String(row?.session_id)));
 }
 
+const inHistory = new Set(['activities', 'sessions', 'sets']);
+
 // Każde źródło ma własny limit i własną najstarszą datę, bo nie sięgają równie daleko.
-export function sourceCoverage(data, meta, key) {
+// Limit dotyczy odpowiedzi podstawowej. Historia pobrana dalej wstecz zastępuje go swoją datą.
+export function sourceCoverage({ base, history, ...rest }, meta, key) {
+  const source = responseCoverage(base ?? rest, meta, key);
+  return inHistory.has(key) && history && history.from <= (source.oldest ?? history.from) ?
+    { ...source, limited: false, oldest: history.from } : source;
+}
+
+export function responseCoverage(data, meta, key) {
   const rows = key === 'summaries' ? meta?.summaryError ? null : meta?.summaries : data?.[key];
   if (!Array.isArray(rows)) return { key, count: null, limited: false, oldest: null };
   const dates = datesOf({ ...data, [key]: rows }, key).filter(Boolean).sort();
@@ -35,15 +45,15 @@ export function setsWithoutReport({ sessions = [], sets = [] }) {
 }
 
 export function historyIncomplete(data) {
-  return ['sessions', 'sets'].some(key => sourceCoverage(data, null, key).limited) || setsWithoutReport(data) > 0;
+  const whole = data.history?.from <= earliest;
+  return (!whole && ['sessions', 'sets'].some(key => responseCoverage(data.base ?? data, null, key).limited)) || setsWithoutReport(data) > 0;
 }
 
 const joined = items => items.join(', ');
 
-// Komunikaty dla wyniku, który korzysta z podanych źródeł. days to wybrany okres; null oznacza wszystkie pobrane dane.
-export function coverageNotes(data, meta, keys, { days = null, today = day(), formatDate = value => value } = {}) {
+// Komunikaty dla wyniku, który korzysta z podanych źródeł. Bez days i from dotyczą wszystkich pobranych danych.
+export function coverageNotes(data, meta, keys, { days = null, today = day(), from = days === null ? earliest : day(1 - days, today), formatDate = value => value } = {}) {
   const sources = keys.map(key => sourceCoverage(data, meta, key));
-  const from = days === null ? '' : day(1 - days, today);
   const notes = [];
   // Dane dzienne mają jeden rekord na dobę, więc limit wpływa tylko na okres sięgający dalej niż one.
   const limited = sources.filter(source => source.limited && (source.key !== 'daily' || !source.oldest || source.oldest > from));
@@ -59,4 +69,20 @@ export function coverageNotes(data, meta, keys, { days = null, today = day(), fo
     notes.push({ warn: false, text: `Pobrane dane: ${joined(short.map(({ key, oldest }) => `${names[key][1]} od ${formatDate(oldest)}`))}. Wcześniejsze mogły nie zostać pobrane.` });
   }
   return notes;
+}
+
+// Stan historii dla okresu od podanej daty. Komplet wierszy z bazy nie jest kompletem pomiarów zegarka.
+export function historyState(data, status, from, { formatDate = value => value } = {}) {
+  const { history } = data, ready = history ? ` Komplet jest od ${formatDate(history.from)}.` : '';
+  if (history && history.from <= from) {
+    const notes = [`Od ${from === earliest ? 'początku' : formatDate(from)} do ${formatDate(history.to)} pobrano wszystkie treningi zapisane w bazie. Nie wiadomo, czy zegarek zapisał każdy trening.`];
+    if (history.undated) notes.push(`Aktywności Garmin bez daty, których nie ma na liście: ${history.undated}.`);
+    return { kind: 'complete', text: notes.join(' '), warning: [
+      history.gaps.includes('metadata') && 'Nie udało się odczytać rodzaju części starszych sesji.',
+      history.gaps.includes('fit') && 'Nie udało się sprawdzić, które starsze sesje mają FIT.',
+    ].filter(Boolean).join(' ') };
+  }
+  if (status === 'unsupported') return { kind: 'unsupported', text: 'Pobieranie starszej historii nie jest jeszcze włączone na serwerze. Widzisz tylko ostatnio pobrane dane.', warning: '' };
+  if (status === 'error') return { kind: 'error', text: '', warning: `Nie udało się pobrać wszystkich danych z tego okresu.${ready}` };
+  return { kind: 'loading', text: `Pobieram dane z tego okresu…${ready}`, warning: '' };
 }
