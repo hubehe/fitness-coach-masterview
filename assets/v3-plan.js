@@ -54,6 +54,22 @@ export function buildSchedule(meta, rows, today) {
   };
 }
 
+// Możliwe wykonanie: wyłącznie podpowiedź na ekranie. Nie zmienia statusów, podsumowań ani zapisanych danych.
+// Potrzebna jest jedna jednostka i jedna sesja danego rodzaju w tym samym dniu oraz aktywność Garmin bez raportu.
+export function suggestMatches(schedule, rows) {
+  const suggestions = new Map(), free = new Set(schedule.activities.map(row => row.key));
+  for (const entry of schedule.entries) {
+    const { plan, status, session } = entry;
+    if (session || explicitLink(plan) || plan.status !== 'planned' || !['pending', 'unconfirmed'].includes(status)) continue;
+    if (!plan.kind || ['unknown', 'other'].includes(plan.kind)) continue;
+    const units = schedule.entries.filter(item => item.plan.plan_date === plan.plan_date && item.plan.kind === plan.kind);
+    const same = rows.filter(row => row.date === plan.plan_date && row.kind === plan.kind);
+    const [row] = same;
+    if (units.length === 1 && same.length === 1 && row.a && !row.s && free.has(row.key)) suggestions.set(entry, row);
+  }
+  return suggestions;
+}
+
 export function scheduleDay(schedule, date) {
   const entries = schedule.entries.filter(entry => entry.plan.plan_date === date);
   return {

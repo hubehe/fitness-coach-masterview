@@ -188,13 +188,22 @@ export function createDemo(today = day()) {
     return id;
   }
 
+  // Aktywność bez raportu, której rodzaj ustalono w aplikacji. Pasuje do jednej jednostki planu, ale jej nie rozlicza.
+  const classifications = {};
+  function recordOnly(kind, date, k) {
+    const own = activity(kind, date, k);
+    activities.push(own);
+    classifications[`g:${own.garmin_activity_id}`] = kind;
+    return null;
+  }
+
   for (let offset = -7 * cycles; offset <= 13; offset++) {
     const date = day(offset, today), k = Math.ceil(-offset / 7);
     microcycle[(offset + 7 * cycles) % 7].forEach((kind, i) => {
       // Jedna jednostka bez potwierdzenia i jedna odwołana, obie w poprzednich tygodniach.
       const skipped = kind === 'upper' && k === 2, cancelled = kind === 'mobility' && k === 2;
       const [title, duration_label, intensity, location, text] = plans[kind];
-      const linked_session_id = offset < 0 && kind !== 'rest' && !skipped && !cancelled ? complete(kind, date, k) : null;
+      const linked_session_id = offset < 0 && kind !== 'rest' && !skipped && !cancelled ? (kind === 'acceleration' && k === 1 ? recordOnly : complete)(kind, date, k) : null;
       plan.push({
         plan_date: date, slot: i + 1, kind: kind === 'rest' ? 'other' : kind, title, duration_label, intensity, location, instructions: text,
         status: kind === 'rest' ? 'rest' : cancelled ? 'cancelled' : 'planned', linked_session_id, updated_at: `${day(-1, today)}T09:00:00Z`,
@@ -207,7 +216,7 @@ export function createDemo(today = day()) {
   const newest = (rows, key) => rows.sort((a, b) => a[key] < b[key] ? 1 : -1);
   return {
     data: { daily: dailyMetrics(today), activities: newest(activities, 'started_at_utc'), sessions: newest(sessions, 'session_date'), sets, runs, imports: [] },
-    meta: { metadata, fit, summaries: newest(summaries, 'date'), summaryError: false, plan, planError: false, favorites: ['Back squat'], classifications: {} },
+    meta: { metadata, fit, summaries: newest(summaries, 'date'), summaryError: false, plan, planError: false, favorites: ['Back squat'], classifications },
     fit(id) {
       const recording = recordings.get(String(id));
       return recording ? { id: String(id), ...recording, recordCount: recording.records.length, warnings: [] } : null;
