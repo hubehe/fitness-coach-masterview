@@ -33,6 +33,7 @@ import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,sel
 import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
 import {createBody,createManualDraft,describe,isManual,manualFailure,manualForm,readManual,sameDayNote} from './v3-manual.js';
+import {candidateList,canLink,isSession,linkBody,linkCandidates,linkFailure,linkSummary} from './v3-link.js';
 import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStagePreview,workoutStages} from './v3-workout.js';
 (async function app(){
  const $=id=>document.getElementById(id);
@@ -55,10 +56,10 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const strengthDrafts=createStrengthDrafts();
  const reportDrafts=createReportDrafts();
  const manualDraft=createManualDraft();
- const dialog=$("accountDialog"),reportDialog=$("reportDialog"),manualDialog=$("manualDialog");
+ const dialog=$("accountDialog"),reportDialog=$("reportDialog"),manualDialog=$("manualDialog"),linkDialog=$("linkDialog");
  // Raporty zapisane w tej karcie, zanim pokażą je kolejne pobrane dane.
  const sentReports=new Map();
- let reportOpen=null,reportBusy=false,manualOpen=null;
+ let reportOpen=null,reportBusy=false,manualOpen=null,linkOpen=null;
  const dashboard=createDashboard({
   auth:client.auth,demoData,reset:resetAccount,render,renderHistory,
   setWorkoutAccount:(id,status)=>{
@@ -194,6 +195,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  const manualEnabled=()=>state.signedIn&&data?.capabilities?.manual_sessions===1;
  const manualAccess=()=>manualEnabled()?`<button class="primary" data-action="manual">${manualDraft.started()?"Dokończ dodawanie":"Dodaj trening"}</button>`
   :`<p class="small">${state.phase==="demo"?"W trybie demonstracyjnym nie dodasz treningu.":"Ręczne dodawanie treningów nie jest jeszcze włączone na serwerze."}</p>`;
+ const linkEnabled=()=>state.signedIn&&data?.capabilities?.links===1;
  function reportButton(r,className="plain",action=reportAction){
   const target=r&&reportTarget(r),label=target&&reportsEnabled()?action(r,reportDrafts.started(target)):"";
   return label?`<button data-action="report" data-target="${esc(target)}" class="${className}">${label}</button>`:"";
@@ -1052,9 +1054,9 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  function detail(r){
   const a=r.a,s=r.summary?.lap,time=startTime(r),status=activityStatusLabel(r);
   const linkedPlans=schedule.entries.filter(entry=>entry.session?.key===r.key);
-  const head=`<div class="detail-head">${returnLink()}<div class="eyebrow">${esc([renderDate(r.date),time,r.source].filter(Boolean).join(" · "))}</div><h1>${esc(r.name)}</h1>
+  const head=`<div class="detail-head">${returnLink()}<div class="eyebrow">${esc([renderDate(r.date),time,r.source].filter(Boolean).join(" · "))}</div><h1 tabindex="-1">${esc(r.name)}</h1>
    <p class="small">${esc(a?.activity_name||(isManual(r)?"Trening bez zapisu z zegarka":"Raport treningowy"))}${status==="Wykonano"?"":` · <strong>${esc(status)}</strong>`}</p>
-   ${linkedPlans.map(({plan})=>`<p><a class="detail-plan" href="${esc(planHref(plan,schedule.entries))}">Plan · ${esc(plan.title||renderDate(plan.plan_date))}</a></p>`).join("")}${reportButton(r,"primary report-open")}</div>`;
+   ${linkedPlans.map(({plan})=>`<p><a class="detail-plan" href="${esc(planHref(plan,schedule.entries))}">Plan · ${esc(plan.title||renderDate(plan.plan_date))}</a></p>`).join("")}${reportButton(r,"primary report-open")}${linkEnabled()&&canLink(r)?`<button class="report-open" data-action="link" data-target="${esc(r.key)}">Połącz z aktywnością Garmin</button>`:""}</div>`;
   // Wartość uzupełniona z raportu nie jest częścią zapisu Garmin.
   const reported=field=>a&&a[field]==null?reportedLabel(r):"",km=value=>value===null?["—",""]:[fmt(value/1000,2),"km"],bpm=value=>[fmt(value),num(value)===null?"":"bpm"];
   // Raport meczu nie zastępuje pomiaru, a suma bez jednej z części nie jest wynikiem meczu.
@@ -1243,7 +1245,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   clearTimeout(toastTimer);$("toast").hidden=true;$("toast").textContent="";
   $("freshnessDialog").close();$("freshnessView").replaceChildren();
   if(dialog.open)dialog.close();
-  sentReports.clear();closeReport();closeManual();
+  sentReports.clear();closeReport();closeManual();closeLink();
   $("loginForm").reset();clearAccountForms();
  }
  function entry(phase){
@@ -1314,11 +1316,11 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   banner.hidden=!warnings.length;
   banner.innerHTML=warnings.map(w=>`<p>${esc(w)}</p>`).join("")+(phase==="stale"?'<button data-action="retry">Spróbuj ponownie</button>':"");
   // Szczegóły FIT tej samej sesji zostają na ekranie do czasu pobrania nowych.
-  const sameSession=shown===entered&&rt.page==="detail"&&rt.id===activeSession?.key;
+  const sameSession=shown===entered&&rt.page==="detail"&&Boolean(activeSession)&&isSession(activeSession,rt.id);
   const keptFit=sameSession&&fitState?$("fitContent"):null;
   const chosenKind=sameSession?$("classification")?.value:null,previousKind=activeSession?.kind;
   rows=withReports(sessions(data,meta),sentReports,state.fetchedAt);schedule=buildSchedule(meta,rows,day());
-  page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id):null;
+  page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id)??rows.find(r=>isSession(r,rt.id)):null;
   if(activeSession&&setsUncertain(activeSession))dashboard.history.want(activeSession.date);
   $("nav").innerHTML=menu(page,navigation.origin()?.view.page);
   $("subnav").innerHTML=moduleSwitch(page);
@@ -1343,6 +1345,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
  }
  // Kolejna część historii. Pola, w których można właśnie pisać, zostają na miejscu.
  function renderHistory(){
+  queueMicrotask(()=>{if(linkOpen&&!linkOpen.choice&&linkCandidates(rows,linkOpen.row).length!==linkOpen.candidates.length)listLinks();});
   const paint=page==="training"&&$("journal-list")?paintJournal:page==="strength"&&$("exercise-panel")&&document.activeElement===$("exerciseSearch")?paintExercises:null;
   const repaint=paint??(page==="referee"&&$("match-list")?paintMatches:null);
   if(!repaint||shown?.hash!==location.hash)return render();
@@ -1673,6 +1676,76 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(manual==="separate"){manualDraft.renew(manualOpen.draft);return paintManual();}
   if(manual==="show"){const {saved}=manualOpen.draft;manualDraft.clear();closeManual();return void showSaved(saved,"Zapisany trening");}
  });
+ // Łączenie z Garminem: wybór, podsumowanie obu zapisów i dopiero potem zapis.
+ function openLink(key){
+  const row=rows.find(r=>r.key===key);
+  if(!linkEnabled()||!canLink(row))return;
+  if(activitiesLimited(row.date))dashboard.history.want(row.date);
+  linkOpen={row,candidates:[],choice:null,busy:false};
+  listLinks();
+  linkDialog.showModal();
+  (linkDialog.querySelector("[data-link-choice]")??$("closeLink")).focus({preventScroll:true});
+ }
+ const activitiesLimited=date=>responseCoverage(data.base??data,meta,"activities").limited&&!(data.history?.from<=date);
+ function listLinks(message=""){
+  linkOpen.choice=null;
+  linkOpen.candidates=linkCandidates(rows,linkOpen.row);
+  $("closeLink").disabled=false;
+  $("linkContent").innerHTML=`<p class="message" role="alert">${esc(message)}</p>`+candidateList(linkOpen.row,linkOpen.candidates,{limited:activitiesLimited(linkOpen.row.date)});
+ }
+ function paintLink(message=""){
+  const {row,choice,busy}=linkOpen,off=busy?" disabled":"";
+  $("closeLink").disabled=busy;
+  $("linkContent").innerHTML=`${linkSummary(row,choice)}<div class="report-save"><p class="message" role="alert">${esc(message)}</p>
+   <button class="primary" type="button" data-link="confirm"${off}>${busy?"Łączenie…":"Połącz w jeden trening"}</button><button type="button" data-link="back"${off}>Wybierz inną aktywność</button></div>`;
+  if(!busy)linkDialog.querySelector("[data-link=confirm]").focus({preventScroll:true});
+ }
+ function closeLink(){
+  linkOpen=null;
+  if(linkDialog.open)linkDialog.close();
+  $("linkContent").replaceChildren();
+ }
+ async function saveLink(){
+  if(!linkOpen?.choice||linkOpen.busy)return;
+  const open=linkOpen,{row,choice}=open,account=dashboard.account,here=()=>linkOpen===open&&account&&dashboard.account===account;
+  open.busy=true;paintLink();
+  try{
+   await send(linkBody(row,choice));
+   if(!here())return;
+   closeLink();
+   toast("Połączono. To teraz jeden trening.");
+   await dashboard.load();
+   if(state.stale)return toast("Połączono, ale nie udało się odświeżyć danych. Widok zmieni się po kolejnym pobraniu.");
+   if(activeSession&&isSession(activeSession,row.key)){window.scrollTo({top:0,behavior:"instant"});$("view").querySelector("h1").focus({preventScroll:true});}
+  }catch(error){
+   const failure=linkFailure(error);
+   if(!here())return void((failure.signedOut||state.expired)&&toast(failure.text));
+   if(failure.refresh)await dashboard.load();
+   if(!here())return;
+   open.busy=false;
+   if(!failure.refresh)return paintLink(failure.text);
+   // Trening mógł się zmienić w innej karcie. Wybór zaczyna się od aktualnych danych.
+   open.row=rows.find(r=>isSession(r,row.key));
+   if(!canLink(open.row)){closeLink();return toast(failure.text);}
+   listLinks(failure.text);
+   $("linkTitle").focus({preventScroll:true});
+  }
+ }
+ $("closeLink").addEventListener("click",()=>linkDialog.close());
+ linkDialog.addEventListener("cancel",ev=>{if(linkOpen?.busy)ev.preventDefault();});
+ linkDialog.addEventListener("close",()=>{
+  if(!linkOpen)return;
+  const target=linkOpen.row.key;
+  closeLink();
+  if(data)refocus(actionButton({action:"link",target}));
+ });
+ $("linkContent").addEventListener("click",ev=>{
+  const choice=ev.target.closest("[data-link-choice]")?.dataset.linkChoice,{link}=ev.target.dataset;
+  if(!linkOpen||linkOpen.busy)return;
+  if(choice){linkOpen.choice=linkOpen.candidates[Number(choice)];paintLink();linkDialog.scrollTop=0;return;}
+  if(link==="back"){listLinks();linkDialog.querySelector("[data-link-choice]")?.focus({preventScroll:true});}
+  if(link==="confirm")void saveLink();
+ });
  $("closeReport").addEventListener("click",()=>reportDialog.close());
  reportDialog.addEventListener("close",()=>{
   if(!reportOpen)return;
@@ -1715,6 +1788,7 @@ import {createWorkoutProgress,isWorkoutStarted,workoutParameterView,workoutStage
   if(!data)return;
   if(action==="report")return openReport(target);
   if(action==="manual")return openManual();
+  if(action==="link")return openLink(target);
   if(action.startsWith("workout-"))return workoutAction(action.slice(8),value);
   if(action.startsWith("strength-"))return strengthAction(action.slice(9),value,ev);
   if(action==="plan-week"||action==="plan-current"||action==="plan-mode"){

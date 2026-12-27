@@ -82,6 +82,11 @@
 <h2 id="manualTitle">Dodaj trening</h2>
 <form id="manualForm" novalidate></form>
 </dialog>
+<dialog id="linkDialog" class="dialog report-dialog" aria-labelledby="linkTitle">
+<button class="close plain" type="button" id="closeLink">Anuluj</button>
+<h2 id="linkTitle" tabindex="-1">Połącz z aktywnością Garmin</h2>
+<div id="linkContent"></div>
+</dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <template id="startFailure"><section class="entry error" role="alert"><div class="eyebrow">Athlete Performance Hub</div><h1>Nie udało się uruchomić aplikacji.</h1><p>Nie wczytała się jedna z jej części. Sprawdź połączenie i spróbuj ponownie.</p><div class="actions"><button class="primary" type="button" onclick="location.reload()">Spróbuj ponownie</button></div></section></template>
 <script type="module" src="./assets/v3-start.js" onerror="document.getElementById('view').replaceChildren(document.getElementById('startFailure').content.cloneNode(true))"></script>
