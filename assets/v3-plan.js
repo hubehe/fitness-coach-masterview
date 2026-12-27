@@ -1,4 +1,5 @@
 import { day } from './v3-model.js';
+import { isReportSaved } from './v3-report.js';
 import { availablePlan, hasClassificationSources, isPlanDate } from './v3-state.js';
 
 const explicitLink = plan => Boolean(plan.linked_session_id);
@@ -55,7 +56,8 @@ export function buildSchedule(meta, rows, today) {
 }
 
 // Możliwe wykonanie: wyłącznie podpowiedź na ekranie. Nie zmienia statusów, podsumowań ani zapisanych danych.
-// Potrzebna jest jedna jednostka i jedna sesja danego rodzaju w tym samym dniu oraz aktywność Garmin bez raportu.
+// Potrzebna jest jedna jednostka i jedna sesja danego rodzaju w tym samym dniu oraz aktywność Garmin bez raportu,
+// także bez raportu zapisanego wprost przy aktywności.
 export function suggestMatches(schedule, rows) {
   const suggestions = new Map(), free = new Set(schedule.activities.map(row => row.key));
   for (const entry of schedule.entries) {
@@ -65,7 +67,7 @@ export function suggestMatches(schedule, rows) {
     const units = schedule.entries.filter(item => item.plan.plan_date === plan.plan_date && item.plan.kind === plan.kind);
     const same = rows.filter(row => row.date === plan.plan_date && row.kind === plan.kind);
     const [row] = same;
-    if (units.length === 1 && same.length === 1 && row.a && !row.s && free.has(row.key)) suggestions.set(entry, row);
+    if (units.length === 1 && same.length === 1 && row.a && !row.s && !isReportSaved(row.report) && free.has(row.key)) suggestions.set(entry, row);
   }
   return suggestions;
 }
