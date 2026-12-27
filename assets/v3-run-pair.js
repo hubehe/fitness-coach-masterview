@@ -38,19 +38,23 @@ const formats = {
 // Wartość bez pomiaru nie ma źródła. blocked podaje, dlaczego widoczna wartość nie nadaje się do odejmowania.
 const reading = (value, source, blocked = '') => ({ value: num(value), source, blocked });
 
+// Raport nie ma pola z zakresem: jego czas i dystans mogą opisywać cały trening albo samą część główną.
+// Zakresu nie zgadujemy z długości, tempa ani notatek, więc takiej wartości nie odejmujemy.
+const unknownScope = 'zakres niepewny';
+
 // Czas, dystans i tempo z jednego podpisanego zakresu. Tempo nie łączy czasu Garmin z dystansem z raportu.
 function wholeValues(row) {
   const scopes = recordedScopes(row), broken = row.a && missingParts(row.a) > 0 ? 'niepełny zapis' : '';
   const shared = row.sharedReport ? 'wspólny raport' : '';
   const of = field => {
     const scope = scopes.find(item => item[field] !== null);
-    return reading(scope?.[field], scope?.label, scope?.label === wholeRecord ? broken : shared);
+    return reading(scope?.[field], scope?.label, scope?.label === wholeRecord ? broken : unknownScope);
   };
   const paired = scopes.find(scope => paceOf(scope.duration, scope.distance) !== null);
   const garmin = value => reading(value, wholeRecord, broken);
   return {
     duration: of('duration'), distance: of('distance'),
-    pace: reading(paired && paceOf(paired.duration, paired.distance), paired?.label, paired?.label === wholeRecord ? broken : shared),
+    pace: reading(paired && paceOf(paired.duration, paired.distance), paired?.label, paired?.label === wholeRecord ? broken : unknownScope),
     hr: garmin(row.a?.average_hr_bpm), maxHr: garmin(row.a?.max_hr_bpm), load: garmin(row.a ? row.load : null),
     rpe: reading(row.rpe, 'raport', shared),
   };
@@ -67,15 +71,16 @@ const fields = {
   lap: [['lapDuration', 'Czas', 'lapDuration'], ['distance', 'Dystans', 'distance'], ['pace', 'Tempo', 'pace'], ['hr', 'Średnie HR', 'bpm'], ['cadence', 'Kadencja (kroków/min)', 'cadence']],
 };
 
-// Prosta różnica B − A. Powstaje tylko dla dwóch wartości z tego samego źródła i zakresu.
+// Prosta różnica B − A. Powstaje tylko dla dwóch wartości z tego samego źródła i potwierdzonego zakresu.
 export function comparePair(first, second, mode = 'whole') {
   const values = [first, second].map(mode === 'lap' ? lapValues : wholeValues);
   return fields[mode].map(([name, label, format]) => {
     const [a, b] = values.map(side => side[name]), { round, text, show = text } = formats[format];
     const known = a.value !== null && b.value !== null;
-    const reason = !known ? '' : a.blocked || b.blocked || (a.source !== b.source ? mode === 'lap' ? 'różne dopasowanie' : 'różne źródła' : '');
+    const reason = !known ? '' : a.blocked || b.blocked || (a.source !== b.source ? 'różne dopasowanie' : '');
     return {
-      name, label, reason, values: [a, b].map(({ value, source }) => ({ text: value === null ? '—' : show(value), source: value === null ? '' : source })),
+      name, label, reason, values: [a, b].map(({ value, source, blocked }) => value === null ? { text: '—', source: '' }
+        : { text: show(value), source: blocked === unknownScope ? `${source}, ${unknownScope}` : source }),
       difference: known && !reason ? signed(asShown(round(b.value) - round(a.value), 3), text) : null,
     };
   });
@@ -117,9 +122,9 @@ export function runPairView(rows, { picks, mode }, { meta = {}, modes = '', link
   const absent = lap ? chosen.map((row, i) => laps[i] ? '' : `<p class="small warn">Trening ${letters[i]}: ${esc(fitReasons[fitAnalysis(row, meta)][1])}</p>`).join('') : '';
   const lapRows = `<tr><th scope="row">Okrążenie</th>${laps.map(item => `<td>${item ? esc(lapName(item.index)) : '—'}</td>`).join('')}<td></td></tr>
     <tr><th scope="row">Dopasowanie</th>${chosen.map((row, i) => `<td>${laps[i] ? esc(lapRole(row.summary)) : '—'}</td>`).join('')}<td></td></tr>`;
-  const blocked = [...new Set(result.map(row => row.reason).filter(Boolean))];
+  const unconfirmed = result.some(row => row.values.some(({ source }) => source.endsWith(unknownScope)));
+  const blocked = [...new Set(result.map(row => row.reason).filter(reason => reason && reason !== unknownScope))];
   const explained = {
-    'różne źródła': 'Bez różnicy tam, gdzie jedna wartość pochodzi z Garmina, a druga z raportu.',
     'niepełny zapis': 'Bez różnicy pomiarów Garmin, bo jeden z zapisów nie ma wszystkich części.',
     'wspólny raport': 'Bez różnicy wartości z raportu, który dotyczy kilku zapisów naraz.',
     'różne dopasowanie': 'Bez różnic, bo tylko jedno okrążenie jest potwierdzoną częścią główną.',
@@ -130,8 +135,10 @@ export function runPairView(rows, { picks, mode }, { meta = {}, modes = '', link
     side.notes.split(/\n+/).map(line => `<p>${esc(line)}</p>`).join('')}</div></details>`).join('');
   return `<div class="run-pair">${pair.missing.map(pick => `<p class="small warn">Wybrany wcześniej trening z ${esc(fullDate(pick.date))} nie występuje w tym okresie. Pokazano inny.</p>`).join('')}
    <div class="run-pair-picks">${select(0)}${select(1)}</div>${modes}
-   ${pair.first.kind !== pair.second.kind ? '<p class="small warn">To różne rodzaje treningu.</p>' : ''}${absent}${table}
+   ${pair.first.kind !== pair.second.kind ? '<p class="small warn">To różne rodzaje treningu.</p>' : ''}${absent}
+   ${unconfirmed ? '<p class="small warn">Zakres raportu jest niepotwierdzony: czas i dystans mogą dotyczyć całego treningu albo tylko jego części. Dlatego nie liczymy różnicy czasu, dystansu i tempa.</p>' : ''}
+   ${table}
    ${blocked.map(reason => `<p class="small warn">${explained[reason]}</p>`).join('')}
    ${lap && laps.every(Boolean) && chosen.every(row => row.summary.quality !== 'reported_segment') ? '<p class="small warn">Oba okrążenia wybrano automatycznie, bez potwierdzenia.</p>' : ''}
-   <p class="small">${lap ? 'Gotowe podsumowanie FIT jednego okrążenia, a nie całego treningu.' : 'Wartości całego treningu, bez podziału na rozgrzewkę i część główną. RPE sesji pochodzi z raportu.'} B − A to różnica liczb, a nie ocena. Przy tempie plus oznacza wolniej.</p>${notes}</div>`;
+   <p class="small">${lap ? 'Gotowe podsumowanie FIT jednego okrążenia, a nie całego treningu.' : 'Pomiary Garmin obejmują cały zapis, razem z rozgrzewką. RPE sesji pochodzi z raportu.'} B − A to różnica liczb, a nie ocena. Przy tempie plus oznacza wolniej.</p>${notes}</div>`;
 }
