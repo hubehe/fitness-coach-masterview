@@ -26,7 +26,18 @@
 .agenda-item+.agenda-item{border-top:1px solid var(--line)}
 .agenda-item a{margin:0;width:fit-content}
 .agenda-title{font-weight:650}
-.agenda-status{font-size:11px;font-weight:650;color:var(--accent)}
+/* Status realizacji: znak, podpis i kolor. Znak wystarcza bez koloru. */
+:root{--done:#82dfa8;--partly:#f8c96c;--check:#90c2f7}
+.status-mark{display:inline-flex;align-items:flex-start;gap:6px;font-size:13px;line-height:18px;font-weight:650;color:var(--muted)}
+.status-icon{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.status-icon .solid{fill:currentColor;stroke:none}
+.status-icon .cut{stroke:var(--bg);stroke-width:2.1}
+.status-completed{color:var(--done)}
+.status-partial{color:var(--partly)}
+.status-review{color:var(--check)}
+.small .status-mark{vertical-align:middle}
+.plan-when{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;line-height:18px;color:var(--muted)}
+.status-counts{display:flex;flex-wrap:wrap;gap:8px 18px}
 .agenda-item button{text-align:left;overflow-wrap:anywhere}
 .agenda-item button[aria-pressed=true],.planner-day>button[aria-pressed=true]{border-color:var(--accent)}
 .agenda-day{display:grid;gap:2px;margin-bottom:8px;font-size:12px}
@@ -188,11 +199,9 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .today-card h2{overflow-wrap:anywhere}
 .today-unit{display:grid;gap:12px;min-width:0}
 .today-unit h2,.today-card>h2{font-size:clamp(25px,3vw,36px);line-height:1.18}
-.today-unit>.agenda-status{font-size:14px;margin-bottom:-8px}
+.today-unit>.status-mark{font-size:14px;margin-bottom:-6px}
 .today-unit .prescription-meta{margin:0}
 .today-unit .prescription-meta dd{font-weight:600;font-size:15px}
-.status-partial,.status-uncertain,.status-unconfirmed,.status-cancelled{color:var(--warning)}
-.status-rest{color:var(--blue)}
 .today-priority{border-left:3px solid var(--accent);padding-left:12px;max-width:70ch}
 .today-priority strong{font-size:13px;color:var(--accent)}
 .today-priority summary{cursor:pointer;list-style:none;display:grid;min-height:44px}
@@ -210,7 +219,7 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .today-list{margin-top:8px}
 .today-row:last-child{padding-bottom:0}
 .today-row strong{display:inline}
-.today-row .agenda-status{display:block}
+.today-row .status-mark{display:flex}
 .today-row .primary{background:transparent;color:var(--accent)}
 .today-side dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0}
 .today-side dt{font-size:13px;color:var(--muted)}
