@@ -36,6 +36,7 @@ import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js
 import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigation.js';
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
 import {sessionMark,sessionStatus,statusLabels,statusMark} from './v3-status.js';
+import {displayName,recentHead,recentRow} from './v3-recent.js';
 import {rangeText,unitParameters,weekView} from './v3-week-view.js';
 import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
@@ -229,7 +230,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  const settledReport=({status,session})=>["completed","partial"].includes(status)&&confirmedReport(session)?reportButton(session):"";
  function activityEntry(r){
   return `<li class="agenda-item">${sessionMark(r.s,activityStatusLabel(r))}
-   <a class="agenda-title" href="#session/${encodeURIComponent(r.key)}">${esc(r.a?.activity_name||r.name)}</a>
+   <a class="agenda-title" href="#session/${encodeURIComponent(r.key)}">${esc(nameOf(r))}</a>
    ${r.duration!==null?`<span class="small">${r.group==="strength"?esc(formatDuration(r.duration)):scopeLines(r,false).join("")}</span>`:""}${reportButton(r)}</li>`;
  }
  const agenda=items=>items?`<ul class="agenda">${items}</ul>`:"";
@@ -241,7 +242,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  };
  // Czas z raportu nie uchodzi za pomiar zegarka.
  const recordLink=r=>{const seconds=r.a?num(r.a.duration_s):r.duration;return seconds===null?null:{href:sessionHref(r),text:`${r.a?"Garmin":"Zapis"} ${formatDuration(seconds)}`};};
- const sessionUnit=r=>({status:sessionStatus(r.s),label:r.s?activityStatusLabel(r):"Zapis Garmin",title:r.a?.activity_name||r.name,href:sessionHref(r),
+ const sessionUnit=r=>({status:sessionStatus(r.s),label:r.s?activityStatusLabel(r):"Zapis Garmin",title:nameOf(r),href:sessionHref(r),
   link:recordLink(r)});
  function week(today=day()){
   const {start,end}=planPeriod(today,false,0);
@@ -255,6 +256,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const warning=!schedule.available?`<p class="notice">${planMessages.unavailable}. Historia aktywności jest dostępna.</p>`:"";
   return warning+weekView(days);
  }
+ const plansOf=r=>schedule.entries.filter(entry=>entry.session?.key===r.key);
+ const nameOf=r=>displayName(r,plansOf(r).map(entry=>entry.plan));
  const planTitle=({plan,status})=>plan.title||(status==="rest"?"Dzień odpoczynku":"Trening bez nazwy");
  function planAttributes(plan){
   const attributes=[
@@ -651,11 +654,15 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
     <p class="small section">Brak potwierdzenia oznacza, że w dostępnych danych nie ma rozliczenia jednostki.</p>`;
  }
 
+ function recentSessions(){
+  const recent=labels().slice(0,6);
+  return recent.length?`<div class="recent">${recentHead}${recent.map(r=>recentRow(r,{name:nameOf(r),href:sessionHref(r)})).join("")}</div>`:box(empty("Brak sesji w pobranych danych."));
+ }
  function overview(){
   const today=day(),{start,end}=planPeriod(today,false,0);
   return todayCard(today)
    +section("Tydzień treningowy",week(today),`<span class="week-range">${rangeText(start,end)}</span><a class="section-link" href="#planner">Otwórz plan →</a>`)
-   +section("Ostatnie sesje",box(list(labels().slice(0,6))),'<a href="#training" class="small">Wszystkie →</a>')
+   +section("Ostatnie sesje",recentSessions(),'<span class="week-range">Dystans i czas całego zapisu</span><a class="section-link" href="#training">Dziennik →</a>')
    +section("Co się zmieniło",box(classificationNotice()+getInsights()),'<span class="small">Obserwacja / dowód / działanie</span>');
  }
  const monthName=month=>{const name=new Date(month+"-15T12:00:00Z").toLocaleDateString("pl-PL",{month:"long",year:"numeric",timeZone:"UTC"});return name[0].toUpperCase()+name.slice(1);};
@@ -1086,9 +1093,11 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  function detail(r){
   const a=r.a,s=r.summary?.lap,time=startTime(r),status=activityStatusLabel(r);
-  const linkedPlans=schedule.entries.filter(entry=>entry.session?.key===r.key);
-  const head=`<div class="detail-head">${returnLink()}<div class="eyebrow">${esc([renderDate(r.date),time,r.source].filter(Boolean).join(" · "))}</div><h1 tabindex="-1">${esc(r.name)}</h1>
-   <p class="small">${esc(a?.activity_name||(isManual(r)?"Trening bez zapisu z zegarka":"Raport treningowy"))}${status==="Wykonano"?"":` · <strong>${esc(status)}</strong>`}</p>
+  const linkedPlans=plansOf(r),name=nameOf(r);
+  // Rodzaj do analiz i nazwa z zegarka zostają widoczne obok nazwy na ekranie.
+  const about=[r.kind==="unknown"?"Rodzaj nieustalony":r.name,a?.activity_name||(isManual(r)?"Trening bez zapisu z zegarka":"Raport treningowy")].filter(text=>text!==name).join(" · ");
+  const head=`<div class="detail-head">${returnLink()}<div class="eyebrow">${esc([renderDate(r.date),time,r.source].filter(Boolean).join(" · "))}</div><h1 tabindex="-1">${esc(name)}</h1>
+   <p class="small">${esc(about)}${status==="Wykonano"?"":` · <strong>${esc(status)}</strong>`}</p>
    ${linkedPlans.map(({plan})=>`<p><a class="detail-plan" href="${esc(planHref(plan,schedule.entries))}">Plan · ${esc(plan.title||renderDate(plan.plan_date))}</a></p>`).join("")}${reportButton(r,"primary report-open")}${linkEnabled()&&canLink(r)?`<button class="report-open" data-action="link" data-target="${esc(r.key)}">Połącz z aktywnością Garmin</button>`:""}</div>`;
   // Wartość uzupełniona z raportu nie jest częścią zapisu Garmin.
   const reported=field=>a&&a[field]==null?reportedLabel(r):"",km=value=>value===null?["—",""]:[fmt(value/1000,2),"km"],bpm=value=>[fmt(value),num(value)===null?"":"bpm"];
