@@ -4,7 +4,7 @@ import {loadBasis} from './v3-load.js';
 import {createDashboard,canEditPreferences,hasClassificationSources,classifiedCount} from './v3-state.js';
 import {offlineText,startEnded} from './v3-start.js';
 import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStatusLabel,activityStatusLabel,hrvStatusLabel} from './v3-format.js';
-import {buildSchedule,scheduleDay,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
+import {buildSchedule,scheduleDay,suggestMatches,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
 import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
@@ -50,7 +50,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  const client=createClient("https://ajleirrusjtxsalisfqq.supabase.co", "sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM",{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
  const base="https://ajleirrusjtxsalisfqq.supabase.co/functions/v1/";
  const key="sb_publishable_MvRqqPL872YpNFSErDcVOw_sAMMldgM";
- let planOffset=0,planRolling=false,schedule=null,lastPlanFocus=null,openedUnit=null;
+ let planOffset=0,planRolling=false,schedule=null,suggestions=new Map(),lastPlanFocus=null,openedUnit=null;
  let workout=null;
  const navigation=createNavigation(history,location);
  let shown=null,openedLink=null,returning=null;
@@ -232,16 +232,26 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    ${r.duration!==null?`<span class="small">${r.group==="strength"?esc(formatDuration(r.duration)):scopeLines(r,false).join("")}</span>`:""}${reportButton(r)}</li>`;
  }
  const agenda=items=>items?`<ul class="agenda">${items}</ul>`:"";
+ // „Do sprawdzenia” to tylko prezentacja. Rozliczenie planu nadal korzysta z entry.status.
+ const shownStatus=entry=>suggestions.has(entry)?"review":entry.status;
+ function candidateView(row){
+  const facts=[row.distance===null?"":`${fmt(row.distance/1000,2)} km`,row.duration===null?"":formatDuration(row.duration),row.fit?"FIT":""].filter(Boolean).join(" · ");
+  return `<section class="plan-candidate"><h4>Zapis Garmina z tego dnia</h4><p><strong>${esc(nameOf(row))}</strong>${facts?`<br>${esc(facts)}`:""}</p>
+   <p class="small">Brak potwierdzenia realizacji planu. Ten zapis może dotyczyć tej jednostki.</p>
+   <a class="workout-link plain" href="${esc(sessionHref(row))}">Sprawdź zapis →</a></section>`;
+ }
  const planUnit=(entry,extra=[])=>{
-  const {plan,status,session}=entry,{time,lines}=unitParameters(plan,parsePrescription(plan.instructions));
+  const {plan,session}=entry,{time,lines}=unitParameters(plan,parsePrescription(plan.instructions)),candidate=suggestions.get(entry);
   const moved=session?.date&&session.date!==plan.plan_date?" z "+date(session.date):"";
-  return {status,title:planTitle(entry),href:planHref(plan,schedule.entries),time,lines:[...extra,...lines],
-   link:session&&{href:sessionHref(session),text:(confirmedReport(session)?"Wykonanie":"Raport")+moved}};
+  return {status:shownStatus(entry),title:planTitle(entry),href:planHref(plan,schedule.entries),time,lines:[...extra,...lines],
+   link:candidate?recordLink(candidate)??{href:sessionHref(candidate),text:"Zapis Garmin"}:session&&{href:sessionHref(session),text:(confirmedReport(session)?"Wykonanie":"Raport")+moved}};
  };
  // Czas z raportu nie uchodzi za pomiar zegarka.
  const recordLink=r=>{const seconds=r.a?num(r.a.duration_s):r.duration;return seconds===null?null:{href:sessionHref(r),text:`${r.a?"Garmin":"Zapis"} ${formatDuration(seconds)}`};};
  const sessionUnit=r=>({status:sessionStatus(r.s),label:r.s?activityStatusLabel(r):"Zapis Garmin",title:nameOf(r),href:sessionHref(r),
   link:recordLink(r)});
+ // Zapis pokazany przy jednostce nie powtarza się obok niej jako osobna aktywność.
+ const unmatched=activities=>{const shown=new Set([...suggestions.values()].map(row=>row.key));return activities.filter(row=>!shown.has(row.key));};
  function week(today=day()){
   const {start,end}=planPeriod(today,false,0);
   const days=Array.from({length:7},(_,i)=>{
@@ -249,7 +259,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    const {planStatus,entries,activities,otherDayEntries}=scheduleDay(schedule,d);
    const outsideWeek=otherDayEntries.filter(({plan})=>plan.plan_date<start||plan.plan_date>end);
    return {date:d,today:d===today,message:schedule.available&&planStatus==="empty"?planMessages.empty:"",
-    units:[...entries.map(entry=>planUnit(entry)),...outsideWeek.map(entry=>planUnit(entry,["Plan z "+date(entry.plan.plan_date)])),...activities.map(sessionUnit)]};
+    units:[...entries.map(entry=>planUnit(entry)),...outsideWeek.map(entry=>planUnit(entry,["Plan z "+date(entry.plan.plan_date)])),...unmatched(activities).map(sessionUnit)]};
   });
   const warning=!schedule.available?`<p class="notice">${planMessages.unavailable}. Historia aktywności jest dostępna.</p>`:"";
   return warning+weekView(days);
@@ -288,20 +298,21 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    `<div class="today-priority"><strong>Priorytet</strong>${body}</div>`;
  }
  function todayUnit(entry){
-  const {plan,status}=entry;
+  const {plan,status}=entry,candidate=suggestions.get(entry);
   const parsed=parsePrescription(plan.instructions);
   const instructions=status==="rest"?prescriptionView(parsed).content:"";
-  return `<article class="today-unit" data-status="${status}">${statusMark(status)}
+  return `<article class="today-unit" data-status="${status}">${statusMark(shownStatus(entry))}
    <h2>${esc(planTitle(entry))}</h2>${planAttributes(plan)}
    ${["cancelled","rest"].includes(status)?"":todayPriority(priorityText(parsed))}
    ${instructions?`<details class="workout-notes"><summary>Instrukcje trenera</summary>${instructions}</details>`:""}
    ${todayActions(entry,parsed)}
-   ${reportsEnabled()&&!entry.session&&["pending","unconfirmed"].includes(status)?'<p class="small">Raport dodasz, gdy trening pojawi się tu po synchronizacji z Garminem.'+(manualEnabled()?' Trening bez zegarka <a href="#training">dodasz w Dzienniku</a>.':"")+"</p>":""}</article>`;
+   ${candidate?candidateView(candidate):""}
+   ${reportsEnabled()&&!entry.session&&!candidate&&["pending","unconfirmed"].includes(status)?'<p class="small">Raport dodasz, gdy trening pojawi się tu po synchronizacji z Garminem.'+(manualEnabled()?' Trening bez zegarka <a href="#training">dodasz w Dzienniku</a>.':"")+"</p>":""}</article>`;
  }
  function todayRow(entry){
-  return `<li class="today-row" data-status="${entry.status}"><div>${statusMark(entry.status)}
+  return `<li class="today-row" data-status="${entry.status}"><div>${statusMark(shownStatus(entry))}
    <strong>${esc(planTitle(entry))}</strong>${entry.plan.duration_label?` <span class="small">${esc(entry.plan.duration_label)}</span>`:""}</div>
-   ${todayActions(entry,parsePrescription(entry.plan.instructions))}</li>`;
+   ${todayActions(entry,parsePrescription(entry.plan.instructions))}${suggestions.has(entry)?candidateView(suggestions.get(entry)):""}</li>`;
  }
  function todayCard(today){
   const {planStatus,entries,activities,otherDayEntries}=scheduleDay(schedule,today);
@@ -316,7 +327,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   else lead=`<h2>${planMessages.empty}</h2><div class="today-actions"><a class="workout-link plain" href="#planner">Zobacz plan tygodnia</a></div>`;
   const rest=others.map(todayRow).join("");
   const records=agenda(otherDayEntries.map(e=>planEntry(e,{otherDate:true,report:true})).join("")+
-   activities.map(activityEntry).join(""));
+   unmatched(activities).map(activityEntry).join(""));
   return `<section class="block today-card" aria-labelledby="today-heading">
    <header><h1 id="today-heading">Dzisiaj</h1><p><time datetime="${esc(today)}">${weekday(today)}, ${esc(renderDate(today))}</time></p></header>
    <div class="today-layout"><div class="today-main">${lead}</div>
@@ -392,10 +403,11 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const prescription=prescriptionView(parsed);
   const workoutLink=workoutHref(entry,parsed);
   return `<article class="plan-detail"><header class="prescription-header">
-   <p class="plan-when"><time datetime="${esc(plan.plan_date)}">${weekday(plan.plan_date)}, ${esc(renderDate(plan.plan_date))}</time>${statusMark(status)}</p>
+   <p class="plan-when"><time datetime="${esc(plan.plan_date)}">${weekday(plan.plan_date)}, ${esc(renderDate(plan.plan_date))}</time>${statusMark(shownStatus(entry))}</p>
    <h3>${esc(planTitle(entry))}</h3>
    ${prescription.hasPriority?'<button type="button" class="plain prescription-priority-jump" data-action="plan-priority">Przejdź do priorytetu</button>':""}${metadata}
    ${workoutLink?`<a class="workout-link primary" href="${esc(workoutLink)}">Tryb treningowy</a>`:""}</header>
+   ${suggestions.has(entry)?candidateView(suggestions.get(entry)):""}
    ${prescription.content}
    ${session?`<section class="prescription-section prescription-report"><h4>${confirmedReport(session)?"Rzeczywiste wykonanie":"Powiązany zapis"}</h4>${reportLink(entry)}</section>`:""}
    ${prescription.source}
@@ -1286,7 +1298,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   fitCache.clear();fitState=null;fitChoice=null;fitPart="";missingExercise="";pressed=null;loadedAt=null;wantedSession="";
   lapGroups={};lapMetric="pace";paintLapGroup=()=>"";
   compared=null;
-  planOffset=0;planRolling=false;schedule=null;lastPlanFocus=null;openedUnit=null;workout=null;
+  planOffset=0;planRolling=false;schedule=null;suggestions=new Map();lastPlanFocus=null;openedUnit=null;workout=null;
   comparedWeeks={};
   demoFit=null;for(const drafts of [demoProgress,demoStrength])drafts.setAccount(null);
   exercise="";search="";exercisesOpen=false;favoritesOpen=false;journal={...journalDefaults};strengthDays=180;runDays=90;recDays=28;band=140;matchCount=matchPortion;weekCount=8;weekMetric="count";charts.clear();chartPicks={};
@@ -1316,6 +1328,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const offline=navigator.onLine===false&&["error","authError"].includes(phase)?`<p>${offlineText}</p>`:"";
   return `<section class="entry${failed?" error":""}"${failed?' role="alert"':""}><div class="eyebrow">Athlete Performance Hub</div><h1>${title}</h1>${offline||(description?`<p>${description}</p>`:"")}${actions?`<div class="actions">${actions}</div>`:""}</section>`;
  }
+ function setSchedule(){schedule=buildSchedule(meta,rows,day());suggestions=suggestMatches(schedule,rows);}
  function render(){
   const {phase,signedIn,fetchedAt,partial}=state;
   const demo=phase==="demo",busy=["checking","loading","signingOut"].includes(phase);
@@ -1367,7 +1380,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const sameSession=shown===entered&&rt.page==="detail"&&Boolean(activeSession)&&isSession(activeSession,rt.id);
   const keptFit=sameSession&&fitState?$("fitContent"):null;
   const chosenKind=sameSession?$("classification")?.value:null,previousKind=activeSession?.kind;
-  rows=withReports(sessions(data,meta),sentReports,state.fetchedAt);schedule=buildSchedule(meta,rows,day());
+  rows=withReports(sessions(data,meta),sentReports,state.fetchedAt);setSchedule();
   page=rt.page;activeSession=rt.id?rows.find(r=>r.key===rt.id)??rows.find(r=>isSession(r,rt.id)):null;
   if(activeSession&&setsUncertain(activeSession))dashboard.history.want(activeSession.date);
   $("nav").innerHTML=menu(page,navigation.origin()?.view.page);
@@ -1399,7 +1412,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const repaint=paint??(page==="referee"&&$("match-list")?paintMatches:null);
   if(!repaint||shown?.hash!==location.hash)return render();
   ({data,meta}=state);
-  rows=withReports(sessions(data,meta),sentReports,state.fetchedAt);schedule=buildSchedule(meta,rows,day());
+  rows=withReports(sessions(data,meta),sentReports,state.fetchedAt);setSchedule();
   const release=returning?null:holdView();
   repaint();
   release?.();

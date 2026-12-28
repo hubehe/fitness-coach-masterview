@@ -21,13 +21,16 @@ export const reportTarget = row => row.s ? `s:${row.s.id}` : row.a ? `g:${row.a.
 // Zapis z Garmina to wykonany trening. O sesji rozstrzyga jej status.
 export const canReport = row => Boolean(row) && (row.s ? ['completed', 'partial'].includes(row.s.status) : Boolean(row.a));
 
+// Wersja 0 to domyślny pusty raport. Zapisany raport ma wersję także po wyczyszczeniu pól.
+export const isReportSaved = report => Boolean(report?.version);
+
 // Zapis z tej karty jest widoczny od razu, dopóki dane z serwera nie będą nowsze.
 export function withReports(rows, saved = new Map(), fetched = null) {
   return rows.map(row => {
     const loaded = row.s?.report ?? row.a?.report ?? sourceReport(row.s), local = saved.get(reportTarget(row));
     const newer = local && (local.report.version > loaded.version || (local.report.version === loaded.version && local.fetched === fetched));
     const report = newer ? local.report : loaded;
-    return { ...row, report, rpe: num(report.values.session_rpe), ...(!row.s && report.version ? { source: 'Garmin + raport' } : {}) };
+    return { ...row, report, rpe: num(report.values.session_rpe), ...(!row.s && isReportSaved(report) ? { source: 'Garmin + raport' } : {}) };
   });
 }
 
