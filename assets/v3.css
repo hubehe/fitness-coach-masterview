@@ -41,12 +41,11 @@
 .plan-totals{display:flex;flex-wrap:wrap;gap:2px 20px;margin:0;font-size:14px;line-height:22px;color:var(--muted)}
 .plan-totals .status-planned{color:var(--text)}
 .plan-detail+.plan-detail{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
-.plan-detail h3{margin:8px 0}
+.plan-detail h3{margin:8px 0 0}
 .plan-detail h4{margin:4px 0}
 .plan-instructions{white-space:pre-wrap;overflow-wrap:anywhere}
 
 .prescription-header h3{font-size:clamp(23px,3vw,34px);line-height:1.16;overflow-wrap:anywhere}
-.prescription-priority-jump{font-size:13px}
 .prescription-meta{margin:12px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px}
 .prescription-meta div{min-width:0}
 .prescription-meta dt{color:var(--muted)}
@@ -65,7 +64,6 @@
 .prescription-values dt{color:var(--muted)}
 .prescription-values dd{margin:0;font-weight:600;white-space:pre-wrap}
 .prescription-values+.prescription-text,.prescription-text+.prescription-values{margin-top:8px}
-.prescription-report a{display:inline-flex;align-items:center;min-height:44px}
 .prescription-source{margin-top:16px;border-top:1px solid var(--line)}
 .prescription-source summary{display:list-item;padding:10px 0;min-height:44px;cursor:pointer}
 .prescription-source-text{max-width:70ch;color:var(--muted)}
@@ -815,6 +813,24 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .plan-candidate{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .plan-candidate h4{margin:0 0 8px;font-size:14px;font-weight:400;color:var(--muted)}
 .plan-candidate .workout-link{margin-top:12px}
+
+/* Szczegóły jednostki: fakty w jednym rzędzie, plan po wykonaniu jest zwinięty. */
+.unit-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,max-content));gap:14px 36px;margin:18px 0}
+.unit-facts div{min-width:0}
+.unit-facts dt{font-size:13px;color:var(--muted)}
+.unit-facts dd{margin:3px 0 0;font-size:17px;font-weight:650;overflow-wrap:anywhere}
+.unit-execution{margin-top:18px}
+.unit-execution h4{margin:0 0 4px;font-size:15px}
+.unit-execution .workout-link{margin-top:6px}
+.plan-detail>p{margin:16px 0 12px}
+.plan-detail>.workout-link{margin:0 0 4px}
+.unit-plan{margin-top:22px;border-top:1px solid var(--line)}
+.unit-plan>summary{display:flex;align-items:center;justify-content:space-between;min-height:52px;cursor:pointer;font-weight:650;list-style:none}
+.unit-plan>summary::-webkit-details-marker{display:none}
+.unit-plan>summary:after{content:"›";color:var(--muted);font-size:20px;transform:rotate(90deg)}
+.unit-plan[open]>summary:after{transform:rotate(-90deg)}
+.unit-plan .prescription-section:first-of-type{margin-top:6px}
+@media(max-width:760px){.unit-facts{gap:14px 24px;grid-template-columns:repeat(auto-fit,minmax(92px,auto))}.plan-detail .workout-link{width:100%;justify-content:center}}
 
 /* Plan: lista tygodnia obok szczegółów wybranej jednostki. */
 .plan-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;margin-bottom:10px}

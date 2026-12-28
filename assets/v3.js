@@ -37,6 +37,7 @@ import {anchorScroll,createNavigation,findAnchor,returnLabel} from './v3-navigat
 import {daySummary,isLongText,latestMeasure,painText,priorityText,recentPain,selectToday,unitActions} from './v3-today.js';
 import {sessionMark,sessionStatus,statusLabels,statusMark} from './v3-status.js';
 import {displayName,recentHead,recentRow} from './v3-recent.js';
+import {executionSection,factsView,planFacts} from './v3-unit.js';
 import {planListView,planTotalsText,rangeText,unitParameters,weekView} from './v3-week-view.js';
 import {baselineOf,nightsView,recoveryView} from './v3-recovery.js';
 import {confirmView,createReportDrafts,editAction,fieldState,isCorrection,rebase,reportAction,reportFields,reportForm,reportHistory,reportNotes,reportTarget,saveBody,saveFailure,submission,withReports} from './v3-report.js';
@@ -234,11 +235,11 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  const agenda=items=>items?`<ul class="agenda">${items}</ul>`:"";
  // „Do sprawdzenia” to tylko prezentacja. Rozliczenie planu nadal korzysta z entry.status.
  const shownStatus=entry=>suggestions.has(entry)?"review":entry.status;
- function candidateView(row){
+ function candidateView(row,primary=false){
   const facts=[row.distance===null?"":`${fmt(row.distance/1000,2)} km`,row.duration===null?"":formatDuration(row.duration),row.fit?"FIT":""].filter(Boolean).join(" · ");
   return `<section class="plan-candidate"><h4>Zapis Garmina z tego dnia</h4><p><strong>${esc(nameOf(row))}</strong>${facts?`<br>${esc(facts)}`:""}</p>
    <p class="small">Brak potwierdzenia realizacji planu. Ten zapis może dotyczyć tej jednostki.</p>
-   <a class="workout-link plain" href="${esc(sessionHref(row))}">Sprawdź zapis →</a></section>`;
+   <a class="workout-link ${primary?"primary":"plain"}" href="${esc(sessionHref(row))}">Sprawdź zapis →</a></section>`;
  }
  const planUnit=(entry,extra=[])=>{
   const {plan,session}=entry,{time,lines}=unitParameters(plan,parsePrescription(plan.instructions)),candidate=suggestions.get(entry);
@@ -381,7 +382,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return `<h4>${esc(name.trim())}</h4>${rest.length?prescriptionText(rest.join("\n")):""}`;
  }
  function prescriptionView({format,original,sections}){
-  if(!original.trim())return {content:"",source:"",hasPriority:false};
+  if(!original.trim())return {content:"",source:""};
   if(format!=="v1"){
    const message={
     unsupported:"Ta wersja formatu jest nierozpoznana. Poniżej znajduje się oryginalna instrukcja.",
@@ -389,30 +390,45 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    }[format];
    const content=`<section class="prescription-section"><h4>Plan wykonania</h4>
     ${message?`<p class="small">${message}</p>`:""}${prescriptionText(original)}</section>`;
-   return {content,source:"",hasPriority:false};
+   return {content,source:""};
   }
   const content=sections.map(({title,kind,text,blocks})=>`<section class="prescription-section prescription-${kind}"${kind==="priority"?' tabindex="-1" aria-label="Priorytet"':""}>
    ${kind==="exercise"?exercisePlan(text):`<h4>${esc(title)}</h4>${kind==="parameters"?prescriptionParameters(blocks):prescriptionText(text)}`}</section>`).join("");
   const source=`<details class="prescription-source"><summary>Oryginalna instrukcja</summary>${prescriptionText(original,"prescription-text prescription-source-text")}</details>`;
-  return {content,source,hasPriority:sections.some(section=>section.kind==="priority")};
+  return {content,source};
  }
+ // Instrukcje z priorytetem na początku. Pełny tekst trenera jest pod „Oryginalna instrukcja”.
+ function planInstructions({plan},parsed){
+  const first=section=>section.kind==="priority"?0:1,ordered={...parsed,sections:[...parsed.sections].sort((a,b)=>first(a)-first(b))};
+  const {content,source}=prescriptionView(ordered);
+  return (content||'<p class="small">Plan nie zawiera instrukcji.</p>')+source+(plan.updated_at?`<p class="chart-caption">Aktualizacja planu · ${esc(stamp(plan.updated_at))}</p>`:"");
+ }
+ function executionView(entry){
+  const {session}=entry;
+  const comparable=session?.sets.length&&session.group==="strength"&&plansOf(session).length===1&&parsePrescription(entry.plan.instructions).sections.some(section=>section.kind==="exercise");
+  return executionSection(entry,{formatDate:renderDate,text:prescriptionText,comparable,open:()=>link(session,"Szczegóły wykonania →","workout-link primary")});
+ }
+ // Pierwsze informacje i działania zależą od statusu. Status liczy wyłącznie rozliczanie planu.
  function planDetail(entry){
-  const {plan,status,session}=entry;
-  const metadata=planAttributes(plan);
-  const parsed=parsePrescription(plan.instructions);
-  const prescription=prescriptionView(parsed);
-  const workoutLink=workoutHref(entry,parsed);
-  return `<article class="plan-detail"><header class="prescription-header">
+  const {plan,status,session}=entry,parsed=parsePrescription(plan.instructions),candidate=suggestions.get(entry);
+  const facts=planFacts(plan,parsed),workoutLink=workoutHref(entry,parsed),upcoming=plan.plan_date>=day();
+  const start=workoutLink?`<a class="workout-link ${candidate?"plain":"primary"}" href="${esc(workoutLink)}" data-draft="${schedule.entries.indexOf(entry)}">Rozpocznij trening</a>`:"";
+  const record=session?`<p>${reportLink(entry,"workout-link plain")}</p>`:"";
+  const original=(title,open=false,own=facts)=>`<details class="unit-plan" data-view-key="${esc(`unit-plan-${plan.plan_date}-${plan.slot}`)}"${open?" open":""}><summary>${title}</summary>${factsView(own)}${planInstructions(entry,parsed)}</details>`;
+  const body={
+   completed:()=>executionView(entry)+original("Pierwotny plan"),
+   partial:()=>executionView(entry)+original("Pierwotny plan"),
+   pending:()=>factsView(facts)+(candidate?candidateView(candidate,true)+start+original("Instrukcje treningu",false,[]):start+planInstructions(entry,parsed)),
+   unconfirmed:()=>factsView(facts)+(candidate?candidateView(candidate,true):`<p>W dostępnych danych nie ma rozliczenia tej jednostki.${manualEnabled()?" Trening bez zegarka dodasz w Dzienniku.":""}</p><a class="workout-link plain" href="#training">Otwórz Dziennik</a>`)+original("Instrukcje treningu",false,[]),
+   uncertain:()=>factsView(facts)+`<p>Dostępne dane nie pozwalają ustalić, czy ta jednostka została wykonana.</p>${record}`+original("Instrukcje treningu",upcoming,[]),
+   cancelled:()=>`<p>Ta jednostka jest odwołana.</p>${record}`+original("Pierwotny plan"),
+   rest:()=>factsView(facts)+(parsed.original.trim()?planInstructions(entry,parsed):"<p>Dzień odpoczynku. Plan nie zawiera dodatkowych zaleceń.</p>")+record,
+  }[status]??(()=>factsView(facts)+record+planInstructions(entry,parsed));
+  return `<article class="plan-detail" data-status="${esc(shownStatus(entry))}"><header class="prescription-header">
    <p class="plan-when"><time datetime="${esc(plan.plan_date)}">${weekday(plan.plan_date)}, ${esc(renderDate(plan.plan_date))}</time>${statusMark(shownStatus(entry))}</p>
-   <h3>${esc(planTitle(entry))}</h3>
-   ${prescription.hasPriority?'<button type="button" class="plain prescription-priority-jump" data-action="plan-priority">Przejdź do priorytetu</button>':""}${metadata}
-   ${workoutLink?`<a class="workout-link primary" href="${esc(workoutLink)}">Tryb treningowy</a>`:""}</header>
-   ${suggestions.has(entry)?candidateView(suggestions.get(entry)):""}
-   ${prescription.content}
-   ${session?`<section class="prescription-section prescription-report"><h4>${confirmedReport(session)?"Rzeczywiste wykonanie":"Powiązany zapis"}</h4>${reportLink(entry)}</section>`:""}
-   ${prescription.source}
-   ${plan.updated_at?`<p class="chart-caption">Aktualizacja · ${esc(stamp(plan.updated_at))}</p>`:""}</article>`;
+   <h3>${esc(planTitle(entry))}</h3></header>${body()}</article>`;
  }
+
  function workoutNotes(sections){
   const notes=sections.filter(s=>!["stage","priority","parameters"].includes(s.kind));
   if(!notes.length)return "";
@@ -1392,7 +1408,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(chosenKind&&$("classification")&&activeSession.kind===previousKind)$("classification").value=chosenKind;
   if(page!=="workout")restoreDetails(entered);
   release?.();
-  if(page==="overview")void markStartedWorkouts();
+  if(["overview","planner"].includes(page))void markStartedWorkouts();
   const planDetails=$("plan-details");
   if(page!=="planner"||!rt.target)lastPlanFocus=null;
   else if(returning)lastPlanFocus=location.hash;
@@ -2014,7 +2030,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    history.replaceState(history.state,"","#planner");
    render();
   }
-  if(action==="plan-priority")return focusSection(b.closest(".plan-detail")?.querySelector(".prescription-priority"));
   if(action==="range"&&target==="runPair")runPair={...runPair,mode:value};
   if(action==="range"){
    if(target==="speed")speedDays=Number(value);
