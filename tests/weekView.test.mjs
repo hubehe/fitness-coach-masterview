@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePrescription } from '../assets/v3-prescription.js';
-import { rangeText, repeatsStatus, shortWeekday, targetParameters, unitParameters, weekView } from '../assets/v3-week-view.js';
+import { planListView, planTotalsText, rangeText, repeatsStatus, shortWeekday, targetParameters, unitParameters, weekView } from '../assets/v3-week-view.js';
 
 const v1 = rows => parsePrescription(`[APH PLAN V1]\n[PARAMETRY]\n${rows}`);
 const lines = (plan, rows) => unitParameters(plan, v1(rows)).lines;
@@ -53,4 +53,24 @@ test('odpoczynek nie powtarza nazwy statusu, ale nadal otwiera plan', () => {
 test('treść planu nie jest wykonywana jako HTML', () => {
   const html = weekView([{ date: '2026-12-21', units: [unit({ title: '<img src=x>', time: '<b>1</b>', lines: ['<i>x</i>'], link: { href: '#session/"x', text: 'Garmin' } })] }]);
   assert.doesNotMatch(html, /<img|<b>|<i>|"x"/);
+});
+
+test('lista planu: data raz na dzień, wybrana jednostka oznaczona, odwołana bez czasu', () => {
+  const html = planListView([
+    { date: '2026-12-21', today: true, units: [unit({ selected: true }), unit({ title: 'Siła', status: 'cancelled' })] },
+    { date: '2026-12-22', units: [unit({ status: 'rest', title: 'Odpoczynek', time: '0–25 min', lines: ['RPE ≤ 2'] })] },
+    { date: '2026-12-23', units: [], message: 'Brak ustalonego planu' },
+  ]);
+  assert.equal(html.match(/class="plan-date"/g).length, 3);
+  assert.equal(html.match(/class="plan-row /g).length, 3);
+  assert.equal(html.match(/aria-current="true"/g).length, 1);
+  assert.match(html, /<small>Zaplanowano · 45 min<\/small>[^]*<small>Odwołano<\/small>[^]*<small>0–25 min · RPE ≤ 2<\/small>[^]*Brak ustalonego planu/);
+  assert.doesNotMatch(planListView([{ date: '2026-12-21', units: [unit({ title: '<img src=x>' })] }]), /<img/);
+});
+
+test('podsumowanie planu pomija zera, ale zawsze pokazuje nieustaloną realizację', () => {
+  const totals = { planned: 5, completed: 3, partial: 1, pending: 0, unconfirmed: 1, uncertain: 0, restDays: 2 };
+  assert.deepEqual(planTotalsText(totals).map(([, text]) => text), ['5 zaplanowanych', '3 w całości', '1 częściowo', '1 bez potwierdzenia', '2 dni odpoczynku']);
+  assert.deepEqual(planTotalsText({ ...totals, planned: 1, completed: 0, partial: 0, unconfirmed: 0, uncertain: 1, restDays: 0 }).map(([, text]) => text), ['1 zaplanowany', '1 z nieustaloną realizacją']);
+  assert.deepEqual(planTotalsText({ planned: 0, completed: 0, partial: 0, pending: 0, unconfirmed: 0, uncertain: 0, restDays: 0 }).map(([, text]) => text), ['Brak zaplanowanych treningów']);
 });

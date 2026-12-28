@@ -44,6 +44,7 @@ const countForms = {
   set: ['seria', 'serie', 'serii'],
   recordedSet: ['zapisana seria', 'zapisane serie', 'zapisanych serii'],
   day: ['dzień', 'dni', 'dni'],
+  planned: ['zaplanowany', 'zaplanowane', 'zaplanowanych'],
   lap: ['okrążenie', 'okrążenia', 'okrążeń'],
   entry: ['wpis', 'wpisy', 'wpisów'],
   record: ['rekord', 'rekordy', 'rekordów'],
