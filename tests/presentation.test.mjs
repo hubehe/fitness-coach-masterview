@@ -5,19 +5,18 @@ import {
   activityStatusLabel, countedUnit, formatCount, formatDuration, formatSegmentDuration, hrvStatusLabel, sessionStatusLabel,
 } from '../assets/v3-format.js';
 
-test('czas treningu i podsumowania ma polskie jednostki, także na progach', () => {
+test('czas wykonanego treningu ma zapis MM:SS, a od godziny HH:MM:SS', () => {
   for (const [seconds, expected] of [
-    [0, '0 s'], [45, '45 s'], [59, '59 s'], [60, '1 min'], [61, '1 min 1 s'],
-    [300, '5 min'], [2550, '42 min 30 s'], [3599, '59 min 59 s'], [3600, '1 h'],
-    [3601, '1 h 1 s'], [6900, '1 h 55 min'], [29600, '8 h 13 min 20 s'],
-    [90005, '25 h 5 s'], ['300', '5 min'],
+    [0, '00:00'], [45, '00:45'], [59, '00:59'], [60, '01:00'], [303, '05:03'], [802.062, '13:22'], [1860, '31:00'], [1974, '32:54'],
+    [59.4, '00:59'], [59.6, '01:00'], [3599, '59:59'], [3599.4, '59:59'], [3599.6, '01:00:00'], [3600, '01:00:00'], [3601, '01:00:01'],
+    [3722.721, '01:02:03'], [4221, '01:10:21'], [29600, '08:13:20'], [86400, '24:00:00'], [90005, '25:00:05'], [360000, '100:00:00'], ['300', '05:00'],
   ]) assert.equal(formatDuration(seconds), expected);
 });
 
 test('brak czasu i jawne zero pozostają rozróżnialne dla treningu i odcinka', () => {
-  for (const format of [formatDuration, formatSegmentDuration]) {
-    for (const value of [null, undefined, '', NaN, Infinity, -1]) assert.equal(format(value), '—');
-    assert.equal(format(0), '0 s');
+  for (const [format, zero] of [[formatDuration, '00:00'], [formatSegmentDuration, '0 s']]) {
+    for (const value of [null, undefined, '', 'abc', NaN, Infinity, -1, -0.4]) assert.equal(format(value), '—');
+    assert.equal(format(0), zero);
   }
   assert.equal(formatCount(null, 'session'), '—');
   assert.equal(formatCount(0, 'session'), '0 sesji');

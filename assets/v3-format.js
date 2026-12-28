@@ -15,11 +15,15 @@ function durationParts(seconds, fraction) {
   return parts.join(' ');
 }
 
+// Czas wykonanego treningu: MM:SS, a od godziny HH:MM:SS. Zaokrąglenie przed wyborem zapisu, więc 3599,6 s to 01:00:00.
 export function formatDuration(value) {
   const seconds = num(value);
-  return seconds === null || seconds < 0 ? missing : durationParts(Math.round(seconds));
+  if (seconds === null || seconds < 0) return missing;
+  const total = Math.round(seconds), hours = Math.floor(total / 3600);
+  return [...(hours ? [hours] : []), Math.floor(total / 60) % 60, total % 60].map(part => String(part).padStart(2, '0')).join(':');
 }
 
+// Serie i krótkie odcinki zachowują dokładność pomiaru, z ułamkami sekundy.
 export function formatSegmentDuration(value) {
   const seconds = num(value);
   if (seconds === null || seconds < 0) return missing;

@@ -16,7 +16,7 @@ const differences = result => Object.fromEntries(result.map(row => [row.name, ro
 test('różnice B − A zgadzają się z pokazanymi pomiarami całego treningu', () => {
   const result = comparePair(...pair({}, { distance_m: 7200, average_hr_bpm: 141, max_hr_bpm: 155, training_load: 58.5 }));
   assert.deepEqual(by(result, 'distance').values.map(value => value.text), ['7,00 km', '7,20 km']);
-  assert.deepEqual(differences(result), { duration: '0 s', distance: '+0,20 km', pace: '−10 s/km', hr: '+1 bpm', maxHr: '0 bpm', load: '−1,5', rpe: '0,0' });
+  assert.deepEqual(differences(result), { duration: '00:00', distance: '+0,20 km', pace: '−10 s/km', hr: '+1 bpm', maxHr: '0 bpm', load: '−1,5', rpe: '0,0' });
   // 5:42,86 → 5:43 i 5:33,33 → 5:33, więc różnica to 10 s, a nie zaokrąglone 9,5.
   assert.deepEqual(by(result, 'pace').values.map(value => value.text), ['5:43/km', '5:33/km']);
 });
@@ -26,7 +26,7 @@ test('brak pomiaru nie jest zerem, a zero pozostaje wynikiem', () => {
   assert.deepEqual([by(result, 'hr').values[0].text, by(result, 'hr').values[1].text, by(result, 'hr').difference], ['—', '140 bpm', null]);
   assert.deepEqual([by(result, 'distance').values[0].text, by(result, 'distance').difference], ['0,00 km', '+7,00 km']);
   assert.deepEqual(by(result, 'pace').values.map(value => value.text), ['—', '—']);
-  assert.equal(by(result, 'duration').difference, '−40 min');
+  assert.equal(by(result, 'duration').difference, '−40:00');
 });
 
 test('dystans z raportu nie tworzy tempa z czasem Garmin ani różnicy z pomiarem', () => {
@@ -34,7 +34,7 @@ test('dystans z raportu nie tworzy tempa z czasem Garmin ani różnicy z pomiare
   assert.deepEqual(by(result, 'distance').values, [{ text: '6,90 km', source: 'Z raportu, zakres niepewny' }, { text: '7,00 km', source: 'Cały zapis' }]);
   assert.deepEqual([by(result, 'distance').difference, by(result, 'distance').reason], [null, 'zakres niepewny']);
   assert.equal(by(result, 'pace').values[0].text, '—');
-  assert.equal(by(result, 'duration').difference, '0 s');
+  assert.equal(by(result, 'duration').difference, '00:00');
 });
 
 test('niepełny zapis i wspólny raport zachowują wartości bez różnicy', () => {
@@ -54,7 +54,7 @@ const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 test('dwa raporty bez Garmin pokazują oba wyniki, ale bez różnicy czasu, dystansu i tempa', () => {
   const rows = reportsOnly([{ duration_seconds: 1800, distance_m: 5000 }, { duration_seconds: 2700, distance_m: 7000 }], { user_notes: 'Część główna 30 min.' });
   const result = comparePair(...rows);
-  assert.deepEqual(['duration', 'distance', 'pace'].map(name => by(result, name).values.map(value => value.text)), [['30 min', '45 min'], ['5,00 km', '7,00 km'], ['6:00/km', '6:26/km']]);
+  assert.deepEqual(['duration', 'distance', 'pace'].map(name => by(result, name).values.map(value => value.text)), [['30:00', '45:00'], ['5,00 km', '7,00 km'], ['6:00/km', '6:26/km']]);
   for (const name of ['duration', 'distance', 'pace']) {
     assert.deepEqual([by(result, name).difference, by(result, name).reason], [null, 'zakres niepewny']);
     assert.ok(by(result, name).values.every(value => value.source === 'Z raportu, zakres niepewny'));
@@ -62,7 +62,7 @@ test('dwa raporty bez Garmin pokazują oba wyniki, ale bez różnicy czasu, dyst
   assert.equal(by(result, 'rpe').difference, '0,0');
   const view = text(runPairView(rows, { picks: [null, null], mode: 'whole' }));
   assert.match(view, /Zakres raportu jest niepotwierdzony/);
-  assert.doesNotMatch(view, /\+15 min|\+2,00 km|\+26 s|Wartości całego treningu/);
+  assert.doesNotMatch(view, /\+15:00|\+2,00 km|\+26 s|Wartości całego treningu/);
 });
 
 test('jednakowe raporty też nie dają różnicy, bo zgodność liczb nie potwierdza zakresu', () => {
@@ -72,16 +72,16 @@ test('jednakowe raporty też nie dają różnicy, bo zgodność liczb nie potwie
 
 test('raport bez czasu albo dystansu zostawia brak pomiaru i informację przy drugiej wartości', () => {
   const rows = reportsOnly([{ duration_seconds: 1800 }, { distance_m: 7000 }]), result = comparePair(...rows);
-  assert.deepEqual(['duration', 'distance', 'pace'].map(name => by(result, name).values.map(value => value.text)), [['30 min', '—'], ['—', '7,00 km'], ['—', '—']]);
+  assert.deepEqual(['duration', 'distance', 'pace'].map(name => by(result, name).values.map(value => value.text)), [['30:00', '—'], ['—', '7,00 km'], ['—', '—']]);
   assert.deepEqual(by(result, 'duration').values[1], { text: '—', source: '' });
-  assert.match(text(runPairView(rows, { picks: [null, null], mode: 'whole' })), /Zakres raportu jest niepotwierdzony.*30 min Z raportu, zakres niepewny /);
+  assert.match(text(runPairView(rows, { picks: [null, null], mode: 'whole' })), /Zakres raportu jest niepotwierdzony.*30:00 Z raportu, zakres niepewny /);
   assert.doesNotMatch(runPairView(reportsOnly([]), { picks: [null, null], mode: 'whole' }), /niepotwierdzony|niepewny/);
 });
 
 test('raport uzupełniający niepełny zapis Garmin nie staje się wynikiem całości', () => {
   const rows = pair({ segments: [{ duration_s: 1200, distance_m: 3500 }], segments_expected: 2 }, {}, { runs: [{ session_id: 'r1', duration_seconds: 1800, distance_m: 5000 }] });
   const result = comparePair(...rows);
-  assert.deepEqual(by(result, 'duration').values, [{ text: '30 min', source: 'Z raportu, zakres niepewny' }, { text: '40 min', source: 'Cały zapis' }]);
+  assert.deepEqual(by(result, 'duration').values, [{ text: '30:00', source: 'Z raportu, zakres niepewny' }, { text: '40:00', source: 'Cały zapis' }]);
   assert.deepEqual(['duration', 'distance', 'pace', 'hr'].map(name => by(result, name).reason), ['zakres niepewny', 'zakres niepewny', 'zakres niepewny', 'niepełny zapis']);
   assert.match(text(runPairView(rows, { picks: [null, null], mode: 'whole' })), /Zakres raportu jest niepotwierdzony.*nie ma wszystkich części/);
 });
@@ -90,7 +90,7 @@ test('wspólny raport kilku zapisów: raportowany dystans bez potwierdzonego zak
   const rows = load([activity(1, '10', { session_id: 'r1', distance_m: null }), activity(3, '10', { session_id: 'r1' }), activity(2, '20')], [report(1, '10'), report(2, '20')], { runs: [{ session_id: 'r1', distance_m: 9000 }] });
   const result = comparePair(rows.find(row => row.key === 'g:1'), rows.find(row => row.key === 'g:2'));
   assert.deepEqual([by(result, 'distance').values[0].source, by(result, 'distance').difference, by(result, 'rpe').reason], ['Z raportu, zakres niepewny', null, 'wspólny raport']);
-  assert.equal(by(result, 'duration').difference, '0 s');
+  assert.equal(by(result, 'duration').difference, '00:00');
 });
 
 test('pełne zapisy Garmin nie mają ostrzeżenia o zakresie, także gdy raport podaje inne liczby', () => {

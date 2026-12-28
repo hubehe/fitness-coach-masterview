@@ -24,7 +24,7 @@ test('domyślnie są dwa ostatnie zakończone tygodnie, a wybór nigdy nie daje 
 test('4 i 6 sesji to różnica dwóch sesji, a sumy są takie jak na wykresie', () => {
   const list = weeks([...many(7, 4), ...many(14, 6, 'strength')]), pair = weekPair(list);
   assert.deepEqual(difference(pair, total, 'count'), { value: 2, text: '+2' });
-  assert.equal(difference({ a: pair.b, b: pair.a }, total, 'duration').text, '−2 h');
+  assert.equal(difference({ a: pair.b, b: pair.a }, total, 'duration').text, '−02:00:00');
   assert.equal(difference({ a: pair.a, b: pair.a }, total, 'load').text, 'bez różnicy');
   const view = text(pairView(list, {}, 'count'));
   for (const metric of ['count', 'duration', 'load']) {
@@ -53,7 +53,7 @@ test('tydzień w trakcie, pusty lub z lukami nie daje różnicy, tylko dostępne
 test('niepełne pomiary pokazują sumę i zakres, ale bez różnicy', () => {
   const list = weeks([...many(7, 3), ...many(14, 3), row('2026-12-18', 'match', { load: null }), row('2026-12-19', 'speed', { status: 'partial' })]), pair = weekPair(list);
   assert.deepEqual(difference(pair, total, 'load'), { value: null, text: '—', partly: true });
-  assert.equal(difference(pair, total, 'duration').text, '+1 h');
+  assert.equal(difference(pair, total, 'duration').text, '+01:00:00');
   const view = text(pairView(list, {}, 'load'));
   assert.match(view, /Obciążenie Garmin 180,0 180,0 3 z 4 sesji — brak części pomiarów/);
   assert.match(view, /Mecze — — 0 z 1 sesji —/);

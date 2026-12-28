@@ -81,6 +81,7 @@ Podaj też: zmienione pliki, wynik testów, czego nie sprawdzono, znane ogranicz
 - Obserwacja, dowód, działanie: wniosek zawsze z datą i liczbą, na której się opiera.
 - Pokazuj regres tak samo wyraźnie jak postęp.
 - Jedna nazwa na jeden rodzaj pomiaru: „Cały zapis”, „Okrążenie N”, „Próbki biegu”, „Średnie HR”, „Maks. HR”, „RPE serii”, „RPE sesji”, „Obciążenie Garmin”. Tempo podawaj w min/km, a prędkość w km/h. Przy ciężarze podaj sposób liczenia, jeżeli wynika z notatki.
+- Czas wykonanego treningu, jego części i okrążenia zapisuj przez `formatDuration`: `32:54`, a od godziny `01:10:21`. Czas serii, krótkich odcinków i dokładnych porównań okrążeń zostaje w `formatSegmentDuration`. Czas z planu zostaje w brzmieniu trenera, np. „50–65 min”.
 - Gdy aplikacja nie ma danych, pisz, że nie ma ich w APH lub w pobranych danych. Nie pisz, że pomiaru nie wykonano.
 - Bez dekoracyjnych gradientów, nadmiaru kart i wskaźników typu „wynik 0–100” bez jawnej reguły.
 

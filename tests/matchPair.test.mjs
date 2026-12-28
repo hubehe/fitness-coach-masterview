@@ -17,7 +17,7 @@ const value = (result, name, i) => result.rows.find(row => row.name === name).va
 test('kompletne mecze w tej samej roli mają różnice B − A', () => {
   const result = compareMatches(pair({}, { distance_m: 11100, training_load: 210, max_hr_bpm: 178 }));
   assert.deepEqual(result.reasons, []);
-  assert.deepEqual(differences(result), { duration: '0 s', distance: '+0,90 km', hr: '0 bpm', maxHr: '−2 bpm', load: '+30,0', rpe: '0,0' });
+  assert.deepEqual(differences(result), { duration: '00:00', distance: '+0,90 km', hr: '0 bpm', maxHr: '−2 bpm', load: '+30,0', rpe: '0,0' });
 });
 
 test('inna, nieznana lub niejednoznaczna rola zostawia pomiary bez różnic', () => {
@@ -42,7 +42,7 @@ test('zapis bez potwierdzenia wszystkich części nie jest porównywany jako mec
 
 test('brak HR jednej połowy blokuje tylko różnice HR', () => {
   const result = compareMatches(pair({ average_hr_bpm: null, segments: [half(), half({ average_hr_bpm: null, max_hr_bpm: null })] }, { distance_m: 10300 }));
-  assert.deepEqual(differences(result), { duration: '0 s', distance: '+0,10 km', hr: null, maxHr: null, load: '0,0', rpe: '0,0' });
+  assert.deepEqual(differences(result), { duration: '00:00', distance: '+0,10 km', hr: null, maxHr: null, load: '0,0', rpe: '0,0' });
   assert.deepEqual(result.rows.find(row => row.name === 'hr').values[0], { text: '—', notes: ['Połowa 1: 150 bpm', 'Połowa 2: brak'] });
 });
 
@@ -62,7 +62,7 @@ test('dwa zapisy ze wspólnym raportem to jeden mecz z opisanymi zapisami', () =
   assert.equal(matchParts(found[1]).length, 2);
   assert.doesNotMatch(matchParts(found[1])[1], /średnie HR/);
   assert.deepEqual(differences(compareMatches([found[1], found[0]])), none);
-  assert.deepEqual(matchParts(find([activity(1, '10', { segments: [half()] })], [report(1, '10')])[0]), ['Dostępna część: 45 min · 5,10 km · średnie HR 150 bpm · maks. HR 180 bpm · obciążenie Garmin 90,0', 'Brak zapisu jednej części']);
+  assert.deepEqual(matchParts(find([activity(1, '10', { segments: [half()] })], [report(1, '10')])[0]), ['Dostępna część: 45:00 · 5,10 km · średnie HR 150 bpm · maks. HR 180 bpm · obciążenie Garmin 90,0', 'Brak zapisu jednej części']);
 });
 
 test('domyślna para to ostatni mecz i poprzedni w tej samej roli, a ukryty wybór nie jest podmieniany', () => {
