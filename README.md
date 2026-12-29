@@ -44,7 +44,7 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 | Plan | lista tygodnia lub 7 dni i szczegóły jednostki zależne od statusu, także możliwy zapis Garmina „Do sprawdzenia” | plan, sesje |
 | Dziennik | wyszukiwanie, filtry, historia sesji i dodawanie treningu bez zegarka | aktywności, raporty |
 | Postępy → Siła i moc | ćwiczenia, serie, porównanie ciężaru | serie, raporty |
-| Postępy → Bieganie | cztery analizy według rodzaju treningu (Regeneracja, Baza tlenowa, Tempo, Interwały) liczone z potwierdzonej części głównej i porównanie dwóch treningów | aktywności, podsumowania FIT |
+| Postępy → Bieganie | cztery analizy według rodzaju treningu (Regeneracja, Baza tlenowa, Tempo, Interwały) liczone z potwierdzonej części głównej i porównanie dwóch treningów | aktywności, podsumowania FIT, potwierdzone zakresy (`main_parts`), zapis FIT pokazanego treningu |
 | Postępy → Szybkość | sprinty i technika | aktywności, FIT |
 | Postępy → Regeneracja | sen, HRV, tętno spoczynkowe | dane dzienne |
 | Postępy → Analityka | tydzień do tygodnia, porównanie dwóch tygodni, objętość z 28 dni, stan źródeł | aktywności, raporty |
@@ -95,6 +95,7 @@ Zgody właściciela wymagają między innymi: scalenie do `main`, każda zmiana 
 **Potwierdzone w kodzie**
 
 - Starszą historię dobierają Dziennik, Siła i moc, Analityka, Bieganie, Szybkość i Sędzia, o ile serwer to umożliwia (`capabilities.history`). Produkcyjny serwer jeszcze tego nie robi, a wdrożenie jest osobnym krokiem. Starsza historia zawiera sesje, ale nie podsumowania FIT, więc starszy bieg może być na liście i nie mieć punktu na wykresie tempa. Bez tego mechanizmu aplikacja ostrzega przy 300 aktywnościach, 150 raportach, 1000 seriach, 90 rekordach dziennych i 20 podsumowaniach biegów. Mniejsza liczba nie dowodzi pełnej historii.
+- Postępy biegowe liczą tylko potwierdzoną część główną. Bez pola `main_parts` (propozycja backendu, jeszcze niewdrożona) wykres mają tylko spokojne biegi zgodne z okrążeniem. Regeneracja, Tempo i Interwały pokazują wtedy historię z przyczyną pominięcia. Nowy serwer mierzy zakresy w 20 najnowszych biegach, a starszy bieg ma przyczynę „poza limitem”.
 - Raport można dodać tylko do istniejącej sesji lub aktywności Garmin i dopiero po wdrożeniu nowej wersji funkcji (`capabilities.reports`). Wcześniej aplikacja mówi, że zapis nie jest włączony. Poprawianie wymaga `capabilities.corrections`. Każda wersja zostaje w historii zmian.
 - Na stałe wpisane są między innymi: progi kwalifikowania próbek FIT, okno 14 dni dla bólu i protokoły testów sędziowskich.
 - Różne nazwy tego samego ćwiczenia mogą dzielić jego historię.

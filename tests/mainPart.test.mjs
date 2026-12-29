@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
-import { briefSource, environmentOf, lapRoles, mainPart, partGaps, partReasons, provenance, trendCoverage } from '../assets/v3-main-part.js';
+import { briefSource, environmentOf, lapRoles, mainPart, partGaps, partReasons, provenance, summaryLimit, trendCoverage, unsortedRuns } from '../assets/v3-main-part.js';
+import { comparePair } from '../assets/v3-run-pair.js';
 import { coverageText, firstToLast, historyTable, segmentCharts, partMetrics, segmentsTable, summaryMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
 import { sameShape, shapeGroups } from '../assets/v3-run-structure.js';
 import { hrCurve, hrLines, phasesTable, phaseSummary, repetitions, repetitionsTable, repetitionView } from '../assets/v3-run-intervals.js';
@@ -68,7 +69,7 @@ test('każda sesja jest liczona raz i żadna nie znika z historii', () => {
   const table = historyTable(mixed.rows, mixed.meta, { link: r => r.key });
   for (const key of ['g:1', 'g:2', 'g:3', 'g:4']) assert(table.includes(key));
   assert.match(table, /Poza trendem: część główna bez potwierdzenia/);
-  assert.match(coverageText(mixed.rows, mixed.meta), /2 z 4[\s\S]*część główna bez potwierdzenia \(1\), brak podsumowania FIT \(1\)/);
+  assert.match(coverageText(mixed.rows, mixed.meta), /2 z 4<[\s\S]*Poza trendem: 2\.[\s\S]*część główna bez potwierdzenia \(1\)<[\s\S]*brak podsumowania FIT \(1\)</);
   assert.equal(coverageText([], mixed.meta), '');
 });
 
@@ -256,4 +257,28 @@ test('krzywa tętna to próbki części głównej, a brak pomiaru przerywa lini�
   const part = parts([segment(1, 15, 158, 80, { start: 5000, end: 20000 }), { role: 'rest', ...segment(2, 20, 160, 40, { start: 20000, end: 40000 }) }]);
   assert.match(hrCurve(part, { records: [at(6, 150), at(7, 151)] }), /<polyline/);
   assert.match(hrCurve(part, { records: [at(6, null)] }), /nie ma pomiarów tętna/);
+});
+
+test('spokojny bieg starszy niż pełna lista podsumowań ma przyczynę „limit”, a nowszy nie', () => {
+  const run = (date, more) => ({ kind: 'easy', date, a: { garmin_activity_id: date }, fit: true, ...more });
+  const meta = count => ({ fit: [], summaries: Array.from({ length: count }, (_, id) => ({ id })) });
+  const rows = [run('2026-12-20', { summary: {} }), run('2026-10-02', { summary: {} }), run('2026-09-01')];
+  assert.equal(summaryLimit(rows, meta(20)), '2026-10-02');
+  assert.equal(summaryLimit(rows, meta(19)), null);
+  const full = { ...meta(20), summaryFrom: '2026-10-02' };
+  assert.deepEqual([mainPart(run('2026-09-01'), full).reason, mainPart(run('2026-12-28'), full).reason, mainPart(run('2026-09-01'), meta(19)).reason], ['limit', 'noSummary', 'noSummary']);
+});
+
+test('bieg bez rodzaju jest policzony osobno, a inne aktywności nie', () => {
+  const rows = [['unknown', 'running'], ['easy', 'running'], ['unknown', 'cycling'], ['unknown', null]].map(([kind, type]) => ({ kind, a: type && { activity_type: type } }));
+  assert.deepEqual(unsortedRuns(rows), [rows[0]]);
+});
+
+test('historia, podsumowanie i porównanie pokazują te same liczby części głównej', () => {
+  const { row, part } = scoped({ measured: { ...measured, seconds: 1201.6, distance: 3333.4, hr: 141.5 } }, { a: {}, environment: 'outdoor' });
+  const shown = [part.values.seconds, part.values.distance, part.values.pace, part.values.hr].map(x => x.value);
+  const run = { ...row, key: 'a', name: 'Bieg', date: '2026-12-20', rpe: 3 }, table = historyTable([run], {}, { link: () => '' }), metrics = partMetrics(part);
+  for (const [, value] of metrics.filter(([name]) => name !== 'Kadencja' && name !== 'Maks. HR')) assert.ok(table.includes(value), `${value} w historii`);
+  assert.ok(shown.every(value => value !== null));
+  assert.ok(comparePair(run, { ...run, key: 'b' }, 'main', {}));
 });
