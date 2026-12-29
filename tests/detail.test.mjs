@@ -12,7 +12,7 @@ test('trening siłowy zaczyna się od serii, także gdy ich nie zapisano', () =>
 });
 
 test('bieg zaczyna się od wybranego okrążenia, a bez niego od całego zapisu', () => {
-  assert.deepEqual(detailSections(row('endurance', { summary: { lap: { index: 1 } } })), ['lap', 'record', 'fit', 'report']);
+  assert.deepEqual(detailSections(row('endurance', { summary: { lap: { index: 1 } } })), ['main', 'record', 'fit', 'report']);
   assert.deepEqual(detailSections(row('endurance', { summary: {} })), ['record', 'fit', 'report']);
 });
 

@@ -42,6 +42,7 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
   const sets=new Map();for(const x of data.sets||[]){const k=String(x.session_id);if(!sets.has(k))sets.set(k,[]);sets.get(k).push(x);}
   const fits=new Set((meta.fit||[]).map(x=>String(x.garmin_activity_id)));
   const summaries=new Map((meta.summaries||[]).map(x=>[String(x.id),x]));
+  const mainParts=new Map((meta.main_parts||[]).map(x=>[String(x.session_id),x]));
   const byGarmin=new Map((data.sessions||[]).filter(s=>s.garmin_activity_id!=null).map(s=>[String(s.garmin_activity_id),s]));
   const byId=new Map((data.sessions||[]).map(s=>[String(s.id),s]));
   const used=new Set();
@@ -60,8 +61,10 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
     else if(s?.session_type==="mobility")kind="mobility";
     else if(s?.session_type==="recovery")kind="recovery";else kind="unknown";
    }
+   // Zakres części głównej dotyczy jednego zapisu. Druga aktywność ze wspólnym raportem go nie dostaje.
+   const main=s?mainParts.get(String(s.id)):null, own=a?(a.segments?.length?a.segments:[a]).map(x=>String(x.garmin_activity_id)):[];
    const display=types[kind]||types.unknown, fitIds=a?(a.segments?.length?a.segments:[a]).map(x=>String(x.garmin_activity_id)).filter(id=>fits.has(id)):[];
-   return {key,kind,name:display[0],group:display[1],a,s,r,sharedReport:Boolean(a&&shares.get(s)>1),fit:fitIds.length>0,fitIds,summary:a?summaries.get(String(a.garmin_activity_id)):null,sets:s?(sets.get(String(s.id))||[]):[],date:s?.session_date||local(a?.started_at_utc),status:s?.status||"completed",source:a?(s?s.source==="manual"?"Garmin + zapis ręczny":"Garmin + raport":"Garmin"):s.source==="manual"?"Dodany ręcznie":"Raport",rpe:num(s?.session_rpe),duration:num(a?.duration_s??r?.duration_seconds),distance:num(a?.distance_m??r?.distance_m),load:num(a?.training_load),classification:labels[key]?"użytkownik":md?.kind&&md.kind!=="unknown"?"raport / typ":"typ podstawowy"};
+   return {key,kind,name:display[0],group:display[1],a,s,r,sharedReport:Boolean(a&&shares.get(s)>1),fit:fitIds.length>0,fitIds,summary:a?summaries.get(String(a.garmin_activity_id)):null,main:main&&(main.activity_id===null?!(shares.get(s)>1):own.includes(String(main.activity_id)))?main:null,sets:s?(sets.get(String(s.id))||[]):[],date:s?.session_date||local(a?.started_at_utc),status:s?.status||"completed",source:a?(s?s.source==="manual"?"Garmin + zapis ręczny":"Garmin + raport":"Garmin"):s.source==="manual"?"Dodany ręcznie":"Raport",rpe:num(s?.session_rpe),duration:num(a?.duration_s??r?.duration_seconds),distance:num(a?.distance_m??r?.distance_m),load:num(a?.training_load),classification:labels[key]?"użytkownik":md?.kind&&md.kind!=="unknown"?"raport / typ":"typ podstawowy"};
   }
   const out=[];
   for(const a of data.activities||[]){const s=reportOf(a);if(s)used.add(String(s.id));out.push(build(wholeActivity(a),s));}

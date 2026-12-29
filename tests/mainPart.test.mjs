@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
 import { briefSource, environmentOf, mainPart, partReasons, provenance, trendCoverage } from '../assets/v3-main-part.js';
-import { coverageText, historyTable, trendPoints } from '../assets/v3-run-view.js';
+import { coverageText, historyTable, partMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
 
 const lap = { index: 1, seconds: 1800, distance: 5500, hr: 141, cadence: 168 };
 const activity = (id, day, extra = {}) => ({ garmin_activity_id: id, activity_name: 'Bieg', activity_type: 'running', started_at_utc: `2026-12-${day}T06:00:00Z`, duration_s: 2640, distance_m: 7400, average_hr_bpm: 132, ...extra });
@@ -20,7 +20,7 @@ test('potwierdzone okrążenie daje wartości części głównej, a nie całego 
   assert.equal(Math.round(part.values.pace.value), 327);
   assert.deepEqual([part.values.pace.origin, part.values.distance.origin, part.values.hr.origin], ['computed', 'measured', 'measured']);
   assert.equal(briefSource(part), 'Garmin');
-  assert.equal(provenance(part), 'Tempo: wyliczone (czas i dystans Garmin) · HR: zmierzone (Garmin)');
+  assert.equal(provenance(part), 'Dystans: zmierzone (Garmin) · Tempo: wyliczone (czas i dystans Garmin) · HR: zmierzone (Garmin)');
 });
 
 test('kandydat i zapis z jednym okrążeniem pozostają poza trendem', () => {
@@ -73,4 +73,62 @@ test('trend ma tylko potwierdzone części główne z pochodzeniem punktu', () =
   const points = trendPoints(mixed.rows, mixed.meta, { metric: 'hr', href: r => `#${r.key}` });
   assert.deepEqual(points.map(p => [p.key, p.y, p.href]), [['g:1', 141, '#g:1'], ['g:3', null, '#g:3']]);
   assert.match(points[1].source, /^Okrążenie 2 · Tempo: szacunek zegarka · HR: brak pomiaru$/);
+});
+
+// Zakres i korekty z raportu. Zegarek: 40 min, 4,5 km, HR 140 w okrążeniu 2.
+const measured = { seconds: 2400, distance: 4500, hr: 140, maxHr: 150, cadence: 166, hrSeconds: 2400, gap: 0, invalid: false };
+const scoped = (segment, { corrections = {}, a = { activity_type: 'treadmill_running' }, activities, ...main } = {}) => {
+  const session = { id: 's1', session_date: '2026-12-20', session_type: 'running', status: 'completed', garmin_activity_id: main.activity_id === null ? null : 1 };
+  const scope = { session_id: 's1', activity_id: '1', confirmed: true, environment: 'treadmill', unmeasured: null, corrections, segments: [{ role: 'work', lap: 1, measured, ...segment }], ...main };
+  const { rows, meta } = build(activities ?? (main.activity_id === null ? [] : [activity(1, 20, a)]), [], { sessions: [session], main_parts: [scope], kinds: {} });
+  return { row: rows[0], rows, meta, part: mainPart(rows[0], meta) };
+};
+const numbers = ({ values }) => ['seconds', 'distance', 'pace', 'hr'].map(key => values[key].value === null ? null : Math.round(values[key].value));
+
+test('9 km/h z bieżni przez 40 min: tempo i dystans z raportu, tętno z FIT', () => {
+  const { part, rows, meta } = scoped({ speed_kmh: 9 });
+  assert.deepEqual([part.status, ...numbers(part)], ['confirmed', 2400, 6000, 400, 140]);
+  assert.deepEqual(['seconds', 'distance', 'pace', 'hr'].map(key => part.values[key].origin), ['measured', 'estimated', 'reported', 'measured']);
+  assert.deepEqual(partMetrics(part), [['Czas', '40:00', ''], ['Dystans', '6,00', 'km'], ['Tempo', '6:40/km', ''], ['Średnie HR', '140', 'bpm']]);
+  assert.match(watchNote(part), /Zegarek zapisał: 4,50 km, 8:53\/km\./);
+  assert.equal(measured.distance, 4500);
+  // Szczegóły, tabela i wykres mają to samo tempo tego samego zakresu.
+  assert.match(historyTable(rows, meta, { link: r => r.key }), /6:40\/km[\s\S]*Tempo: raport · HR: Garmin/);
+  assert.equal(trendPoints(rows, meta, { metric: 'pace', href: r => r.key })[0].y, 400);
+});
+
+test('korekta jednego parametru nie zmienia pozostałych', () => {
+  const watch = scoped({}, { a: {}, environment: 'outdoor' }).part;
+  assert.deepEqual([numbers(watch), watch.original], [[2400, 4500, 533, 140], null]);
+  assert.deepEqual(numbers(scoped({ distance_m: 6000 }).part), [2400, 6000, 400, 140]);
+  assert.deepEqual(numbers(scoped({ pace_s_per_km: 400 }).part), [2400, 6000, 400, 140]);
+  const heart = scoped({}, { corrections: { hr_bpm: 135 } }).part;
+  assert.deepEqual([numbers(heart), heart.values.hr.origin, heart.values.pace.origin], [[2400, 4500, 533, 135], 'reported', 'estimated']);
+  assert.match(watchNote(heart), /Zegarek zapisał: 140 bpm/);
+  assert.deepEqual(numbers(scoped({ speed_kmh: 9, measured: { ...measured, hr: null } }).part), [2400, 6000, 400, null]);
+});
+
+test('sprzeczne, niepotwierdzone i niezmierzone zakresy nie dają trendu', () => {
+  assert.equal(scoped({ speed_kmh: 9, distance_m: 5000 }).part.reason, 'conflict');
+  assert.equal(scoped({ speed_kmh: 9 }, { corrections: { distance_m: 6000 } }).part.reason, 'conflict');
+  assert.deepEqual([scoped({}, { confirmed: false }).part.status, scoped({}, { confirmed: false }).part.reason], ['candidate', 'proposal']);
+  for (const [unmeasured, reason] of [['no_fit', 'noFile'], ['limit', 'limit'], ['error', 'summaryError']]) assert.equal(scoped({ measured: null }, { unmeasured }).part.reason, reason);
+  assert.equal(scoped({ measured: null }).part.reason, 'mismatch');
+  // Podejrzany zapis prędkości nie daje tempa, ale korekta z raportu nadal tak.
+  assert.deepEqual(numbers(scoped({ measured: { ...measured, invalid: true } }).part), [2400, null, null, 140]);
+  assert.deepEqual(numbers(scoped({ speed_kmh: 9, measured: { ...measured, invalid: true } }).part), [2400, 6000, 400, 140]);
+});
+
+test('bieg bez zegarka z potwierdzonym zakresem ma tempo, a tętna nie', () => {
+  const { part } = scoped({ lap: undefined, seconds: 2400, distance_m: 6000, measured: null }, { activity_id: null, unmeasured: 'no_activity', environment: null });
+  assert.deepEqual([part.status, part.environment, ...numbers(part)], ['confirmed', 'unknown', 2400, 6000, 400, null]);
+  assert.deepEqual([part.values.seconds.origin, part.values.pace.origin], ['reported', 'computed']);
+});
+
+test('dawny raport z bieżni nie jest zgadywany, a zakres nie przechodzi na drugą aktywność', () => {
+  const { rows, meta } = build([activity(1, 20, { activity_type: 'treadmill_running' })], [summary(1, { quality: 'candidate' })], { sessions: [{ id: 's1', session_date: '2026-12-20', session_type: 'running', status: 'completed', garmin_activity_id: 1 }] });
+  rows[0].r = { distance_m: 6000, duration_seconds: 1800 };
+  assert.equal(mainPart(rows[0], meta).reason, 'treadmillReport');
+  const shared = scoped({}, { activities: [activity(1, 20), activity(2, 20, { session_id: 's1' })] });
+  assert.deepEqual(shared.rows.map(row => [row.key, Boolean(row.main)]).sort(), [['g:1', true], ['g:2', false]]);
 });

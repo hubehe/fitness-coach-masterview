@@ -58,6 +58,7 @@ To jedyne zapisy wykonywane przez aplikację. Raport nie tworzy ani nie zmienia 
 | `classifications` | klucz `g:<aktywność>` lub `s:<raport>` → rodzaj sesji | wszystkie widoki |
 | `fit` | `garmin_activity_id` | informacja, że plik FIT istnieje |
 | `summaries` | `id`, `quality`, `lap` (`index`, `seconds`, `distance`, `hr`, `cadence`), `timeInRange` (`below`, `inside`, `valid`) | Bieganie, Dziś |
+| `main_parts` | `session_id`, `activity_id`, `confirmed`, `environment`, `segments` (`role`, `lap` albo `from` i `to`, korekty, `measured`), `corrections`, `unmeasured`; brak pola to starszy serwer | Bieganie, Dziennik, szczegóły biegu |
 | `plan` | `plan_date`, `slot`, `status`, `kind`, `title`, `duration_label`, `location`, `intensity`, `instructions`, `linked_session_id`, `updated_at` | Dziś, Plan, tryby treningowe |
 
 API zwraca `max_hr_bpm` i `match_role` (potwierdzone w kodzie funkcji). Pusta wartość oznacza, że nie ma jej w bazie.
