@@ -1,6 +1,8 @@
 import { esc, fmt, num, pace } from './v3-model.js';
 import { formatDuration, sessionStatusLabel } from './v3-format.js';
 import { rpeText } from './v3-run-progress.js';
+import { columnChart } from './v3-chart.js';
+import { alike } from './v3-run-structure.js';
 import { briefSource, environments, mainPart, partGaps, partReasons, trendCoverage } from './v3-main-part.js';
 
 const km = value => `${fmt(value / 1000, 2)} km`, bpm = value => `${fmt(value)} bpm`;
@@ -15,10 +17,35 @@ export function segmentsTable({ segments, rest, correctedWhole }) {
   if (!(segments?.length > 1)) return '';
   let work = 0;
   const rows = segments.map(({ role, name, values, incline_pct: incline }) => `<tr${role === 'rest' ? ' class="rest"' : ''}><th scope="row">${role === 'work' ? `Odcinek ${++work}` : 'Przerwa'}<small>${esc(name)}${num(incline) === null ? '' : `, nachylenie ${fmt(incline, 1)}%`}</small></th>${
-    cell('Czas', esc(shown(values.seconds, formatDuration)))}${cell('Dystans', esc(shown(values.distance, km)))}${cell('Tempo', esc(shown(values.pace, pace)))}${cell('Średnie HR', esc(shown(values.hr, bpm)))}</tr>`);
-  return `<table class="table run-table segment-table"><thead><tr>${['Odcinek', 'Czas', 'Dystans', 'Tempo', 'Średnie HR'].map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>${
+    cell('Czas', esc(shown(values.seconds, formatDuration)))}${cell('Dystans', esc(shown(values.distance, km)))}${cell('Tempo', esc(shown(values.pace, pace)))}${cell('Średnie HR', esc(shown(values.hr, bpm)))}${cell('Maks. HR', esc(shown(values.maxHr, bpm)))}</tr>`);
+  return `<table class="table run-table segment-table"><thead><tr>${['Odcinek', 'Czas', 'Dystans', 'Tempo', 'Średnie HR', 'Maks. HR'].map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>${
     rest ? `<p class="small">Przerwy trwały ${esc(shown(rest.seconds, formatDuration))} i nie wchodzą do czasu, dystansu, tempa ani tętna części głównej.</p>` : ''}${
     correctedWhole ? '<p class="small">Korekta z raportu dotyczy całej części głównej. Pojedyncze odcinki mają wartości z zegarka.</p>' : ''}`;
+}
+
+// Tempo i tętno kolejnych odcinków pracy. Przerw na wykresie nie ma, więc numery są numerami odcinków.
+export function segmentCharts({ segments, environment }) {
+  const works = segments?.filter(x => x.role === 'work') ?? [];
+  if (works.length < 2) return '';
+  const chart = (key, title, options) => `<div><h3>${title}</h3>${columnChart(works.map(({ values }, i) => ({ name: `Odcinek ${i + 1}`, mark: i + 1, value: num(values[key].value), reason: 'brak pomiaru' })), { label: `${title} w odcinkach pracy`, axis: 'Numer odcinka', ...options })}</div>`;
+  return `<div class="run-trends segment-charts">${chart('pace', 'Tempo odcinków', { text: pace, unit: 'pace', caption: 'min/km', reverse: true, note: 'Wyżej znaczy szybciej.' })}${
+    chart('hr', 'Średnie HR odcinków', { text: bpm, unit: 'bpm', caption: 'bpm' })}</div>${
+    environment === 'treadmill' && works.some(x => x.values.pace.origin === 'estimated') ? '<p class="small">Tempo na bieżni to szacunek zegarka.</p>' : ''}`;
+}
+
+// Sama różnica liczb między pierwszym a ostatnim odcinkiem, tylko przy tej samej długości i tym samym źródle.
+export function firstToLast({ segments }) {
+  const works = segments?.filter(x => x.role === 'work') ?? [], first = works[0]?.values, last = works.at(-1)?.values;
+  if (works.length < 2) return '';
+  const same = (key, floor) => first[key].value !== null && last[key].value !== null && alike(first[key].value, last[key].value, floor);
+  if (!same('seconds') && !same('distance', 10)) return '<p class="small">Pierwszy i ostatni odcinek mają różną długość, więc nie podajemy różnicy między nimi.</p>';
+  const difference = (key, unit) => {
+    if (first[key].value === null || last[key].value === null || first[key].source !== last[key].source) return null;
+    const value = Math.round(last[key].value) - Math.round(first[key].value);
+    return `${value > 0 ? '+' : value < 0 ? '−' : ''}${fmt(Math.abs(value))} ${unit}`;
+  };
+  const texts = [['Tempo', difference('pace', 's/km')], ['Średnie HR', difference('hr', 'bpm')]].filter(([, text]) => text);
+  return texts.length ? `<p class="first-last"><strong>Ostatni odcinek wobec pierwszego:</strong> ${texts.map(([name, text]) => `${name} ${text}`).join(' · ')}. <span class="small">Plus przy tempie oznacza wolniej. To różnica liczb, a nie ocena.</span></p>` : '';
 }
 
 export const gapNotes = part => partGaps(part).map(text => `<p class="small warn">${esc(text)}</p>`).join('');
@@ -32,9 +59,12 @@ export function watchNote({ values, original }) {
 
 const cell = (label, text) => `<td data-label="${label}">${text}</td>`;
 // Najpierw to, co ważne w danym rodzaju: w Regeneracji czas i tętno, a tempo na końcu, bo nie jest celem.
-const orders = { recovery: ['Czas', 'Średnie HR', 'RPE sesji', 'Tempo', 'Dystans'], easy: ['Tempo', 'Średnie HR', 'Czas', 'RPE sesji', 'Dystans'] };
+const orders = {
+  recovery: ['Czas', 'Średnie HR', 'RPE sesji', 'Tempo', 'Dystans'],
+  easy: ['Tempo', 'Średnie HR', 'Czas', 'RPE sesji', 'Dystans'],
+  tempo: ['Tempo', 'Średnie HR', 'Odcinki', 'Czas pracy', 'Dystans', 'RPE sesji'], intervals: ['Tempo', 'Średnie HR', 'Odcinki', 'Czas pracy', 'Dystans', 'RPE sesji'] };
 export function summaryMetrics(part, rpe, view) {
-  const all = [...partMetrics(part), ['RPE sesji', rpeText(rpe), num(rpe) === null ? '' : '/ 10']];
+  const all = [...partMetrics(part), ['RPE sesji', rpeText(rpe), num(rpe) === null ? '' : '/ 10'], ['Czas pracy', formatDuration(part.values.seconds.value), ''], ['Odcinki', String(part.structure?.works ?? 1), '']];
   return orders[view]?.map(name => all.find(([label]) => label === name)) ?? all;
 }
 
@@ -42,6 +72,8 @@ export function summaryMetrics(part, rpe, view) {
 export const trendCharts = {
   recovery: [['hr', 'Średnie HR', { unit: 'bpm' }], ['minutes', 'Czas części głównej', { unit: 'min' }]],
   easy: [['pace', 'Tempo', { unit: 'pace', reverse: true }], ['hr', 'Średnie HR', { unit: 'bpm' }], ['minutes', 'Czas części głównej', { unit: 'min' }]],
+  tempo: [['pace', 'Tempo', { unit: 'pace', reverse: true }], ['hr', 'Średnie HR', { unit: 'bpm' }]],
+  intervals: [['pace', 'Tempo pracy', { unit: 'pace', reverse: true }], ['hr', 'Średnie HR pracy', { unit: 'bpm' }]],
 };
 
 export const shown = ({ value }, text) => num(value) === null ? '—' : text(value);

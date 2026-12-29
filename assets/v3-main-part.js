@@ -1,5 +1,6 @@
 import { num } from './v3-model.js';
 import { formatCount, formatDuration } from './v3-format.js';
+import { shapeOf } from './v3-run-structure.js';
 import { fitAnalysis, fitReasons, lapName } from './v3-running.js';
 
 // Część główna biegu: jedyne źródło liczb do analizy postępów. Każda wartość niesie pochodzenie i kompletność.
@@ -119,11 +120,11 @@ function structureOf(segments) {
   return { works: works.length, rests: segments.length - works.length, gaps, continuous: works.length === segments.length && !gaps };
 }
 
-function scopeName(segments, { works, continuous }) {
+function scopeName(segments, { works, continuous }, shape) {
   const first = segments.find(x => x.role === 'work');
   if (works === 1) return segmentName(first);
   return continuous && first.lap !== undefined ? `Okrążenia ${first.lap + 1}–${segments.at(-1).lap + 1}` : continuous && first.from !== undefined ?
-    segmentName({ from: first.from, to: segments.at(-1).to }) : formatCount(works, 'workSegment');
+    segmentName({ from: first.from, to: segments.at(-1).to }) : shape?.label ?? formatCount(works, 'workSegment');
 }
 
 const manualValues = segment => ({ seconds: reading(segment.seconds, 'reported', 'raport'), distance: none, pace: none, hr: none, maxHr: none, cadence: none });
@@ -139,11 +140,11 @@ function scopedPart({ main }, environment) {
     const watch = segment.measured ? watchValues(segment.measured, environment) : manualValues(segment);
     return { ...segment, name: segmentName(segment), watch, values: correct(watch, segment), hrSeconds: segment.measured?.hrSeconds ?? null, gap: segment.measured?.gap ?? null };
   });
-  const works = items.filter(x => x.role === 'work'), watch = combine(works.map(x => ({ ...x, values: x.watch }))), values = correct(combine(works), corrections);
+  const shape = shapeOf(items, structure), works = items.filter(x => x.role === 'work'), watch = combine(works.map(x => ({ ...x, values: x.watch }))), values = correct(combine(works), corrections);
   // Pomiar zegarka zostaje widoczny obok wartości, która go zastąpiła.
   const corrected = main.activity_id !== null && ['distance', 'pace', 'hr'].some(key => values[key].value !== watch[key].value);
   return {
-    status: main.confirmed ? 'confirmed' : 'candidate', reason: main.confirmed ? null : 'proposal', name, environment, values, original: corrected ? watch : null, scope: 'report',
+    status: main.confirmed ? 'confirmed' : 'candidate', reason: main.confirmed ? null : 'proposal', name: scopeName(segments, structure, shape), shape, environment, values, original: corrected ? watch : null, scope: 'report',
     segments: items, structure, rest: combine(items.filter(x => x.role === 'rest')), gap: sum(works.map(x => x.gap ?? 0)), correctedWhole: works.length > 1 && (given(corrections).length > 0),
   };
 }
@@ -165,7 +166,7 @@ export function mainPart(row, meta = {}) {
     status: confirmed && !single ? 'confirmed' : 'candidate',
     reason: single ? 'singleLap' : confirmed ? null : reported ? 'treadmillReport' : 'unconfirmed',
     name: lapName(lap.index), environment, values: watchValues(lap, environment), original: null, scope: 'lap', gap: 0,
-    structure: { works: 1, rests: 0, gaps: 0, continuous: true },
+    structure: { works: 1, rests: 0, gaps: 0, continuous: true }, shape: { type: 'continuous', label: 'Bieg ciągły' },
   };
 }
 

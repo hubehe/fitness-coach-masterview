@@ -11,7 +11,8 @@ import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,saved
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
 import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof} from './v3-main-part.js';
-import {coverageText,environmentLegend,gapNotes,historyTable,partMetrics,segmentsTable,summaryMetrics,trendCharts,trendPoints,watchNote} from './v3-run-view.js';
+import {shapeGroups,sameShape} from './v3-run-structure.js';
+import {coverageText,environmentLegend,firstToLast,gapNotes,segmentCharts,historyTable,partMetrics,segmentsTable,summaryMetrics,trendCharts,trendPoints,watchNote} from './v3-run-view.js';
 import {halvesView as partHalvesView,partActivity} from './v3-run-fit.js';
 import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
@@ -786,7 +787,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return (classificationPartial()?`<p class="notice">${classificationMessage} Nowszy trening tego rodzaju może nie być widoczny.</p>`:"")+
    `<p class="run-date"><strong>${weekday(run.date)}, ${esc(renderDate(run.date))}${startTime(run)?", godz.&nbsp;"+esc(startTime(run)):""}</strong><span class="small">${esc([nameOf(run),environments[part.environment],status==="Wykonano"?"":status].filter(Boolean).join(" · "))}</span></p>
    ${part.values?`<h3>${esc(partTitle(part))}</h3><div class="readout run-readout">${summaryMetrics(part,run.rpe,view).map(([name,value,unit])=>`<div><small>${name}</small><strong>${esc([value,unit].filter(Boolean).join(" "))}</strong></div>`).join("")}</div>${watchNote(part)}${gapNotes(part)}
-   <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>${runFit(run,part)}`:
+   <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>${segmentsPanel(part)}${runFit(run,part)}`:
    `<div class="note"><strong>Brak części głównej do analizy</strong><p>${partReasons[part.reason][1]}</p>${failed&&state.phase!=="refreshing"?retryButton:""}</div>`}
    <p>${link(run,"Zobacz szczegóły treningu →")}</p>
    ${analyzed?`<p>${link(analyzed,"Ostatni trening z potwierdzoną częścią główną · "+date(analyzed.date))}</p>`:""}`;
@@ -796,7 +797,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const count=listCounts.runTable??portion,rest=runs.length-count;
   return `<div data-list="runTable">${historyTable(runs.slice(0,count),fitMeta(),{link:r=>link(r,renderDate(r.date)),nameOf})}</div>${rest>0?`<div class="journal-more"><button data-action="list-more" data-target="runTable">Pokaż kolejne ${fmt(Math.min(portion,rest))}</button><span class="small">Widoczne ${fmt(count)} z ${fmt(runs.length)}</span></div>`:""}`;
  }
- let runPair={...pairDefaults},runView=runDefaults;
+ let runPair={...pairDefaults},runView=runDefaults,runShape=null;
  $("view").addEventListener("change",ev=>{if("runPair" in ev.target.dataset)chooseRunPair();});
  const runPairBody=from=>runPairView(rows.filter(r=>r.date>=from&&r.date<=day()),runPair,{kind:runView,meta:fitMeta(),modes:range("runPair",pairModes,runPair.mode,"Zakres porównania"),link:r=>link(r,"Szczegóły →"),
   none:loadingPrefix(from)?"Trwa pobieranie danych z tego okresu.":classificationPartial()?classificationMessage:""});
@@ -804,11 +805,22 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   runPair={...runPair,picks:[0,1].map(i=>{const key=$("runPair"+i).value;return {key,date:rows.find(r=>r.key===key)?.date};})};
   render();
  }
+ const segmentsPanel=part=>part.segments?.length>1?`<h3 class="segments-title">Odcinki</h3>`+segmentsTable(part)+firstToLast(part)+segmentCharts(part):"";
+ // Tempo i interwały porównujemy tylko w ramach jednej budowy treningu. Bez wyboru jest nią budowa ostatniego.
+ function runShapes(runs){
+  if(!["tempo","intervals"].includes(runView))return {runs,html:""};
+  const groups=shapeGroups(runs.map(run=>mainPart(run,fitMeta())));
+  if(!groups.length)return {runs,html:""};
+  const chosen=groups.find(group=>sameShape(group.shape,runShape))??groups[0];
+  return {runs:chosen.members.map(i=>runs[i]),html:(groups.length>1?`<div class="range run-shapes" role="group" aria-label="Budowa treningu">${groups.map((group,i)=>`<button data-action="run-shape" data-value="${i}" aria-pressed="${group===chosen}">${esc(group.shape.label)} (${group.members.length})</button>`).join("")}</div>`:"")
+   +`<p class="small">Na wykresie tylko treningi o tej samej budowie: ${esc(chosen.shape.label)}. Pozostałe są w historii.</p>`,groups};
+ }
  // Pierwszy wykres ma pełny odczyt i przyciski, a pozostałe pokazują wartość tego samego treningu.
- function runTrends(runs){
+ function runTrends(all){
+  const {runs,html}=runShapes(all);
   const set=(trendCharts[runView]??trendCharts.easy).map(([metric,title,options])=>[metric,title,options,trendPoints(runs.slice().reverse(),fitMeta(),{metric,href:sessionHref})]).filter(([,,,points])=>points.some(x=>x.y!==null));
   if(!set.length)return empty("Żaden trening z tego okresu nie ma potwierdzonej części głównej z pomiarem.");
-  return `<div class="run-trends">${set.map(([metric,title,options,points],i)=>`<div><h3>${title}</h3>${chart(`run-${runView}-${metric}`,points,{...options,title,brief:i>0},"run-"+runView)}</div>`).join("")}</div>${environmentLegend(set.flatMap(x=>x[3]))}
+  return `${html}<div class="run-trends">${set.map(([metric,title,options,points],i)=>`<div><h3>${title}</h3>${chart(`run-${runView}-${metric}`,points,{...options,title,brief:i>0},"run-"+runView)}</div>`).join("")}</div>${environmentLegend(set.flatMap(x=>x[3]))}
    <p class="chart-caption">${set.some(([metric])=>metric==="pace")?"Wyżej na wykresie tempa znaczy szybciej. ":""}Na wyniki wpływają też teren, pogoda i środowisko, a bieżni nie przeliczamy na teren.</p>`;
  }
  function running(){
@@ -1103,7 +1115,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    main:()=>{
     const part=mainPart(r,fitMeta());
     if(!part.values)return section("Część główna",box(`<p class="small">${esc(partReasons[part.reason][1])} Poza trendem postępów.</p>`));
-    return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)+gapNotes(part)+segmentsTable(part)+runFit(r,part)
+    return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)+gapNotes(part)+segmentsPanel(part)+runFit(r,part)
      +`<p class="small detail-source">${esc(provenance(part))}</p>`,
      `<span class="small">${esc(scopeProof(part))}</span>`);
    },
@@ -1306,7 +1318,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const current=route();
   if((data||meta)&&(current.page==="detail"||current.page==="workout"||current.target))history.replaceState(history.state,"",location.pathname+location.search+"#overview");
   navigation.reset();shown=null;openedLink=null;returning=null;
-  runPair={...pairDefaults};runView=runDefaults;
+  runPair={...pairDefaults};runView=runDefaults;runShape=null;
   data=null;meta=null;rows=[];activeSession=null;
   speedDays=90;listCounts={};matchFilter={...matchDefaults};
   comparedMatches={...matchPairDefaults};
@@ -1440,7 +1452,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   detail:[()=>({fitChoice:fitChoiceFrom(fitState)??fitChoice,fitPart}),v=>{({fitChoice,fitPart}=v);}],
   training:[()=>({journal}),v=>{({journal}=v);}],
   strength:[()=>({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
-  running:[()=>({chartPicks,runDays,listCounts,runPair,runView}),v=>{({chartPicks,runDays,listCounts,runPair,runView=runDefaults}=v);}],
+  running:[()=>({chartPicks,runDays,listCounts,runPair,runView,runShape}),v=>{({chartPicks,runDays,listCounts,runPair,runView=runDefaults,runShape=null}=v);}],
   speed:[()=>({speedDays,listCounts}),v=>{({speedDays,listCounts}=v);}],
   recovery:[()=>({chartPicks,recDays}),v=>{({chartPicks,recDays}=v);}],
   referee:[()=>({matchCount,matchFilter,comparedMatches}),v=>{({matchCount,matchFilter,comparedMatches}=v);}],
@@ -2037,7 +2049,12 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   }
   if(action==="range"){if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
   if(action==="run-fit-retry"){delete $("view").querySelector("[data-run-fit]").dataset.painted;return void loadRunFit();}
-  if(action==="run-view"){runView=value;listCounts={...listCounts,runTable:portion};render();$("view").querySelector(`[data-action="run-view"][data-value="${value}"]`)?.focus({preventScroll:true});return;}
+  if(action==="run-shape"){
+   const runs=runsOf(rowsSince(runDays),runView);
+   runShape=runShapes(runs).groups?.[Number(value)]?.shape??null;render();
+   $("view").querySelector('[data-action="run-shape"][aria-pressed="true"]')?.focus({preventScroll:true});return;
+  }
+  if(action==="run-view"){runView=value;runShape=null;listCounts={...listCounts,runTable:portion};render();$("view").querySelector(`[data-action="run-view"][data-value="${value}"]`)?.focus({preventScroll:true});return;}
   if(action==="chart-step")return stepChart(target,Number(value));
   if(action==="list-more")return moreRows(target);
   if(action==="matches-clear"||action==="matches-wider"){
