@@ -123,6 +123,8 @@ test('wybór to zawsze dwa różne treningi, a brakujący jest nazwany', () => {
   assert.deepEqual([lost.first.key, lost.second.key, lost.missing.length], ['g:1', 'g:2', 1]);
   assert.deepEqual(runPair(list, [{ key: 'g:3' }, { key: 'g:3' }]).first.key === 'g:3', false);
   assert.equal(runPair(list.slice(0, 1)), null);
+  // Bez wyboru widok proponuje swój rodzaj treningu.
+  assert.equal(runPair(list, [null, null], 'intervals').second.key, 'g:2');
 });
 
 test('treningi z jednego dnia rozróżnia godzina albo numer', () => {

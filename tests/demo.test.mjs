@@ -7,7 +7,7 @@ import { parsePrescription } from '../assets/v3-prescription.js';
 import { createWorkoutProgress, isWorkoutStarted, workoutStages } from '../assets/v3-workout.js';
 import { createStrengthDrafts, strengthItems } from '../assets/v3-strength.js';
 import { describeMatch, meetings } from '../assets/v3-matches.js';
-import { latestEasyRun } from '../assets/v3-running.js';
+import { latestRun, runsOf, runViews } from '../assets/v3-run-progress.js';
 import { mainPart } from '../assets/v3-main-part.js';
 import { fitParts } from '../assets/v3-detail.js';
 import { latestMeasure, selectToday } from '../assets/v3-today.js';
@@ -61,8 +61,8 @@ test('identyfikatory są jednoznaczne, a raport nie tworzy drugiej sesji', () =>
 });
 
 test('spokojne biegi: porównywalne, bez FIT, bez tętna i tylko z raportu', () => {
-  const easy = kinds(base.rows, 'easy'), latest = latestEasyRun(easy);
-  assert.equal(mainPart(latest.run, base.meta).status, 'confirmed');
+  const easy = kinds(base.rows, 'easy'), latest = latestRun(runsOf(easy, 'easy'), base.meta);
+  assert.equal(latest.part.status, 'confirmed');
   assert(easy.some(row => row.summary?.quality === 'candidate'));
   assert(easy.some(row => row.a && !row.fit));
   assert(easy.some(row => !row.a && row.distance > 0));
@@ -97,11 +97,13 @@ test('zapis FIT, jego okrążenia i podsumowania wynikają z tych samych próbek
 
 test('interwały mają odcinki robocze, marsz bez próbek biegu i podejrzane okrążenie', () => {
   const runs = kinds(base.rows, 'intervals').map(row => base.fit(row.fitIds[0]));
-  const [latest] = runs, running = lap => latest.records.filter(x => x.t >= lap.start && x.t < lap.end && x.v >= 1.5 && x.v <= 5.5 && x.c >= 120).length;
+  const latest = runs.at(-1), running = lap => latest.records.filter(x => x.t >= lap.start && x.t < lap.end && x.v >= 1.5 && x.v <= 5.5 && x.c >= 120).length;
   assert.deepEqual(latest.laps.map(lap => lap.seconds), [600, 180, 120, 180, 120, 180, 120, 180, 420]);
   assert.deepEqual(latest.laps.map(lap => running(lap) === 0), [false, false, true, false, true, false, true, false, false]);
   assert(runs.some(run => run.laps.some(lap => lap.invalid && lap.maxSpeed > 12)));
   assert(!latest.laps.some(lap => lap.invalid));
+  // Najnowszy trening ma krótkie powtórzenia wewnątrz jednego okrążenia.
+  assert.deepEqual(runs[0].laps.map(lap => lap.seconds), [600, 330, 420]);
 });
 
 test('mecze: dwa ostatnie kompletne, niepełny zapis, inna rola i mecz tylko z raportu', () => {
@@ -154,4 +156,20 @@ test('szkic w demo żyje w pamięci i nie widzi szkicu konta', async () => {
   demo.setAccount('demo');
   assert.equal(await isWorkoutStarted(demo, unit), false, 'ponowne wejście zaczyna od nowa');
   assert.equal(JSON.stringify([...saved]), before);
+});
+
+test('każda z czterech analiz ma potwierdzoną część główną, a brak zakresu zostaje jawny', () => {
+  const reasons = new Set();
+  for (const [view] of runViews) {
+    const parts = runsOf(base.rows, view).map(row => mainPart(row, base.meta));
+    assert.equal(parts[0].status, 'confirmed', view);
+    assert(parts.filter(part => part.status === 'confirmed').length >= 3, view);
+    for (const { reason } of parts) reasons.add(reason);
+  }
+  assert(reasons.has('noScope') && reasons.has('unconfirmed'));
+  const find = (kind, check) => runsOf(base.rows, kind).map(row => mainPart(row, base.meta)).find(check);
+  const tempo = find('tempo', part => part.structure?.works === 3), short = find('intervals', part => part.structure?.works === 10);
+  assert.deepEqual([tempo.values.seconds.value, tempo.rest.seconds.value], [1260, 240]);
+  assert.deepEqual([short.values.seconds.value, short.rest.seconds.value], [150, 180]);
+  assert.deepEqual([find('easy', part => part.structure?.works === 3).values.pace.source, find('easy', part => part.environment === 'treadmill').values.pace.source], ['raport', 'raport']);
 });

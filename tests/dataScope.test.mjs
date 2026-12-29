@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions as buildRows } from '../assets/v3-model.js';
-import { fragmentScope, lapName, lapRole, lapScope, recordedScopes, sampleShare } from '../assets/v3-running.js';
+import { fragmentScope, lapName, lapRole, recordedScopes } from '../assets/v3-running.js';
 
 const activity = extra => ({ garmin_activity_id: 1, activity_type: 'running', started_at_utc: '2026-12-24T17:00:00Z', ...extra });
 const session = { id: 'm', garmin_activity_id: 1, session_date: '2026-12-24', session_type: 'running', status: 'completed' };
@@ -30,20 +30,9 @@ test('brak dystansu pozostaje brakiem, a zero pozostaje zerem', () => {
 });
 
 test('okrążenie ma numer i nie jest częścią główną bez potwierdzenia', () => {
-  assert.equal(lapScope({ quality: 'reported_segment', lap: { index: 1 } }), 'Okrążenie 2 · część główna');
-  assert.equal(lapScope({ quality: 'longest_candidate', lap: { index: 0 } }), 'Okrążenie 1 · kandydat na część główną');
+  assert.equal(lapRole({ quality: 'reported_segment' }), 'część główna');
   assert.equal(lapRole({}), 'kandydat na część główną');
   assert.deepEqual([null, undefined, -1, 1.5, 'x'].map(lapName), Array(5).fill('Wybrane okrążenie'));
-});
-
-test('900 z 1200 próbek to 75% próbek', () => {
-  assert.deepEqual(sampleShare(900, 1200), { percent: 75, count: '900 z 1200 próbek' });
-  assert.deepEqual(sampleShare(0, 1200), { percent: 0, count: '0 z 1200 próbek' });
-  assert.equal(sampleShare(1, 1).count, '1 z 1 próbki');
-});
-
-test('bez zakwalifikowanych próbek lub pomiaru nie ma wyniku', () => {
-  for (const [inside, valid] of [[0, 0], [null, 1200], [undefined, undefined], [5, null]]) assert.equal(sampleShare(inside, valid), null);
 });
 
 test('podpis fragmentu odpowiada bieżącemu okrążeniu i suwakom', () => {

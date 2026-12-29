@@ -9,8 +9,9 @@ import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
 import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
-import {environmentOf,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof} from './v3-main-part.js';
-import {coverageText,gapNotes,historyTable,partMetrics,segmentsTable,trendPoints,watchNote} from './v3-run-view.js';
+import {latestRun,rpeText,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
+import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof} from './v3-main-part.js';
+import {coverageText,environmentLegend,gapNotes,historyTable,partMetrics,segmentsTable,trendPoints,watchNote} from './v3-run-view.js';
 import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
 import {exerciseHistory} from './v3-history.js';
@@ -18,7 +19,7 @@ import {comparePlan,missingRecords,planSetsView} from './v3-plan-sets.js';
 import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
 import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
-import {fragmentScope,lapName,lapRole,latestEasyRun,measured,newestFirst,recordedScopes,reportedLabel,sampleShare,startTime,wholeRecord} from './v3-running.js';
+import {fragmentScope,lapName,lapRole,measured,newestFirst,recordedScopes,reportedLabel,startTime,wholeRecord} from './v3-running.js';
 import {accountView,passwordFailure,passwordProblem,signInFailure} from './v3-account.js';
 import {awakeText,createAwake} from './v3-awake.js';
 import {anchorOrder,heldOffset,trackedElements} from './v3-focus.js';
@@ -134,19 +135,17 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  const lastDaily=(data0=data)=> (data0.daily||[]).slice().sort((a,b)=>b.calendar_date.localeCompare(a.calendar_date))[0];
  const stamp=x=>x?new Date(x).toLocaleString("pl-PL",{timeZone:"Europe/Warsaw",dateStyle:"short",timeStyle:"short"}):"—";
  // Czas wewnątrz jednej aktywności FIT. Wykresy z datami rysuje timeChart.
- function plot(points,{unit="",title="",color="#cce38a",lo=null,hi=null,reverse=false,bandRange=null}={}){
+ function plot(points,{unit="",title="",color="#cce38a",lo=null,hi=null,reverse=false}={}){
   const valid=points.map(p=>num(p.y)).filter(v=>v!==null);
   if(!valid.length)return empty("Brak pomiarów do wykresu.");
   const W=690,H=220,L=51,R=18,T=15,B=38;
   let ymin=lo??Math.min(...valid),ymax=hi??Math.max(...valid);
-  if(bandRange){ymin=Math.min(ymin,bandRange[0]);ymax=Math.max(ymax,bandRange[1]);}
   const pad=Math.max((ymax-ymin)*.12,unit==="bpm"?3:1);
   if(lo===null)ymin=Math.max(0,ymin-pad);if(hi===null)ymax+=pad;
   if(ymax<=ymin)ymax=ymin+1;
   const X=i=>L+i*(W-L-R)/Math.max(1,points.length-1);
   const Y=v=>T+(reverse?(v-ymin):(ymax-v))/(ymax-ymin)*(H-T-B);
   let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">`;
-  if(bandRange)svg+=`<rect x="${L}" y="${Math.min(Y(bandRange[0]),Y(bandRange[1]))}" width="${W-L-R}" height="${Math.abs(Y(bandRange[0])-Y(bandRange[1]))}" fill="#809c66" opacity=".14"/>`;
   for(let i=0;i<5;i++){let val=ymin+(ymax-ymin)*i/4;svg+=`<line class="axis" x1="${L}" x2="${W-R}" y1="${Y(val)}" y2="${Y(val)}"/><text x="${L-8}" y="${Y(val)+4}" text-anchor="end">${esc(unit==="pace"?formatClock(val):fmt(val,unit==="h"?1:0))}</text>`}
   for(let i=1;i<points.length;i++){let a=num(points[i-1].y),b=num(points[i].y);if(a!==null&&b!==null)svg+=`<line x1="${X(i-1)}" y1="${Y(a)}" x2="${X(i)}" y2="${Y(b)}" stroke="${color}" stroke-width="2.4" stroke-linecap="round"/>`;}
   if(points.length<=40)points.forEach((p,i)=>{const y=num(p.y);if(y!==null)svg+=`<circle cx="${X(i)}" cy="${Y(y)}" r="3" fill="${color}"><title>${esc(p.label)}: ${esc(unit==="pace"?formatClock(y):fmt(y,1))} ${esc(unit==="pace"?"/km":unit)}</title></circle>`;});
@@ -179,8 +178,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const changes=comparisons.filter(x=>x.c.delta!==0)
    .sort((a,b)=>b.c.latest.localeCompare(a.c.latest)||Math.abs(b.c.delta)-Math.abs(a.c.delta));
   for(const x of changes.slice(0,2)){const c=x.c;const currentRpe=fmt(c.current.rpe,1),prevRpe=fmt(c.previous.rpe,1);o.push({title:x.n+" · "+loadChange(c.delta),evidence:`${date(c.date)}: ${fmt(c.previous.load_kg,1)} kg × ${c.previous.repetitions} @${prevRpe}; ${date(c.latest)}: ${fmt(c.current.load_kg,1)} kg × ${c.current.repetitions} @${currentRpe}.`,action:"Sprawdź, czy w obu seriach technika i zakres ruchu były podobne.",row:x.g[0].row});}
-  const easy=period(28).filter(r=>r.kind==="easy"&&r.summary?.timeInRange);
-  if(easy.length){const a=easy[0],t=a.summary.timeInRange,share=sampleShare(t.inside,t.valid);if(share)o.push({title:"Intensywność spokojnego biegu",evidence:`${date(a.date)} · ${a.summary.lap?lapName(a.summary.lap.index)+" · ":""}${fmt(share.percent)}% próbek biegu w zakresie 130–145 bpm (${share.count}, podsumowanie FIT).`,action:"Utrzymuj cel orientacyjny i oceniaj wysiłek. Porównuj odcinki biegowe.",row:a});}
   if(!o.length&&comparisons.length)return empty("Brak nowych obserwacji.");
   if(!o.length)o.push({title:"Za mało danych do wniosków",evidence:"Brak porównywalnych serii lub odpowiednich pomiarów.",action:"Uzupełnij raporty treningowe i zsynchronizuj Garmin."});
   return o.slice(0,3).map(x=>`<article class="insight"><div><strong>${esc(x.title)}</strong><p>${esc(x.evidence)}</p>${(x.rows??(x.row?[x.row]:[])).map((r,i,all)=>`<p>${link(r,"Źródło · "+date(r.date)+(all.length>1?" · "+r.name:""))}</p>`).join("")}</div><div class="next"><div class="eyebrow">Kolejny krok</div><p>${esc(x.action)}</p></div></article>`).join("");
@@ -775,33 +772,26 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  const loadingPrefix=from=>historyOf(from).kind==="loading"?"Dotąd ":"";
  // Lista FIT starszych sesji mogła się nie pobrać. Wtedy brak pliku nie jest ustalony.
  const fitMeta=()=>data.history?.gaps.includes("fit")?{...meta,fitGap:true}:meta;
- const noSamples=t=>num(t?.valid)===0?"Brak zakwalifikowanych próbek biegu.":"Brak danych o próbkach biegu.";
- function latestRunCard({run,unordered,analyzed}){
-  if(!run)return classificationNotice()+empty(classificationPartial()?"Brak spokojnych biegów w dostępnej klasyfikacji.":missingText("spokojnych biegów",since(runDays)));
-  const part=mainPart(run,fitMeta()),lap=run.summary?.lap,t=run.summary?.timeInRange,share=sampleShare(t?.inside,t?.valid);
-  const when=r=>[date(r.date),startTime(r)].filter(Boolean).join(", ");
-  const km=value=>fmt(value/1000,2)+" km";
-  const readout=values=>`<div class="readout">${values.map(([name,value])=>`<div><small>${name}</small><strong>${esc(value)}</strong></div>`).join("")}</div>`;
-  const failed=["fitError","summaryError"].includes(part.reason);
-  const analysis=part.values?`<h3>${esc(partTitle(part))}</h3>${readout(partMetrics(part).map(([name,value,unit])=>[name,[value,unit].filter(Boolean).join(" ")]))}${watchNote(part)}${gapNotes(part)}
-   ${lap&&!run.main?`<h3>Próbki biegu względem 130–145 bpm</h3><p class="small">Gotowe podsumowanie FIT</p>${share?`<div class="barline" aria-hidden="true"><span style="width:${t.below/t.valid*100}%;background:#687b8f"></span><span style="width:${t.inside/t.valid*100}%;background:#cce38a"></span><span style="width:${t.above/t.valid*100}%;background:#c9a06e"></span></div><p class="small">Poniżej ${fmt(t.below/t.valid*100)}% · w zakresie ${fmt(share.percent)}% · powyżej ${fmt(t.above/t.valid*100)}%</p><p class="small">W zakresie ${share.count}. To udział liczby próbek, nie czasu.</p>`:`<p class="small">${noSamples(t)}</p>`}`:""}
+ // Pierwszy blok widoku: ostatni trening wybranego rodzaju i tylko jego część główna.
+ function latestRunCard({run,part,analyzed},view){
+  if(!run)return classificationNotice()+empty(classificationPartial()?`Brak ${runsMany(view)} w dostępnej klasyfikacji.`:missingText(runsMany(view),since(runDays)));
+  const failed=["fitError","summaryError"].includes(part.reason),status=activityStatusLabel(run);
+  return (classificationPartial()?`<p class="notice">${classificationMessage} Nowszy trening tego rodzaju może nie być widoczny.</p>`:"")+
+   `<p class="run-date"><strong>${weekday(run.date)}, ${esc(renderDate(run.date))}${startTime(run)?", godz.&nbsp;"+esc(startTime(run)):""}</strong><span class="small">${esc([nameOf(run),environments[part.environment],status==="Wykonano"?"":status].filter(Boolean).join(" · "))}</span></p>
+   ${part.values?`<h3>${esc(partTitle(part))}</h3><div class="readout run-readout">${[...partMetrics(part),["RPE sesji",rpeText(run.rpe),run.rpe===null?"":"/ 10"]].map(([name,value,unit])=>`<div><small>${name}</small><strong>${esc([value,unit].filter(Boolean).join(" "))}</strong></div>`).join("")}</div>${watchNote(part)}${gapNotes(part)}
    <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>`:
-   `<div class="note"><strong>Brak części głównej do analizy</strong><p>${partReasons[part.reason][1]}</p>${failed&&state.phase!=="refreshing"?retryButton:""}</div>`;
-  return (classificationPartial()?`<p class="notice">${classificationMessage} Nowszy spokojny bieg może nie być widoczny.</p>`:"")+
-   `<p class="run-date"><strong>${weekday(run.date)}, ${esc(renderDate(run.date))}${startTime(run)?", godz.&nbsp;"+esc(startTime(run)):""}</strong><span class="small">Źródło: ${esc(run.source)}</span></p>
-   ${unordered.length?`<p class="small">Tego dnia są też inne spokojne biegi, a dane nie pozwalają ustalić, który był ostatni: ${unordered.map(r=>link(r,startTime(r)?"bieg o "+startTime(r):"bieg bez godziny")).join(", ")}.</p>`:""}
-   ${recordedScopes(run).map(x=>`<h3>${x.label}</h3>${readout([["Czas",formatDuration(x.duration)],["Dystans",measured(x.distance,km)]])}`).join("")}
-   ${analysis}<p>${link(run,part.values?"Otwórz szczegóły FIT →":"Zobacz szczegóły treningu →")}</p>
-   ${analyzed?`<p>${link(analyzed,"Ostatnia dostępna analiza FIT · "+when(analyzed))}</p>`:""}`;
+   `<div class="note"><strong>Brak części głównej do analizy</strong><p>${partReasons[part.reason][1]}</p>${failed&&state.phase!=="refreshing"?retryButton:""}</div>`}
+   <p>${link(run,"Zobacz szczegóły treningu →")}</p>
+   ${analyzed?`<p>${link(analyzed,"Ostatni trening z potwierdzoną częścią główną · "+date(analyzed.date))}</p>`:""}`;
  }
  // Wszystkie biegi okresu, od najnowszego, także te poza trendem.
  function runHistory(runs){
   const count=listCounts.runTable??portion,rest=runs.length-count;
   return `<div data-list="runTable">${historyTable(runs.slice(0,count),fitMeta(),{link:r=>link(r,date(r.date))})}</div>${rest>0?`<div class="journal-more"><button data-action="list-more" data-target="runTable">Pokaż kolejne ${fmt(Math.min(portion,rest))}</button><span class="small">Widoczne ${fmt(count)} z ${fmt(runs.length)}</span></div>`:""}`;
  }
- let runPair={...pairDefaults};
+ let runPair={...pairDefaults},runView=runDefaults;
  $("view").addEventListener("change",ev=>{if("runPair" in ev.target.dataset)chooseRunPair();});
- const runPairBody=from=>runPairView(rows.filter(r=>r.date>=from&&r.date<=day()),runPair,{meta:fitMeta(),modes:range("runPair",pairModes,runPair.mode,"Zakres porównania"),link:r=>link(r,"Szczegóły →"),
+ const runPairBody=from=>runPairView(rows.filter(r=>r.date>=from&&r.date<=day()),runPair,{kind:runView,meta:fitMeta(),modes:range("runPair",pairModes,runPair.mode,"Zakres porównania"),link:r=>link(r,"Szczegóły →"),
   none:loadingPrefix(from)?"Trwa pobieranie danych z tego okresu.":classificationPartial()?classificationMessage:""});
  function chooseRunPair(){
   runPair={...runPair,picks:[0,1].map(i=>{const key=$("runPair"+i).value;return {key,date:rows.find(r=>r.key===key)?.date};})};
@@ -810,21 +800,15 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function running(){
   const from=since(runDays);
   dashboard.history.want(from);
-  const rs=rowsSince(runDays).filter(x=>x.group==="endurance");
-  const e=newestFirst(rs.filter(x=>x.kind==="easy")),trend=trendPoints(e.slice().reverse(),fitMeta(),{metric:"pace",href:sessionHref});
-  // Wskaźniki i karta opisują ten sam bieg, także gdy nie ma on analizy.
-  const latest=latestEasyRun(e),part=latest.run&&mainPart(latest.run,fitMeta()),t=latest.run?.main?null:latest.run?.summary?.timeInRange;
-  const share=sampleShare(t?.inside,t?.valid),scope=part?.name||"Część główna",value=key=>part?.values?.[key].value??null;
-  const about=detail=>latest.run?`${date(latest.run.date)} · ${part.values?detail:partReasons[part.reason][0]}`:classificationPartial()?classificationMessage:"Brak biegu w tym okresie";
-  const role=part?.status==="confirmed"?"część główna":"kandydat na część główną";
-  return titleText("Bieganie i wydolność","Baza tlenowa i porównania przy podobnym HR. Sprinty i mecze analizowane osobno.",range("running",longRanges,runDays))+historyBox("running-history",from)
-   +metrics([["Spokojne biegi",categoryCount(e.length),"",classificationPartial()?classificationMessage:loadingPrefix(from)?"Dotąd pobrane":"Tylko sklasyfikowane sesje"],[scope+" · czas",formatDuration(value("seconds")),"",about(role)],[scope+" · średnie HR",fmt(value("hr")),value("hr")===null?"":"bpm",about(role)],["Próbki w zakresie 130–145 bpm",share?fmt(share.percent)+"%":"—","",about(share?share.count+" · podsumowanie FIT":noSamples(t))]])
-   +section("Tempo części głównej",box(classificationNotice()+(!e.length?empty(classificationPartial()?"Brak spokojnych biegów w dostępnej klasyfikacji.":missingText("spokojnych biegów",from)):
-    (trend.some(x=>x.y!==null)?chart("running",trend,{title:"Tempo części głównej",unit:"pace",reverse:true}):empty("Żaden bieg z tego okresu nie ma potwierdzonej części głównej z tempem."))+coverageText(e,fitMeta())+coverageNote(["activities","sessions","summaries"],from)+runHistory(e)
-    +'<p class="chart-caption">Tylko część główna, bez rozgrzewki i schłodzenia. Część główna jest potwierdzona, gdy wskazuje ją raport albo gdy czas i dystans z raportu zgadzają się z okrążeniem. Na tempo wpływają też teren i pogoda.</p>')))
-   +section("Porównaj treningi",box(runPairBody(from)))
-   +`<div class="section layout"><section><div class="section-title"><h2>Ostatni spokojny bieg</h2></div>${box(latestRunCard(latest))}</section><section><div class="section-title"><h2>Progi i strefy HR</h2></div>${box(`<div class="readout"><div><small>Orientacyjny cel spokojnego biegu</small><strong>130–145</strong><small>bpm</small></div><div><small>LT1 / VT1</small><strong>—</strong><small>Brak danych o progu w APH</small></div><div><small>LT2 / VT2</small><strong>—</strong><small>Brak danych o progu w APH</small></div></div><p class="small">Strefa robocza, nie zmierzony próg. Nie wyznaczamy LT1/LT2 automatycznie ze spokojnego biegu.</p>`)}</section></div>`
-   +section("Sesje tlenowe",box(longList("running",rs,missingText("biegów",from))+coverageNote(["activities","sessions"],from)));
+  const all=rowsSince(runDays).filter(x=>x.group==="endurance"),runs=runsOf(all,runView),trend=trendPoints(runs.slice().reverse(),fitMeta(),{metric:"pace",href:sessionHref});
+  return titleText("Bieganie i wydolność","Postępy liczone tylko z części głównej, bez rozgrzewki i schłodzenia.",range("running",longRanges,runDays))+historyBox("running-history",from)
+   +`<div class="range run-views" role="group" aria-label="Rodzaj treningu">${runViews.map(([value,label])=>`<button data-action="run-view" data-value="${value}" aria-pressed="${value===runView}">${label}</button>`).join("")}</div>`
+   +section("Ostatni trening",box(latestRunCard(latestRun(runs,fitMeta()),runView)))
+   +(runs.length?section("Tempo części głównej",box(classificationNotice()+(trend.some(x=>x.y!==null)?chart("running-"+runView,trend,{title:"Tempo części głównej",unit:"pace",reverse:true})+environmentLegend(trend):empty("Żaden trening z tego okresu nie ma potwierdzonej części głównej z tempem."))
+     +'<p class="chart-caption">Wyżej znaczy szybciej. Na tempo wpływają też teren, pogoda i środowisko, a wyników z bieżni nie przeliczamy na teren.</p>')):"")
+   +(runs.length?section("Historia",box(coverageText(runs,fitMeta())+coverageNote(["activities","sessions","summaries"],from)+runHistory(runs)
+     +'<p class="chart-caption">Część główna jest potwierdzona, gdy wskazuje ją raport albo gdy czas i dystans z raportu zgadzają się z okrążeniem.</p>')):"")
+   +section("Porównaj treningi",box(runPairBody(from)));
  }
  function progress(){return titleText("Postępy","Wybierz moduł, aby zobaczyć wyniki.")+box(moduleList());}
  function speed(){
@@ -1104,10 +1088,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
     ...(r.group==="strength"&&distance===null?[]:[["Dystans",...km(distance),origin("distance_m",distance)||(distance!==null&&environmentOf(r)==="treadmill"?"Szacunek zegarka":"")]]),
     ["Średnie HR",...bpm(a?.average_hr_bpm),partly("average_hr_bpm")],[rpeSessionLabel,fmt(r.rpe,1),r.rpe===null?"":"/10",r.rpe===null?"Nie podano":"Raport zawodnika"]])+(report?`<p class="small coverage">${esc(report)}</p>`:""),a?'<span class="small">Cała aktywność, nie zawsze sama część główna</span>':""),
    main:()=>{
-    const part=mainPart(r,fitMeta()),range=!r.main&&r.kind==="easy"&&r.summary.timeInRange,share=range&&sampleShare(range.inside,range.valid);
+    const part=mainPart(r,fitMeta());
     if(!part.values)return section("Część główna",box(`<p class="small">${esc(partReasons[part.reason][1])} Poza trendem postępów.</p>`));
     return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)+gapNotes(part)+segmentsTable(part)
-     +(share?`<p class="small detail-samples">Próbki biegu w zakresie 130–145 bpm: <strong>${fmt(share.percent)}%</strong> (${share.count}, podsumowanie FIT). To udział liczby próbek, nie czasu.</p>`:"")+`<p class="small detail-source">${esc(provenance(part))}</p>`,
+     +`<p class="small detail-source">${esc(provenance(part))}</p>`,
      `<span class="small">${esc(scopeProof(part))}</span>`);
    },
    fit:()=>r.fit?section("Analiza FIT",`<div class="block" id="fit-section">${fitSection(r)}</div>`)
@@ -1195,7 +1179,6 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const selected=selectSamples(f.records,lap,from,to);
   const running=runningSamples(selected,activeSession.group),average=sampleStats(running);
   const step=Math.max(1,Math.ceil(selected.length/120)),points=Array.from({length:Math.ceil(selected.length/step)},(_,i)=>{const batch=selected.slice(i*step,(i+1)*step);return{label:formatClock((batch[0].t-lap.start)/1000),hr:mean(batch.map(x=>x.h)),speed:mean(batch.map(x=>x.v)),cadence:mean(batch.map(x=>x.c)),power:mean(batch.map(x=>x.p))}});
-  const hr=running.filter(x=>num(x.h)!==null),inside=hr.filter(x=>x.h>=130&&x.h<=145).length;
   // Podsumowanie biegu dotyczy pierwszego zapisu i nie opisuje okrążeń pozostałych części.
   const summary=fitState.id===String(activeSession.a.garmin_activity_id)?activeSession.summary:null,within=fitState.part?esc(fitState.part)+" · ":"";
   const roles=fitState.id===activeSession.main?.activity_id?lapRoles(activeSession):null;
@@ -1208,7 +1191,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    if(main&&activeSession.kind==="easy"&&i>main.index&&num(l.cadence)!==null&&l.cadence<120)return [name,"schłodzenie / marsz (kandydat)"];
    return [name];
   };
-  const scope=within+esc(fragmentScope(fitState.lap,from,to,max,formatClock)).replace(/[\d:]+–[\d:]+/,'<span class="scope-range">$&</span>'),share=sampleShare(inside,hr.length);
+  const scope=within+esc(fragmentScope(fitState.lap,from,to,max,formatClock)).replace(/[\d:]+–[\d:]+/,'<span class="scope-range">$&</span>');
   // Only short contiguous, plausible running records; never present the duration as official sprint time.
   const detected=[],speed=activeSession.group==="speed";
   if(speed){
@@ -1226,8 +1209,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const lapBar=`<div class="lap-bar"><p id="fit-lap" tabindex="-1"><strong>${within}${esc(lapName(fitState.lap))} z ${fmt(f.laps.length)}</strong>${lapLabel(lap,fitState.lap).slice(1).map(x=>`<small>${esc(x)}</small>`).join("")}</p>${f.laps.length>1?`<div class="chart-steps">${stepButton(-1,"Poprzednie okrążenie","←")}${stepButton(1,"Następne okrążenie","→")}</div>`:""}</div>`;
   const lapGroup=compareLaps(lapLabel);
   const lapButtons=`<div class="lapbuttons${f.laps.length>8?" many":""}" role="group" aria-label="Wybór okrążenia">${f.laps.map((l,i)=>`<button data-action="lap" data-value="${i}" aria-pressed="${fitState.lap===i}">${esc(lapName(i))}</button>`).join("")}</div>`;
-  const samples=`<h3>Próbki biegu · ${scope}</h3><p class="small">Obliczone na bieżąco dla zaznaczonego zakresu.${summary?.lap?" Gotowe podsumowanie FIT w widoku Bieganie może kwalifikować inne próbki, więc wyniki mogą się różnić.":""}</p><p class="small">Zakwalifikowano ${fmt(running.length)} z ${fmt(selected.length)} próbek. Przy sprintach te metryki nie zastępują czasu 40 m.</p>${stats}${activeSession.kind==="easy"?`<p class="small">Próbki w zakresie 130–145 bpm: ${share?`${fmt(share.percent)}% (${share.count} z pomiarem HR). To udział liczby próbek, nie czasu.`:"brak zakwalifikowanych próbek z pomiarem HR."}</p>`:""}`;
-  const charts=`<details class="original" data-view-key="fit-charts"${speed?"":" open"}><summary><strong>Wykresy · ${scope}</strong></summary><p class="small">Wszystkie próbki, także spoza biegu.</p><h3>Tętno · bpm</h3>${plot(points.map(p=>({label:p.label,y:p.hr})),{title:"HR w zaznaczonym odcinku",unit:"bpm",color:"#8eb8d3",bandRange:activeSession.kind==="easy"?[130,145]:null})}<h3>Prędkość · km/h</h3>${plot(points.map(p=>({label:p.label,y:p.speed===null?null:p.speed*3.6})),{title:"Prędkość",unit:"km/h",lo:0})}<h3>Kadencja · kroków/min</h3>${plot(points.map(p=>({label:p.label,y:p.cadence})),{title:"Kadencja",unit:"kroków/min",color:"#8eb8d3",lo:0})}<h3>Moc · W (jeśli dostępna)</h3>${plot(points.map(p=>({label:p.label,y:p.power})),{title:"Moc",unit:"W",lo:0})}<details class="original"><summary>Tabela zagregowanych próbek</summary>${table(["Od początku","Średnie HR","km/h","kroków/min","W"],points.map(p=>tr([esc(p.label),fmt(p.hr,1),p.speed===null?"—":fmt(p.speed*3.6,1),fmt(p.cadence),fmt(p.power)])).join(""))}</details></details>`;
+  const samples=`<h3>Próbki biegu · ${scope}</h3><p class="small">Obliczone na bieżąco dla zaznaczonego zakresu.</p><p class="small">Zakwalifikowano ${fmt(running.length)} z ${fmt(selected.length)} próbek. Przy sprintach te metryki nie zastępują czasu 40 m.</p>${stats}`;
+  const charts=`<details class="original" data-view-key="fit-charts"${speed?"":" open"}><summary><strong>Wykresy · ${scope}</strong></summary><p class="small">Wszystkie próbki, także spoza biegu.</p><h3>Tętno · bpm</h3>${plot(points.map(p=>({label:p.label,y:p.hr})),{title:"HR w zaznaczonym odcinku",unit:"bpm",color:"#8eb8d3"})}<h3>Prędkość · km/h</h3>${plot(points.map(p=>({label:p.label,y:p.speed===null?null:p.speed*3.6})),{title:"Prędkość",unit:"km/h",lo:0})}<h3>Kadencja · kroków/min</h3>${plot(points.map(p=>({label:p.label,y:p.cadence})),{title:"Kadencja",unit:"kroków/min",color:"#8eb8d3",lo:0})}<h3>Moc · W (jeśli dostępna)</h3>${plot(points.map(p=>({label:p.label,y:p.power})),{title:"Moc",unit:"W",lo:0})}<details class="original"><summary>Tabela zagregowanych próbek</summary>${table(["Od początku","Średnie HR","km/h","kroków/min","W"],points.map(p=>tr([esc(p.label),fmt(p.hr,1),p.speed===null?"—":fmt(p.speed*3.6,1),fmt(p.cadence),fmt(p.power)])).join(""))}</details></details>`;
   const results=`${sprintHtml}${samples}${charts}`;
   if(fitState.painted===lap&&$("fit-results")){
    if(shown)rememberDetails(shown);
@@ -1287,7 +1270,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const current=route();
   if((data||meta)&&(current.page==="detail"||current.page==="workout"||current.target))history.replaceState(history.state,"",location.pathname+location.search+"#overview");
   navigation.reset();shown=null;openedLink=null;returning=null;
-  runPair={...pairDefaults};
+  runPair={...pairDefaults};runView=runDefaults;
   data=null;meta=null;rows=[];activeSession=null;
   speedDays=90;listCounts={};matchFilter={...matchDefaults};
   comparedMatches={...matchPairDefaults};
@@ -1420,7 +1403,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   detail:[()=>({fitChoice:fitChoiceFrom(fitState)??fitChoice,fitPart}),v=>{({fitChoice,fitPart}=v);}],
   training:[()=>({journal}),v=>{({journal}=v);}],
   strength:[()=>({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
-  running:[()=>({chartPicks,runDays,listCounts,runPair}),v=>{({chartPicks,runDays,listCounts,runPair}=v);}],
+  running:[()=>({chartPicks,runDays,listCounts,runPair,runView}),v=>{({chartPicks,runDays,listCounts,runPair,runView=runDefaults}=v);}],
   speed:[()=>({speedDays,listCounts}),v=>{({speedDays,listCounts}=v);}],
   recovery:[()=>({chartPicks,recDays}),v=>{({chartPicks,recDays}=v);}],
   referee:[()=>({matchCount,matchFilter,comparedMatches}),v=>{({matchCount,matchFilter,comparedMatches}=v);}],
@@ -2016,6 +1999,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    listCounts={...listCounts,[target]:portion};
   }
   if(action==="range"){if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
+  if(action==="run-view"){runView=value;listCounts={...listCounts,runTable:portion};render();$("view").querySelector(`[data-action="run-view"][data-value="${value}"]`)?.focus({preventScroll:true});return;}
   if(action==="chart-step")return stepChart(target,Number(value));
   if(action==="list-more")return moreRows(target);
   if(action==="matches-clear"||action==="matches-wider"){
