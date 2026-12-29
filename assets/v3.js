@@ -13,6 +13,7 @@ import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof} from './v3-main-part.js';
 import {shapeGroups,sameShape} from './v3-run-structure.js';
 import {coverageText,environmentLegend,firstToLast,gapNotes,segmentCharts,historyTable,partMetrics,segmentsTable,summaryMetrics,trendCharts,trendPoints,watchNote} from './v3-run-view.js';
+import {hrCurve,phasesTable,repetitionsTable,repetitionView} from './v3-run-intervals.js';
 import {halvesView as partHalvesView,partActivity} from './v3-run-fit.js';
 import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
@@ -787,7 +788,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return (classificationPartial()?`<p class="notice">${classificationMessage} Nowszy trening tego rodzaju może nie być widoczny.</p>`:"")+
    `<p class="run-date"><strong>${weekday(run.date)}, ${esc(renderDate(run.date))}${startTime(run)?", godz.&nbsp;"+esc(startTime(run)):""}</strong><span class="small">${esc([nameOf(run),environments[part.environment],status==="Wykonano"?"":status].filter(Boolean).join(" · "))}</span></p>
    ${part.values?`<h3>${esc(partTitle(part))}</h3><div class="readout run-readout">${summaryMetrics(part,run.rpe,view).map(([name,value,unit])=>`<div><small>${name}</small><strong>${esc([value,unit].filter(Boolean).join(" "))}</strong></div>`).join("")}</div>${watchNote(part)}${gapNotes(part)}
-   <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>${segmentsPanel(part)}${runFit(run,part)}`:
+   <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>${segmentsPanel(part,run)}${runFit(run,part)}`:
    `<div class="note"><strong>Brak części głównej do analizy</strong><p>${partReasons[part.reason][1]}</p>${failed&&state.phase!=="refreshing"?retryButton:""}</div>`}
    <p>${link(run,"Zobacz szczegóły treningu →")}</p>
    ${analyzed?`<p>${link(analyzed,"Ostatni trening z potwierdzoną częścią główną · "+date(analyzed.date))}</p>`:""}`;
@@ -797,7 +798,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const count=listCounts.runTable??portion,rest=runs.length-count;
   return `<div data-list="runTable">${historyTable(runs.slice(0,count),fitMeta(),{link:r=>link(r,renderDate(r.date)),nameOf})}</div>${rest>0?`<div class="journal-more"><button data-action="list-more" data-target="runTable">Pokaż kolejne ${fmt(Math.min(portion,rest))}</button><span class="small">Widoczne ${fmt(count)} z ${fmt(runs.length)}</span></div>`:""}`;
  }
- let runPair={...pairDefaults},runView=runDefaults,runShape=null;
+ let runPair={...pairDefaults},runView=runDefaults,runShape=null,runRep=null;
  $("view").addEventListener("change",ev=>{if("runPair" in ev.target.dataset)chooseRunPair();});
  const runPairBody=from=>runPairView(rows.filter(r=>r.date>=from&&r.date<=day()),runPair,{kind:runView,meta:fitMeta(),modes:range("runPair",pairModes,runPair.mode,"Zakres porównania"),link:r=>link(r,"Szczegóły →"),
   none:loadingPrefix(from)?"Trwa pobieranie danych z tego okresu.":classificationPartial()?classificationMessage:""});
@@ -805,7 +806,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   runPair={...runPair,picks:[0,1].map(i=>{const key=$("runPair"+i).value;return {key,date:rows.find(r=>r.key===key)?.date};})};
   render();
  }
- const segmentsPanel=part=>part.segments?.length>1?`<h3 class="segments-title">Odcinki</h3>`+segmentsTable(part)+firstToLast(part)+segmentCharts(part):"";
+ const repOf=run=>runRep?.key===run.key?runRep.index:0,isIntervals=(run,part)=>run.kind==="intervals"&&part.segments?.length>1;
+ // Fazy interwałów mają własny układ, bo przy wielu powtórzeniach zwykła tabela odcinków jest nieczytelna.
+ const segmentsPanel=(part,run)=>isIntervals(run,part)?`<h3 class="segments-title">Fazy szybkie i wolne</h3>${phasesTable(part)}${firstToLast(part)}${segmentCharts(part)}<h3 class="segments-title">Pojedyncze powtórzenie</h3>${repetitionView(part,repOf(run))}${repetitionsTable(part)}`
+  :part.segments?.length>1?`<h3 class="segments-title">Odcinki</h3>`+segmentsTable(part)+firstToLast(part)+segmentCharts(part):"";
  // Tempo i interwały porównujemy tylko w ramach jednej budowy treningu. Bez wyboru jest nią budowa ostatniego.
  function runShapes(runs){
   if(!["tempo","intervals"].includes(runView))return {runs,html:""};
@@ -1115,7 +1119,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    main:()=>{
     const part=mainPart(r,fitMeta());
     if(!part.values)return section("Część główna",box(`<p class="small">${esc(partReasons[part.reason][1])} Poza trendem postępów.</p>`));
-    return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)+gapNotes(part)+segmentsPanel(part)+runFit(r,part)
+    return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)+gapNotes(part)+segmentsPanel(part,r)+runFit(r,part)
      +`<p class="small detail-source">${esc(provenance(part))}</p>`,
      `<span class="small">${esc(scopeProof(part))}</span>`);
    },
@@ -1275,12 +1279,12 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  // Miejsce na wyniki z próbek FIT części głównej. Bez zapisu FIT nie powstaje.
  function runFit(run,part){
   const id=partActivity(run);
-  if(!run.fit||!id||!runFitNeeded(part))return "";
+  if(!run.fit||!id||!runFitNeeded(run,part))return "";
   const fit=fitCache.get(id)?.fit;
   return `<div class="run-fit" data-run-fit="${esc(run.key)}"${fit?' data-painted="true"':""}>${fit?runFitBody(run,part,fit):'<p class="small">Pobieranie zapisu FIT części głównej…</p>'}</div>`;
  }
- const runFitNeeded=part=>part.status==="confirmed"&&part.structure?.continuous;
- const runFitBody=(run,part,fit)=>partHalvesView(part,run,fit);
+ const runFitNeeded=(run,part)=>part.status==="confirmed"&&(part.structure?.continuous||isIntervals(run,part));
+ const runFitBody=(run,part,fit)=>isIntervals(run,part)?hrCurve(part,fit,repOf(run)):partHalvesView(part,run,fit);
  async function loadRunFit(){
   const slot=$("view").querySelector("[data-run-fit]:not([data-painted])"),run=slot&&rows.find(r=>r.key===slot.dataset.runFit),signal=dashboard.signal;
   if(!run||!state.signedIn&&!inDemo())return;
@@ -1318,7 +1322,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const current=route();
   if((data||meta)&&(current.page==="detail"||current.page==="workout"||current.target))history.replaceState(history.state,"",location.pathname+location.search+"#overview");
   navigation.reset();shown=null;openedLink=null;returning=null;
-  runPair={...pairDefaults};runView=runDefaults;runShape=null;
+  runPair={...pairDefaults};runView=runDefaults;runShape=null;runRep=null;
   data=null;meta=null;rows=[];activeSession=null;
   speedDays=90;listCounts={};matchFilter={...matchDefaults};
   comparedMatches={...matchPairDefaults};
@@ -1449,10 +1453,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  // Każdy moduł przywraca wyłącznie własne ustawienia.
  const viewSettings={
-  detail:[()=>({fitChoice:fitChoiceFrom(fitState)??fitChoice,fitPart}),v=>{({fitChoice,fitPart}=v);}],
+  detail:[()=>({fitChoice:fitChoiceFrom(fitState)??fitChoice,fitPart,runRep}),v=>{({fitChoice,fitPart,runRep=null}=v);}],
   training:[()=>({journal}),v=>{({journal}=v);}],
   strength:[()=>({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen,shown:$("exercise-title")?.textContent}),v=>{({chartPicks,exercise,search,strengthDays,exercisesOpen,favoritesOpen}=v);}],
-  running:[()=>({chartPicks,runDays,listCounts,runPair,runView,runShape}),v=>{({chartPicks,runDays,listCounts,runPair,runView=runDefaults,runShape=null}=v);}],
+  running:[()=>({chartPicks,runDays,listCounts,runPair,runView,runShape,runRep}),v=>{({chartPicks,runDays,listCounts,runPair,runView=runDefaults,runShape=null,runRep=null}=v);}],
   speed:[()=>({speedDays,listCounts}),v=>{({speedDays,listCounts}=v);}],
   recovery:[()=>({chartPicks,recDays}),v=>{({chartPicks,recDays}=v);}],
   referee:[()=>({matchCount,matchFilter,comparedMatches}),v=>{({matchCount,matchFilter,comparedMatches}=v);}],
@@ -2049,6 +2053,11 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   }
   if(action==="range"){if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
   if(action==="run-fit-retry"){delete $("view").querySelector("[data-run-fit]").dataset.painted;return void loadRunFit();}
+  if(action==="run-rep"){
+   const run=activeSession??runsOf(rowsSince(runDays),runView)[0];if(!run)return;
+   runRep={key:run.key,index:Number(value)};render();
+   $("view").querySelector(`[data-action="run-rep"][data-value="${value}"]`)?.focus({preventScroll:true});return;
+  }
   if(action==="run-shape"){
    const runs=runsOf(rowsSince(runDays),runView);
    runShape=runShapes(runs).groups?.[Number(value)]?.shape??null;render();
