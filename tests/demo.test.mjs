@@ -7,7 +7,8 @@ import { parsePrescription } from '../assets/v3-prescription.js';
 import { createWorkoutProgress, isWorkoutStarted, workoutStages } from '../assets/v3-workout.js';
 import { createStrengthDrafts, strengthItems } from '../assets/v3-strength.js';
 import { describeMatch, meetings } from '../assets/v3-matches.js';
-import { comparePaces, latestEasyRun } from '../assets/v3-running.js';
+import { latestEasyRun } from '../assets/v3-running.js';
+import { mainPart } from '../assets/v3-main-part.js';
 import { fitParts } from '../assets/v3-detail.js';
 import { latestMeasure, selectToday } from '../assets/v3-today.js';
 import { weeklyVolume } from '../assets/v3-weeks.js';
@@ -66,9 +67,8 @@ test('spokojne biegi: porównywalne, bez FIT, bez tętna i tylko z raportu', () 
   assert(easy.some(row => row.a && !row.fit));
   assert(easy.some(row => !row.a && row.distance > 0));
   assert(easy.some(row => row.fit && row.a.average_hr_bpm === null && row.summary.timeInRange.valid === 0));
-  const recent = easy.filter(row => row.date > day(-28, base.today)).reverse()
-    .map(row => ({ key: row.key, date: row.date, y: row.summary?.bands.find(band => band.lo === 140)?.pace ?? null }));
-  assert(comparePaces(recent), 'dwa pomiary w ostatnich 28 dniach');
+  const recent = easy.filter(row => row.date > day(-28, base.today) && mainPart(row, base.meta).status === 'confirmed');
+  assert(recent.length >= 2, 'dwie potwierdzone części główne w ostatnich 28 dniach');
 });
 
 test('zapis FIT, jego okrążenia i podsumowania wynikają z tych samych próbek', () => {

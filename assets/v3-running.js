@@ -52,18 +52,6 @@ export function fitAnalysis(row, meta) {
   return meta.summaries == null || meta.summaryError ? 'summaryError' : 'noSummary';
 }
 
-// Ile biegów ma analizę i czego brakuje pozostałym. Bieg bez analizy nadal jest sesją.
-export function analysisCoverage(runs, meta) {
-  const counts = new Map();
-  for (const run of runs) {
-    const reason = fitAnalysis(run, meta);
-    counts.set(reason, (counts.get(reason) ?? 0) + 1);
-  }
-  const analyzed = counts.get('available') ?? 0;
-  counts.delete('available');
-  return { total: runs.length, analyzed, missing: [...counts].sort((a, b) => b[1] - a[1]) };
-}
-
 export const fitReasons = {
   manual: ['tylko raport, brak FIT', 'Bieg jest zapisany tylko w raporcie. Nie ma powiązanej aktywności Garmin ani pliku FIT.'],
   noFile: ['brak pliku FIT', 'W pobranych danych nie ma pliku FIT powiązanego z tym biegiem.'],
@@ -114,24 +102,3 @@ export function fragmentScope(index, from, to, max, clock) {
   return from <= 0 && to >= max ? `całe ${lapName(index).toLowerCase()}` :
     `wybrany fragment ${clock(from)}–${clock(to)}, ${lapName(index).toLowerCase()}`;
 }
-
-const pickPoint = (points, pick) => pick ? points.find(point => point.key === pick.key) ?? null : null;
-
-// Dwa pomiary z jednego zakresu HR. Bez wyboru drugi jest najnowszy, a pierwszy poprzedza go w czasie.
-// Punkty są od najstarszego. Różnica zgadza się z pokazanym tempem, dlatego powstaje po zaokrągleniu do sekundy.
-export function comparePaces(points, picks = [null, null]) {
-  const measuredPoints = points.filter(point => num(point.y) !== null && point.y > 0);
-  if (measuredPoints.length < 2) return null;
-  const wanted = picks.map(pick => pickPoint(measuredPoints, pick));
-  const second = wanted[1] ?? measuredPoints.findLast(point => point !== wanted[0]);
-  const others = measuredPoints.filter(point => point !== second);
-  const first = wanted[0] && wanted[0] !== second ? wanted[0]
-    : others.findLast(point => measuredPoints.indexOf(point) < measuredPoints.indexOf(second)) ?? others[0];
-  return {
-    options: measuredPoints.slice().reverse(), first, second,
-    difference: Math.round(second.y) - Math.round(first.y),
-    missing: picks.filter((pick, i) => pick && !wanted[i]),
-  };
-}
-
-export const paceDifference = seconds => seconds === 0 ? 'To samo tempo' : `${Math.abs(seconds)} s/km ${seconds < 0 ? 'szybciej' : 'wolniej'}`;

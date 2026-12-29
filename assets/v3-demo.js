@@ -179,9 +179,9 @@ export function createDemo(today = day()) {
     metadata.push({ id, session_date: date, session_type: session.session_type, status, match_role: session.match_role, garmin_activity_id: session.garmin_activity_id, kind: matchKinds[k] === 'technical' && kind === 'match' ? 'technical' : kind });
     if (own) activities.push(own);
     for (const [exercise_name, exercise_order, set_number, values] of strengthSets[kind]?.(k) ?? []) sets.push({ session_id: id, exercise_name, exercise_order, set_number, ...values });
-    // Raport najnowszego biegu wskazuje okrążenie części głównej. Pozostałe mają tylko kandydata.
+    // Raport większości biegów wskazuje okrążenie części głównej. Jeden bieg ma tylko kandydata.
     const recording = recordings.get(String(own?.garmin_activity_id)), main = recording?.laps[1];
-    const detail = kind === 'easy' && k === 1 ? { duration_seconds: main.seconds, distance_m: round(main.distance) }
+    const detail = kind === 'easy' && recording && k !== 6 ? { duration_seconds: main.seconds, distance_m: round(main.distance) }
       : kind === 'easy' && !own ? { duration_seconds: 2400, distance_m: 6600 } : kind === 'match' && !own ? { duration_seconds: 5400, distance_m: null } : kind === 'mobility' ? { duration_seconds: 1200, distance_m: null } : null;
     if (detail) runs.push({ session_id: id, effort_category: kind === 'easy' ? 'easy' : null, ...detail });
     if (kind === 'easy' && recording) summaries.push(summarize(String(own.garmin_activity_id), date, recording, detail));
