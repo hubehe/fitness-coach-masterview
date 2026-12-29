@@ -59,6 +59,8 @@ const easyRun = k => [
   { s: 1800 + (k % 3) * 120, v: 3.06 - k * 0.02, h: 139 + (k % 3), c: 168 },
   walk(240),
 ].map(lap => k === 4 ? { ...lap, h: null } : lap);
+// Bieg ciągły, który zegarek podzielił na dwa okrążenia.
+const twoLaps = [{ s: 600, v: 2.3, h: 116, c: 160 }, { s: 1200, v: 2.75, h: 140, c: 169 }, { s: 600, v: 2.75, h: 146, c: 171 }, walk(240)];
 // Bieżnia: zegarek szacuje 4,5 km, a wyświetlacz pokazywał stałe 9 km/h.
 const treadmill = [{ s: 600, v: 1.8, h: 118, c: 156 }, { s: 2400, v: 1.875, h: 140, c: 166 }, walk(240)];
 const intervals = k => [
@@ -110,7 +112,7 @@ const strengthSets = {
 };
 // Zakresy zapisane razem z raportem: rodzaj i numer tygodnia wstecz.
 const scopes = {
-  easy: { 2: { environment: 'treadmill', segments: [{ role: 'work', lap: 1, speed_kmh: 9 }] } },
+  easy: { 1: { environment: 'outdoor', segments: [{ role: 'work', lap: 1 }, { role: 'work', lap: 2 }] }, 2: { environment: 'treadmill', segments: [{ role: 'work', lap: 1, speed_kmh: 9 }] } },
 };
 const matchKinds = { 3: 'assistant', 5: 'technical' };
 const notes = 'Dane przykładowe do prezentacji interfejsu.';
@@ -168,7 +170,7 @@ export function createDemo(today = day()) {
   // Aktywność Garmin danej jednostki albo null, gdy trening zna tylko raport.
   function activity(kind, date, k) {
     const at = time => `${date}T${time}:00Z`;
-    if (kind === 'easy') return k === 5 ? null : garmin('Przykład · bieg', at('06:00'), k === 2 ? treadmill : easyRun(k), { hasFit: k !== 3, type: k === 2 ? 'treadmill_running' : 'running', load: 62 + (k % 3) * 4 });
+    if (kind === 'easy') return k === 5 ? null : garmin('Przykład · bieg', at('06:00'), k === 1 ? twoLaps : k === 2 ? treadmill : easyRun(k), { hasFit: k !== 3, type: k === 2 ? 'treadmill_running' : 'running', load: 62 + (k % 3) * 4 });
     if (kind === 'intervals') return garmin('Przykład · interwały', at('16:30'), intervals(k), { load: 118 - k * 2 });
     if (kind === 'acceleration') return garmin('Przykład · przyspieszenia', at('16:00'), sprints(k), { load: 74 - k });
     if (kind === 'match') return match(date, k);
@@ -195,7 +197,8 @@ export function createDemo(today = day()) {
     for (const [exercise_name, exercise_order, set_number, values] of strengthSets[kind]?.(k) ?? []) sets.push({ session_id: id, exercise_name, exercise_order, set_number, ...values });
     // Raport większości biegów wskazuje okrążenie części głównej. Jeden bieg ma tylko kandydata.
     const recording = recordings.get(String(own?.garmin_activity_id)), main = recording?.laps[1];
-    const detail = kind === 'easy' && recording && k === 2 ? { duration_seconds: 2400, distance_m: 6000 }
+    const detail = kind === 'easy' && recording && k === 1 ? { duration_seconds: 1800, distance_m: 4950 }
+      : kind === 'easy' && recording && k === 2 ? { duration_seconds: 2400, distance_m: 6000 }
       : kind === 'easy' && recording && k !== 6 ? { duration_seconds: main.seconds, distance_m: round(main.distance) }
       : kind === 'easy' && !own ? { duration_seconds: 2400, distance_m: 6600 } : kind === 'match' && !own ? { duration_seconds: 5400, distance_m: null } : kind === 'mobility' ? { duration_seconds: 1200, distance_m: null } : null;
     if (detail) runs.push({ session_id: id, effort_category: kind === 'easy' ? 'easy' : null, ...detail });

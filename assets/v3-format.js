@@ -47,6 +47,7 @@ const countForms = {
   part: ['część', 'części', 'części'],
   planned: ['zaplanowany', 'zaplanowane', 'zaplanowanych'],
   lap: ['okrążenie', 'okrążenia', 'okrążeń'],
+  workSegment: ['odcinek pracy', 'odcinki pracy', 'odcinków pracy'],
   entry: ['wpis', 'wpisy', 'wpisów'],
   record: ['rekord', 'rekordy', 'rekordów'],
   summary: ['podsumowanie', 'podsumowania', 'podsumowań'],

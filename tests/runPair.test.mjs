@@ -99,15 +99,18 @@ test('pełne zapisy Garmin nie mają ostrzeżenia o zakresie, także gdy raport 
   assert.doesNotMatch(runPairView(rows, { picks: [null, null], mode: 'whole' }), /niepotwierdzony|niepewny|Z raportu/);
 });
 
-test('okrążenie porównuje tylko podsumowania FIT z tym samym dopasowaniem i nie ma RPE', () => {
-  const same = comparePair(...pair({}, {}, { summaries: [summary(1, 'reported_segment'), summary(2, 'reported_segment', { seconds: 1790.5, distance: 5600, cadence: null })] }), 'lap');
-  assert.deepEqual(differences(same), { lapDuration: '−9,5 s', distance: '+0,10 km', pace: '−7 s/km', hr: '0 bpm', cadence: null });
+test('część główna porównuje tylko zakresy z tym samym dopasowaniem i źródłem i nie ma RPE', () => {
+  const same = comparePair(...pair({}, {}, { summaries: [summary(1, 'reported_segment'), summary(2, 'reported_segment', { seconds: 1790.5, distance: 5600, cadence: null })] }), 'main');
+  assert.deepEqual(differences(same), { duration: '−00:09', distance: '+0,10 km', pace: '−7 s/km', hr: '0 bpm', cadence: null });
   assert.equal(by(same, 'rpe'), undefined);
-  const mixed = comparePair(...pair({}, {}, { summaries: [summary(1, 'reported_segment'), summary(2, 'candidate')] }), 'lap');
+  const mixed = comparePair(...pair({}, {}, { summaries: [summary(1, 'reported_segment'), summary(2, 'candidate')] }), 'main');
   assert.ok(mixed.every(row => row.difference === null && row.reason === 'różne dopasowanie'));
-  const one = comparePair(...pair({}, {}, { summaries: [summary(2, 'candidate')] }), 'lap');
+  const one = comparePair(...pair({}, {}, { summaries: [summary(2, 'candidate')] }), 'main');
   assert.deepEqual(by(one, 'distance').values.map(value => value.text), ['—', '5,50 km']);
   assert.equal(by(one, 'distance').difference, null);
+  // Bieżnia i teren stoją obok siebie, ale dystans oszacowany nie jest odejmowany od zmierzonego.
+  const treadmill = comparePair(...pair({ activity_type: 'treadmill_running' }, {}, { summaries: [summary(1, 'reported_segment'), summary(2, 'reported_segment')] }), 'main');
+  assert.deepEqual([by(treadmill, 'distance').reason, by(treadmill, 'hr').difference], ['różne źródło', '0 bpm']);
 });
 
 test('wybór to zawsze dwa różne treningi, a brakujący jest nazwany', () => {
@@ -136,8 +139,8 @@ test('widok zabezpiecza treść, pokazuje przyczynę braku i nie ocenia', () => 
   assert.doesNotMatch(whole, /<img|Wiatr <b>|lepsz|gorsz|popraw/);
   assert.match(whole, /Wykonano częściowo/);
   assert.match(whole, /Wiatr &lt;b&gt;/);
-  const lap = runPairView(rows, { picks: [null, null], mode: 'lap' }, { meta: { fit: [], summaries: [] } });
+  const lap = runPairView(rows, { picks: [null, null], mode: 'main' }, { meta: { fit: [], summaries: [] } });
   assert.match(lap, /Trening A: W pobranych danych nie ma pliku FIT/);
   assert.doesNotMatch(lap, /RPE/);
-  assert.match(runPairView(rows.slice(0, 1), { picks: [null, null], mode: 'lap' }), /Do porównania potrzeba dwóch biegów/);
+  assert.match(runPairView(rows.slice(0, 1), { picks: [null, null], mode: 'main' }), /Do porównania potrzeba dwóch biegów/);
 });

@@ -62,7 +62,7 @@ test('identyfikatory są jednoznaczne, a raport nie tworzy drugiej sesji', () =>
 
 test('spokojne biegi: porównywalne, bez FIT, bez tętna i tylko z raportu', () => {
   const easy = kinds(base.rows, 'easy'), latest = latestEasyRun(easy);
-  assert.equal(latest.run.summary.quality, 'reported_segment');
+  assert.equal(mainPart(latest.run, base.meta).status, 'confirmed');
   assert(easy.some(row => row.summary?.quality === 'candidate'));
   assert(easy.some(row => row.a && !row.fit));
   assert(easy.some(row => !row.a && row.distance > 0));
