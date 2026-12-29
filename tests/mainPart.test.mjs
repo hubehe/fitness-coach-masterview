@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
 import { briefSource, environmentOf, lapRoles, mainPart, partGaps, partReasons, provenance, trendCoverage } from '../assets/v3-main-part.js';
-import { coverageText, historyTable, partMetrics, segmentsTable, trendPoints, watchNote } from '../assets/v3-run-view.js';
+import { coverageText, historyTable, partMetrics, segmentsTable, summaryMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
+import { halves } from '../assets/v3-run-fit.js';
 
 const lap = { index: 1, seconds: 1800, distance: 5500, hr: 141, cadence: 168 };
 const activity = (id, day, extra = {}) => ({ garmin_activity_id: id, activity_name: 'Bieg', activity_type: 'running', started_at_utc: `2026-12-${day}T06:00:00Z`, duration_s: 2640, distance_m: 7400, average_hr_bpm: 132, ...extra });
@@ -174,4 +175,31 @@ test('odcinki zachodzące na siebie są odrzucone, a role okrążeń pochodzą z
   const role = lapRoles({ main: { confirmed: true, segments: [{ role: 'work', lap: 1 }, { role: 'rest', lap: 2 }, { role: 'work', lap: 3 }] } });
   assert.deepEqual([0, 1, 2, 3, 4].map(role), ['przed częścią główną', 'część główna', 'przerwa', 'część główna', 'po części głównej']);
   assert.equal(lapRoles({ main: { confirmed: false, segments: [{ role: 'work', lap: 1 }] } }), null);
+});
+
+// Zapis FIT: 10 min rozgrzewki i 20 min części głównej, druga połowa szybsza i z wyższym tętnem.
+function recording({ hole = false, silent = false } = {}) {
+  const records = [], begin = Date.parse('2026-12-20T16:00:00Z'); let d = 0;
+  for (let i = 0; i <= 1800; i++, d += i <= 600 ? 2 : i <= 1200 ? 2.5 : 3) {
+    if (hole && i > 700 && i < 760) continue;
+    records.push({ t: begin + i * 1000, h: silent && i > 1500 ? null : i < 600 ? 110 : i < 1200 ? 138 : 146, c: 168, d });
+  }
+  return { records, laps: [{ start: begin, end: begin + 600000 }, { start: begin + 600000, end: begin + 1800000 }] };
+}
+
+test('połowy dzielą czas części głównej i nie obejmują rozgrzewki', () => {
+  const run = (fit, more) => { const [, lap] = fit.laps, { part, row } = scoped({ measured: { ...measured, ...lap, seconds: 1200, distance: 3300 }, ...more }, { a: {}, environment: 'outdoor' }); return halves(part, row, fit); };
+  const { values } = run(recording());
+  assert.deepEqual(values.map(x => [x.seconds, Math.round(x.pace), x.hr]), [[600, 400, 138], [600, 333, 146]]);
+  assert.match(run(recording({ hole: true })).reason, /brakuje fragmentu/);
+  assert.deepEqual(run(recording({ silent: true })).values.map(x => x.hr), [138, null]);
+  const corrected = run(recording(), { speed_kmh: 9 });
+  assert.deepEqual([corrected.values.map(x => x.pace), /Tempo pochodzi z raportu/.test(corrected.paceReason)], [[null, null], true]);
+  assert.equal(halves(parts([segment(1, 600, 140, 1400), { role: 'rest', ...segment(2, 60, 120, 100) }, segment(3, 600, 140, 1400)]), {}, recording()), null);
+});
+
+test('regeneracja zaczyna od czasu i tętna, a baza od tempa', () => {
+  const { part } = scoped({});
+  assert.deepEqual([summaryMetrics(part, 3, 'recovery')[0][0], summaryMetrics(part, 3, 'recovery')[3][0], summaryMetrics(part, 3, 'easy')[0][0]], ['Czas', 'Tempo', 'Tempo']);
+  assert.deepEqual([summaryMetrics(part, 6.5, 'easy')[3], summaryMetrics(part, null, 'easy')[3]], [['RPE sesji', '6,5', '/ 10'], ['RPE sesji', '—', '']]);
 });

@@ -110,3 +110,12 @@ test('środowisko ma własny kształt, a linia nie przejmuje jego koloru', () =>
   assert.match(html, /stroke="var\(--muted\)"/);
   assert.match(html, /Bieżnia mechaniczna/);
 });
+
+test('wspólny wybór treningu bez tego pomiaru jest nazwany', () => {
+  const points = [{ key: 'a', date: '2026-12-01', y: 140 }, { key: 'b', date: '2026-12-08', y: null }];
+  const pick = { key: 'b', date: '2026-12-08' }, brief = readingParts(points, { unit: 'bpm', brief: true }, pick);
+  assert.match(readingParts(points, { unit: 'bpm' }, pick).html, /Trening z 08\.12\.2026 nie ma tego pomiaru/);
+  // Wykres towarzyszący pokazuje brak, a nie wartość innego treningu.
+  assert.match(brief.html, /8 grudnia 2026, brak pomiaru/);
+  assert.deepEqual([brief.top, brief.left, /140/.test(brief.html)], [null, 100, false]);
+});

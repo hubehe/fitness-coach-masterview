@@ -1,5 +1,6 @@
 import { esc, fmt, num, pace } from './v3-model.js';
-import { formatDuration } from './v3-format.js';
+import { formatDuration, sessionStatusLabel } from './v3-format.js';
+import { rpeText } from './v3-run-progress.js';
 import { briefSource, environments, mainPart, partGaps, partReasons, trendCoverage } from './v3-main-part.js';
 
 const km = value => `${fmt(value / 1000, 2)} km`, bpm = value => `${fmt(value)} bpm`;
@@ -30,12 +31,26 @@ export function watchNote({ values, original }) {
 }
 
 const cell = (label, text) => `<td data-label="${label}">${text}</td>`;
+// Najpierw to, co ważne w danym rodzaju: w Regeneracji czas i tętno, a tempo na końcu, bo nie jest celem.
+const orders = { recovery: ['Czas', 'Średnie HR', 'RPE sesji', 'Tempo', 'Dystans'], easy: ['Tempo', 'Średnie HR', 'Czas', 'RPE sesji', 'Dystans'] };
+export function summaryMetrics(part, rpe, view) {
+  const all = [...partMetrics(part), ['RPE sesji', rpeText(rpe), num(rpe) === null ? '' : '/ 10']];
+  return orders[view]?.map(name => all.find(([label]) => label === name)) ?? all;
+}
+
+// Wykresy jednego widoku mają tę samą oś dat i wspólny wybór treningu.
+export const trendCharts = {
+  recovery: [['hr', 'Średnie HR', { unit: 'bpm' }], ['minutes', 'Czas części głównej', { unit: 'min' }]],
+  easy: [['pace', 'Tempo', { unit: 'pace', reverse: true }], ['hr', 'Średnie HR', { unit: 'bpm' }], ['minutes', 'Czas części głównej', { unit: 'min' }]],
+};
+
 export const shown = ({ value }, text) => num(value) === null ? '—' : text(value);
 
 // Punkt wykresu istnieje tylko dla potwierdzonej części głównej. Brak pomiaru zostaje przerwą, a nie zerem.
 export function trendPoints(runs, meta, { metric, href }) {
   return runs.map(run => ({ run, part: mainPart(run, meta) })).filter(({ part }) => part.status === 'confirmed').map(({ run, part }) => ({
-    key: run.key, date: run.date, href: href(run), y: part.values[metric].value,
+    key: run.key, date: run.date, href: href(run), y: metric === 'minutes' ? num(part.values.seconds.value) === null ? null : part.values.seconds.value / 60
+      : metric === 'hr' && part.values.hr.value !== null ? Math.round(part.values.hr.value) : part.values[metric].value,
     mark: part.environment, source: `${part.name} · ${briefSource(part)}`, about: `${run.name} · ${environments[part.environment]}`,
   }));
 }
@@ -56,13 +71,13 @@ export function coverageText(runs, meta) {
 }
 
 // Runs są od najnowszego. Trening bez potwierdzonej części głównej ma wiersz z przyczyną zamiast liczb.
-export function historyTable(runs, meta, { link }) {
+export function historyTable(runs, meta, { link, nameOf = run => run.name }) {
   const rows = runs.map(run => {
     const part = mainPart(run, meta), { values } = part;
-    const head = `<th scope="row">${link(run)}<small>${markOf(part.environment)} ${environments[part.environment]}</small>${part.name ? `<small>${esc(part.name)}</small>` : ''}</th>`;
-    if (part.status !== 'confirmed') return `<tr>${head}<td class="run-out" colspan="5">Poza trendem: ${esc(partReasons[part.reason][0])}</td></tr>`;
+    const head = `<th scope="row">${link(run)}<small>${esc(nameOf(run))}${run.status === 'partial' ? ` · ${esc(sessionStatusLabel('partial'))}` : ''}</small><small>${markOf(part.environment)} ${[environments[part.environment], part.name].filter(Boolean).map(esc).join(' · ')}</small></th>`;
+    if (part.status !== 'confirmed') return `<tr>${head}<td class="run-out" colspan="6">Poza trendem: ${esc(partReasons[part.reason][0])}</td></tr>`;
     return `<tr>${head}${cell('Czas', esc(shown(values.seconds, formatDuration)))}${cell('Dystans', esc(shown(values.distance, km)))}${
-      cell('Tempo', esc(shown(values.pace, pace)))}${cell('Średnie HR', esc(shown(values.hr, bpm)))}<td class="run-source">${esc(briefSource(part))}${partGaps(part).length ? '<small class="warn">Niepełny pomiar</small>' : ''}</td></tr>`;
+      cell('Tempo', esc(shown(values.pace, pace)))}${cell('Średnie HR', esc(shown(values.hr, bpm)))}${cell('RPE sesji', esc(rpeText(run.rpe)))}<td class="run-source">${esc(briefSource(part))}${partGaps(part).length ? '<small class="warn">Niepełny pomiar</small>' : ''}</td></tr>`;
   });
-  return `<table class="table run-table"><thead><tr>${['Trening', 'Czas', 'Dystans', 'Tempo', 'Średnie HR', 'Źródło'].map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  return `<table class="table run-table run-history"><thead><tr>${['Trening', 'Czas', 'Dystans', 'Tempo', 'Średnie HR', 'RPE sesji', 'Źródło'].map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }

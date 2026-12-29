@@ -9,9 +9,10 @@ import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
 import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
-import {latestRun,rpeText,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
+import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof} from './v3-main-part.js';
-import {coverageText,environmentLegend,gapNotes,historyTable,partMetrics,segmentsTable,trendPoints,watchNote} from './v3-run-view.js';
+import {coverageText,environmentLegend,gapNotes,historyTable,partMetrics,segmentsTable,summaryMetrics,trendCharts,trendPoints,watchNote} from './v3-run-view.js';
+import {halvesView as partHalvesView,partActivity} from './v3-run-fit.js';
 import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
 import {exerciseHistory} from './v3-history.js';
@@ -155,15 +156,21 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  // Wybór pomiaru należy do wykresu, a w sile także do ćwiczenia.
  const chart=(id,points,options,pickId=id)=>{charts.set(id,{pickId,reading:pick=>readingParts(points,options,pick),step:(pick,n)=>stepPick(points,pick,n),nearest:(x,y)=>nearestPick(points,options,x,y)});return timeChart(points,{...options,id},chartPicks[pickId]);};
+ // Wykresy ze wspólnym wyborem pokazują ten sam trening.
  function pickOnChart(id,pick){
-  const shown=charts.get(id),root=$("view").querySelector(`[data-chart="${id}"]`);
-  if(!shown||!root||!pick)return;
-  chartPicks={...chartPicks,[shown.pickId]:pick};
-  const reading=shown.reading(pick),area=$("chart-"+id);
+  const pickId=charts.get(id)?.pickId;
+  if(!pickId||!pick)return;
+  chartPicks={...chartPicks,[pickId]:pick};
+  for(const [own,shown] of charts){
+   const root=shown.pickId===pickId?$("view").querySelector(`[data-chart="${own}"]`):null;
+   if(root)paintPick(root,$("chart-"+own),shown.reading(pick));
+  }
+ }
+ function paintPick(root,area,reading){
   area.setAttribute("aria-valuenow",reading.index+1);area.setAttribute("aria-valuetext",reading.text);
   root.querySelector(".chart-guide").style.left=reading.left+"%";
   const dot=root.querySelector(".chart-pick");
-  if(dot)Object.assign(dot.style,{left:reading.left+"%",top:reading.top+"%"});
+  if(dot){dot.hidden=reading.top===null;Object.assign(dot.style,{left:reading.left+"%",top:(reading.top??0)+"%"});}
   root.querySelector(".chart-reading-text").innerHTML=reading.html;
   for(const b of root.querySelectorAll(".chart-steps button"))b.setAttribute("aria-disabled",Number(b.dataset.value)<0?reading.index===0:reading.index===reading.total-1);
  }
@@ -778,8 +785,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const failed=["fitError","summaryError"].includes(part.reason),status=activityStatusLabel(run);
   return (classificationPartial()?`<p class="notice">${classificationMessage} Nowszy trening tego rodzaju może nie być widoczny.</p>`:"")+
    `<p class="run-date"><strong>${weekday(run.date)}, ${esc(renderDate(run.date))}${startTime(run)?", godz.&nbsp;"+esc(startTime(run)):""}</strong><span class="small">${esc([nameOf(run),environments[part.environment],status==="Wykonano"?"":status].filter(Boolean).join(" · "))}</span></p>
-   ${part.values?`<h3>${esc(partTitle(part))}</h3><div class="readout run-readout">${[...partMetrics(part),["RPE sesji",rpeText(run.rpe),run.rpe===null?"":"/ 10"]].map(([name,value,unit])=>`<div><small>${name}</small><strong>${esc([value,unit].filter(Boolean).join(" "))}</strong></div>`).join("")}</div>${watchNote(part)}${gapNotes(part)}
-   <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>`:
+   ${part.values?`<h3>${esc(partTitle(part))}</h3><div class="readout run-readout">${summaryMetrics(part,run.rpe,view).map(([name,value,unit])=>`<div><small>${name}</small><strong>${esc([value,unit].filter(Boolean).join(" "))}</strong></div>`).join("")}</div>${watchNote(part)}${gapNotes(part)}
+   <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>${runFit(run,part)}`:
    `<div class="note"><strong>Brak części głównej do analizy</strong><p>${partReasons[part.reason][1]}</p>${failed&&state.phase!=="refreshing"?retryButton:""}</div>`}
    <p>${link(run,"Zobacz szczegóły treningu →")}</p>
    ${analyzed?`<p>${link(analyzed,"Ostatni trening z potwierdzoną częścią główną · "+date(analyzed.date))}</p>`:""}`;
@@ -787,7 +794,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  // Wszystkie biegi okresu, od najnowszego, także te poza trendem.
  function runHistory(runs){
   const count=listCounts.runTable??portion,rest=runs.length-count;
-  return `<div data-list="runTable">${historyTable(runs.slice(0,count),fitMeta(),{link:r=>link(r,date(r.date))})}</div>${rest>0?`<div class="journal-more"><button data-action="list-more" data-target="runTable">Pokaż kolejne ${fmt(Math.min(portion,rest))}</button><span class="small">Widoczne ${fmt(count)} z ${fmt(runs.length)}</span></div>`:""}`;
+  return `<div data-list="runTable">${historyTable(runs.slice(0,count),fitMeta(),{link:r=>link(r,renderDate(r.date)),nameOf})}</div>${rest>0?`<div class="journal-more"><button data-action="list-more" data-target="runTable">Pokaż kolejne ${fmt(Math.min(portion,rest))}</button><span class="small">Widoczne ${fmt(count)} z ${fmt(runs.length)}</span></div>`:""}`;
  }
  let runPair={...pairDefaults},runView=runDefaults;
  $("view").addEventListener("change",ev=>{if("runPair" in ev.target.dataset)chooseRunPair();});
@@ -797,15 +804,21 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   runPair={...runPair,picks:[0,1].map(i=>{const key=$("runPair"+i).value;return {key,date:rows.find(r=>r.key===key)?.date};})};
   render();
  }
+ // Pierwszy wykres ma pełny odczyt i przyciski, a pozostałe pokazują wartość tego samego treningu.
+ function runTrends(runs){
+  const set=(trendCharts[runView]??trendCharts.easy).map(([metric,title,options])=>[metric,title,options,trendPoints(runs.slice().reverse(),fitMeta(),{metric,href:sessionHref})]).filter(([,,,points])=>points.some(x=>x.y!==null));
+  if(!set.length)return empty("Żaden trening z tego okresu nie ma potwierdzonej części głównej z pomiarem.");
+  return `<div class="run-trends">${set.map(([metric,title,options,points],i)=>`<div><h3>${title}</h3>${chart(`run-${runView}-${metric}`,points,{...options,title,brief:i>0},"run-"+runView)}</div>`).join("")}</div>${environmentLegend(set.flatMap(x=>x[3]))}
+   <p class="chart-caption">${set.some(([metric])=>metric==="pace")?"Wyżej na wykresie tempa znaczy szybciej. ":""}Na wyniki wpływają też teren, pogoda i środowisko, a bieżni nie przeliczamy na teren.</p>`;
+ }
  function running(){
   const from=since(runDays);
   dashboard.history.want(from);
-  const all=rowsSince(runDays).filter(x=>x.group==="endurance"),runs=runsOf(all,runView),trend=trendPoints(runs.slice().reverse(),fitMeta(),{metric:"pace",href:sessionHref});
+  const all=rowsSince(runDays).filter(x=>x.group==="endurance"),runs=runsOf(all,runView);
   return titleText("Bieganie i wydolność","Postępy liczone tylko z części głównej, bez rozgrzewki i schłodzenia.",range("running",longRanges,runDays))+historyBox("running-history",from)
    +`<div class="range run-views" role="group" aria-label="Rodzaj treningu">${runViews.map(([value,label])=>`<button data-action="run-view" data-value="${value}" aria-pressed="${value===runView}">${label}</button>`).join("")}</div>`
    +section("Ostatni trening",box(latestRunCard(latestRun(runs,fitMeta()),runView)))
-   +(runs.length?section("Tempo części głównej",box(classificationNotice()+(trend.some(x=>x.y!==null)?chart("running-"+runView,trend,{title:"Tempo części głównej",unit:"pace",reverse:true})+environmentLegend(trend):empty("Żaden trening z tego okresu nie ma potwierdzonej części głównej z tempem."))
-     +'<p class="chart-caption">Wyżej znaczy szybciej. Na tempo wpływają też teren, pogoda i środowisko, a wyników z bieżni nie przeliczamy na teren.</p>')):"")
+   +(runs.length?section("Część główna w czasie",box(classificationNotice()+runTrends(runs))):"")
    +(runs.length?section("Historia",box(coverageText(runs,fitMeta())+coverageNote(["activities","sessions","summaries"],from)+runHistory(runs)
      +'<p class="chart-caption">Część główna jest potwierdzona, gdy wskazuje ją raport albo gdy czas i dystans z raportu zgadzają się z okrążeniem.</p>')):"")
    +section("Porównaj treningi",box(runPairBody(from)));
@@ -1090,7 +1103,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    main:()=>{
     const part=mainPart(r,fitMeta());
     if(!part.values)return section("Część główna",box(`<p class="small">${esc(partReasons[part.reason][1])} Poza trendem postępów.</p>`));
-    return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)+gapNotes(part)+segmentsTable(part)
+    return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)+gapNotes(part)+segmentsTable(part)+runFit(r,part)
      +`<p class="small detail-source">${esc(provenance(part))}</p>`,
      `<span class="small">${esc(scopeProof(part))}</span>`);
    },
@@ -1238,18 +1251,41 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(shown)restoreDetails(shown);
   release?.();
  }
+ // Trwające i zakończone pobrania są wspólne, więc ten sam zapis nie jest pobierany drugi raz.
+ function fitOf(id){
+  if(!fitCache.has(id)){
+   const request=Promise.resolve(inDemo()?demoFit(id):dashboard.api("fitness-dashboard-v3/api?activity="+encodeURIComponent(id)));
+   fitCache.set(id,request);
+   request.then(fit=>{request.fit=fit;},()=>{if(fitCache.get(id)===request)fitCache.delete(id);});
+  }
+  return fitCache.get(id);
+ }
+ // Miejsce na wyniki z próbek FIT części głównej. Bez zapisu FIT nie powstaje.
+ function runFit(run,part){
+  const id=partActivity(run);
+  if(!run.fit||!id||!runFitNeeded(part))return "";
+  const fit=fitCache.get(id)?.fit;
+  return `<div class="run-fit" data-run-fit="${esc(run.key)}"${fit?' data-painted="true"':""}>${fit?runFitBody(run,part,fit):'<p class="small">Pobieranie zapisu FIT części głównej…</p>'}</div>`;
+ }
+ const runFitNeeded=part=>part.status==="confirmed"&&part.structure?.continuous;
+ const runFitBody=(run,part,fit)=>partHalvesView(part,run,fit);
+ async function loadRunFit(){
+  const slot=$("view").querySelector("[data-run-fit]:not([data-painted])"),run=slot&&rows.find(r=>r.key===slot.dataset.runFit),signal=dashboard.signal;
+  if(!run||!state.signedIn&&!inDemo())return;
+  let body;
+  try{body=runFitBody(run,mainPart(run,fitMeta()),await fitOf(partActivity(run)));}
+  catch{body='<p class="small warn">Nie udało się pobrać zapisu FIT części głównej.</p><button data-action="run-fit-retry">Pobierz ponownie</button>';}
+  if(!dashboard.current(signal)||!slot.isConnected)return;
+  const release=holdView();
+  slot.innerHTML=body;slot.dataset.painted="true";
+  release?.();
+ }
  async function loadFit(r){
   if(!state.signedIn&&!inDemo()||!r?.fit||!r.a)return;
   const {id,name,fit:available}=fitPartFor(r,fitPart),signal=dashboard.signal,current=()=>dashboard.current(signal)&&activeSession===r&&fitPartFor(r,fitPart).id===id;
   if(!available)return;
   try{
-   // Trwające i zakończone pobrania są wspólne, więc powrót do tej samej części nie pyta serwera drugi raz.
-   if(!fitCache.has(id)){
-    const request=inDemo()?Promise.resolve(demoFit(id)):dashboard.api("fitness-dashboard-v3/api?activity="+encodeURIComponent(id));
-    fitCache.set(id,request);
-    request.catch(()=>{if(fitCache.get(id)===request)fitCache.delete(id);});
-   }
-   const fit=await fitCache.get(id);
+   const fit=await fitOf(id);
    if(!current())return;
    if(!$("fitContent").dataset.painted||fitState?.fit!==fit){
     const choice=fitChoiceFrom(fitState)??fitChoice;
@@ -1382,6 +1418,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   settleView();
   if(returning&&page==="planner"&&!rt.target)focusUnit();
   $("footer").textContent="Athlete Performance Hub 3.0 · "+(demo?"Tryb demonstracyjny":"Prywatne dane · Pobrano (Warszawa) "+stamp(fetchedAt))+" · "+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
+  if(phase!=="refreshing")void loadRunFit();
   if(activeSession?.fit&&(phase!=="refreshing"||fitCache.has(fitPartFor(activeSession,fitPart).id)))loadFit(activeSession);
  }
  // Kolejna część historii. Pola, w których można właśnie pisać, zostają na miejscu.
@@ -1999,6 +2036,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    listCounts={...listCounts,[target]:portion};
   }
   if(action==="range"){if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
+  if(action==="run-fit-retry"){delete $("view").querySelector("[data-run-fit]").dataset.painted;return void loadRunFit();}
   if(action==="run-view"){runView=value;listCounts={...listCounts,runTable:portion};render();$("view").querySelector(`[data-action="run-view"][data-value="${value}"]`)?.focus({preventScroll:true});return;}
   if(action==="chart-step")return stepChart(target,Number(value));
   if(action==="list-more")return moreRows(target);
