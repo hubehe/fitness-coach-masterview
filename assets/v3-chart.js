@@ -84,7 +84,7 @@ export function readingParts(points, options, pick) {
   const place = layout(points, options);
   // Wykres towarzyszący nie zastępuje brakującego pomiaru wartością innego treningu.
   if (unmeasured && options.brief) {
-    const at = points.findIndex(own => pointKey(own) === pick.key), text = `${fullDate(points[at].date)}, brak pomiaru`;
+    const at = points.findIndex(own => pointKey(own) === pick.key), text = `${fullDate(points[at].date)}, ${points[at].missing ?? 'brak pomiaru'}`;
     return { index, total, left: place.left(at), top: null, text, html: `<p><strong>—</strong> <span>${esc(text)}</span></p>` };
   }
   const i = points.indexOf(point);

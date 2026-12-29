@@ -85,12 +85,13 @@ test('zapis FIT, jego okrążenia i podsumowania wynikają z tych samych próbek
     assert.equal(activity.duration_s, count);
     assert(Math.abs(activity.distance_m - fit.records.at(-1).d) <= 0.5);
   }
-  for (const { id, lap, timeInRange: { valid, inside, below, above } } of base.meta.summaries) {
+  for (const { id, lap: { hrSeconds, gap, ...lap }, timeInRange: { valid, inside, below, above } } of base.meta.summaries) {
     const { records, laps } = base.fit(id);
     assert.deepEqual(laps[lap.index], lap);
     const beats = records.filter(x => x.t >= lap.start && x.t < lap.end && x.h !== null).map(x => x.h);
     assert.deepEqual([valid, inside], [beats.length, beats.filter(h => h >= 130 && h <= 145).length]);
     assert.equal(inside + below + above, valid);
+    assert.deepEqual([hrSeconds, gap], [beats.length, 0]);
   }
   assert.equal(base.fit(1), null);
 });

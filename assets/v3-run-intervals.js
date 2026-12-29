@@ -2,11 +2,14 @@ import { esc, fmt, pace } from './v3-model.js';
 import { formatDuration } from './v3-format.js';
 import { valueAxis } from './v3-chart.js';
 import { lengthText } from './v3-run-structure.js';
+import { fullHr, hrLimit } from './v3-main-part.js';
 
 // Interwały: fazy szybkie i wolne osobno. Tętno w przerwie pokazujemy tak, jak zostało zmierzone, także gdy rośnie.
 const known = values => values.filter(value => value !== null && value !== undefined);
 const mean = values => values.length ? values.reduce((total, value) => total + value, 0) / values.length : null;
 const signed = value => `${value > 0 ? '+' : value < 0 ? '−' : ''}${fmt(Math.abs(value))}`;
+// Średnia z części czasu ma podpis, a zmiana tętna w takiej przerwie nie powstaje.
+const average = hr => hr?.value == null ? '—' : [bpm(hr.value), hrLimit(hr)].filter(Boolean).join(', ');
 const bpm = value => value === null || value === undefined ? '—' : `${fmt(value)} bpm`;
 const speed = values => values.pace.value === null ? '—' : `${fmt(3600 / values.pace.value, 1)} km/h`;
 const meters = ({ value }) => value === null ? '—' : value < 1000 ? `${fmt(value)} m` : `${fmt(value / 1000, 2)} km`;
@@ -18,7 +21,7 @@ export function repetitions({ segments = [] }) {
     if (work.role !== 'work') return [];
     const rest = segments[i + 1]?.role === 'rest' ? segments[i + 1] : null, own = rest?.measured, next = segments[i + 2]?.role === 'work';
     const from = own?.hrStart ?? null, to = own?.hrEnd ?? null;
-    return [{ work, rest, hrFrom: from, hrTo: to, change: from === null || to === null ? null : to - from, beforeNext: next ? to : null }];
+    return [{ work, rest, hrFrom: from, hrTo: to, change: from === null || to === null || !fullHr(rest.values.hr) ? null : to - from, beforeNext: next ? to : null }];
   });
 }
 
@@ -40,7 +43,7 @@ export function phasesTable(part) {
     ['Średnia długość', own.workLength === null ? '—' : lengthText(own.workLength), own.restLength === null ? '—' : lengthText(own.restLength)],
     ['Dystans', meters(values.distance), rest ? meters(rest.distance) : '—'],
     ['Prędkość', speed(values), rest ? speed(rest) : '—'],
-    ['Średnie HR', bpm(values.hr.value), bpm(rest?.hr.value)],
+    ['Średnie HR', average(values.hr), average(rest?.hr)],
     ['Maks. HR', bpm(values.maxHr.value), bpm(rest?.maxHr.value)],
     ['HR na początku przerwy, średnio', '', bpm(own.hrFrom)],
     ['HR na końcu przerwy, średnio', '', bpm(own.hrTo)],
@@ -60,13 +63,13 @@ export function repetitionView(part, chosen = 0) {
   const { values } = work;
   return `<div class="lapbuttons rep-buttons" role="group" aria-label="Wybór powtórzenia">${reps.map((_, i) =>
     `<button data-action="run-rep" data-value="${i}" aria-pressed="${i === index}" aria-label="Powtórzenie ${i + 1}">${i + 1}</button>`).join('')}</div>
-   <h4>Powtórzenie ${index + 1}</h4>${readout([['Czas', clock(values.seconds.value)], ['Dystans', meters(values.distance)], ['Prędkość', speed(values)], ['Tempo', pace(values.pace.value)], ['Średnie HR', bpm(values.hr.value)], ['Maks. HR', bpm(values.maxHr.value)]])}
+   <h4>Powtórzenie ${index + 1}</h4>${readout([['Czas', clock(values.seconds.value)], ['Dystans', meters(values.distance)], ['Prędkość', speed(values)], ['Tempo', pace(values.pace.value)], ['Średnie HR', average(values.hr)], ['Maks. HR', bpm(values.maxHr.value)]])}
    ${rest ? `<h4>Przerwa po powtórzeniu ${index + 1}</h4>${readout([['Czas', clock(rest.values.seconds.value)], ['HR na początku', bpm(hrFrom)], ['HR na końcu', bpm(hrTo)], ['Zmiana HR', change === null ? '—' : `${signed(change)} bpm`],
     ['Maks. HR', bpm(rest.values.maxHr.value)], ['HR przed następnym', bpm(beforeNext)]])}` : '<p class="small">Po tym powtórzeniu nie ma zapisanej przerwy.</p>'}`;
 }
 
 export function repetitionsTable(part) {
-  const rows = repetitions(part).map(({ work: { values }, rest, hrFrom, hrTo, change }, i) => `<tr><th scope="row">${i + 1}</th><td>${esc(clock(values.seconds.value))}</td><td>${esc(speed(values).replace(' km/h', ''))}</td><td>${fmt(values.hr.value)}</td><td>${
+  const rows = repetitions(part).map(({ work: { values }, rest, hrFrom, hrTo, change }, i) => `<tr><th scope="row">${i + 1}</th><td>${esc(clock(values.seconds.value))}</td><td>${esc(speed(values).replace(' km/h', ''))}</td><td>${fmt(values.hr.value)}${hrLimit(values.hr) && ` <small class="warn">${hrLimit(values.hr)}</small>`}</td><td>${
     rest ? esc(clock(rest.values.seconds.value)) : '—'}</td><td>${rest ? `${hrFrom ?? '—'} → ${hrTo ?? '—'}${change === null ? '' : ` <small>(${signed(change)})</small>`}` : '—'}</td></tr>`).join('');
   return `<details class="original" data-view-key="run-reps"><summary>Tabela wszystkich powtórzeń</summary><table class="table reps-table"><thead><tr>${
     [['Nr'], ['Praca'], ['Prędkość', 'km/h'], ['Śr. HR', 'bpm'], ['Przerwa'], ['HR w przerwie', 'bpm']].map(([name, unit]) => `<th scope="col">${name}${unit ? `<small>${unit}</small>` : ''}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></details>`;

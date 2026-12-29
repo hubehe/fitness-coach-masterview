@@ -903,3 +903,5 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .run-reasons ul{margin:8px 0 0;padding-left:18px}
 .run-reasons li{margin:6px 0;color:var(--muted);font-size:14px}
 .run-reasons li strong{color:var(--text)}
+/* Podpis niepełnego pomiaru ma być widoczny obok wartości, której dotyczy. */
+.run-table small.warn,.run-pair small.warn,.reps-table small.warn{display:block;color:var(--warning)}

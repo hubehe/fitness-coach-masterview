@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
-import { briefSource, environmentOf, lapRoles, mainPart, partGaps, partReasons, provenance, summaryLimit, trendCoverage, unsortedRuns } from '../assets/v3-main-part.js';
+import { briefSource, environmentOf, hrLimit, lapRoles, mainPart, partGaps, partReasons, provenance, summaryLimit, trendCoverage, unsortedRuns } from '../assets/v3-main-part.js';
 import { comparePair } from '../assets/v3-run-pair.js';
 import { coverageText, firstToLast, historyTable, segmentCharts, partMetrics, segmentsTable, summaryMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
 import { sameShape, shapeGroups } from '../assets/v3-run-structure.js';
 import { hrCurve, hrLines, phasesTable, phaseSummary, repetitions, repetitionsTable, repetitionView } from '../assets/v3-run-intervals.js';
 import { halves } from '../assets/v3-run-fit.js';
+import { measureSegment } from '../assets/v3-segments.js';
 
 const lap = { index: 1, seconds: 1800, distance: 5500, hr: 141, cadence: 168 };
 const activity = (id, day, extra = {}) => ({ garmin_activity_id: id, activity_name: 'Bieg', activity_type: 'running', started_at_utc: `2026-12-${day}T06:00:00Z`, duration_s: 2640, distance_m: 7400, average_hr_bpm: 132, ...extra });
-const summary = (id, extra = {}) => ({ id, quality: 'reported_segment', lapCount: 3, lap, ...extra });
+const summary = (id, extra = {}) => ({ id, quality: 'reported_segment', lapCount: 3, lap, timeInRange: { valid: 1800 }, ...extra });
 function build(activities, summaries = [], { sessions: reports = [], kinds = {}, ...meta } = {}) {
   const keys = [...activities.map(a => `g:${a.garmin_activity_id}`), ...reports.map(s => `s:${s.id}`)];
   const all = { metadata: [], fit: activities.map(({ garmin_activity_id }) => ({ garmin_activity_id })), summaries, classifications: Object.fromEntries(keys.map(key => [key, kinds[key] ?? 'easy'])), ...meta };
@@ -69,7 +70,7 @@ test('każda sesja jest liczona raz i żadna nie znika z historii', () => {
   const table = historyTable(mixed.rows, mixed.meta, { link: r => r.key });
   for (const key of ['g:1', 'g:2', 'g:3', 'g:4']) assert(table.includes(key));
   assert.match(table, /Poza trendem: część główna bez potwierdzenia/);
-  assert.match(coverageText(mixed.rows, mixed.meta), /2 z 4<[\s\S]*Poza trendem: 2\.[\s\S]*część główna bez potwierdzenia \(1\)<[\s\S]*brak podsumowania FIT \(1\)</);
+  assert.match(coverageText(mixed.rows, mixed.meta), /treningi: <strong>4<[\s\S]*główną: <strong>2<[\s\S]*część główna bez potwierdzenia \(1\)<[\s\S]*brak podsumowania FIT \(1\)</);
   assert.equal(coverageText([], mixed.meta), '');
 });
 
@@ -215,10 +216,10 @@ test('budowa treningu łączy tylko porównywalne treningi', () => {
   assert.deepEqual([seven, six, longer, ladder, single].map(part => part.shape.label), ['3 × 7 min / 2 min', '3 × 6 min / 2 min', '4 × 7 min / 2 min', '3 odc. różnej długości', 'Bieg ciągły']);
   assert.equal(sameShape(seven.shape, similar.shape), true);
   for (const other of [six, longer, ladder, single, series([420, 420, 420], 180)]) assert.equal(sameShape(seven.shape, other.shape), false);
-  assert.equal(sameShape(ladder.shape, ladder.shape), false);
+  assert.equal(sameShape(ladder.shape, series([300, 420, 600], 120).shape), false);
   assert.deepEqual(shapeGroups([seven, single, { status: 'none' }, similar]).map(group => group.members), [[0, 3], [1]]);
   assert.equal(series([15, 15, 15], 20).shape.label, '3 × 15 s / 20 s');
-  assert.equal(parts([1000, 1004, 998].map((distance, i) => segment(i * 2, 200 + i * 30, 165, distance))).shape.label, '3 × 1000 m');
+  assert.equal(parts([1000, 1004, 998].map((distance, i) => segment(i * 2, 200 + i * 30, 165, distance))).shape.label, '3 × 1000 m, brak danych o przerwach');
 });
 
 test('ostatni odcinek wobec pierwszego tylko przy tej samej długości i pomiarze', () => {
@@ -280,5 +281,116 @@ test('historia, podsumowanie i porównanie pokazują te same liczby części gł
   const run = { ...row, key: 'a', name: 'Bieg', date: '2026-12-20', rpe: 3 }, table = historyTable([run], {}, { link: () => '' }), metrics = partMetrics(part);
   for (const [, value] of metrics.filter(([name]) => name !== 'Kadencja' && name !== 'Maks. HR')) assert.ok(table.includes(value), `${value} w historii`);
   assert.ok(shown.every(value => value !== null));
-  assert.ok(comparePair(run, { ...run, key: 'b' }, 'main', {}));
+  assert.ok(comparePair(run, { ...run, key: 'b' }, {}));
+});
+
+// Część główna 40 min. Tętno obejmuje podany ułamek czasu.
+const heartFor = (share, more = {}) => scoped({ measured: { ...measured, hr: 159, hrSeconds: share === null ? null : 2400 * share } }, { a: {}, environment: 'outdoor', ...more });
+
+test('tętno poniżej 98% czasu zostaje w treningu, ale nie na wykresie', () => {
+  for (const [share, y, mark] of [[.1, null, 'z 10% czasu'], [.97, null, 'z 97% czasu'], [.98, 159, ''], [1, 159, ''], [null, null, 'pokrycie nieznane']]) {
+    const { part, rows, meta } = heartFor(share), points = metric => trendPoints(rows, meta, { metric, href: r => r.key })[0];
+    assert.deepEqual([points('hr').y, hrLimit(part.values.hr)], [y, mark], `pokrycie ${share}`);
+    // Tempo, czas i samo tętno w historii zostają.
+    assert.deepEqual([Math.round(points('pace').y), points('minutes').y, numbers(part)], [533, 40, [2400, 4500, 533, 159]]);
+    const table = historyTable(rows, meta, { link: r => r.key });
+    assert.match(table, /159 bpm/);
+    assert.equal(table.includes('Niepełny pomiar'), y === null);
+    assert.equal(partGaps(part).length, y === null ? 1 : 0);
+  }
+  // Średnie HR podane w raporcie dla całej części głównej to osobne źródło.
+  const { part, rows, meta } = heartFor(.1, { corrections: { hr_bpm: 141 } });
+  assert.deepEqual([trendPoints(rows, meta, { metric: 'hr', href: r => r.key })[0].y, part.values.hr.origin, partGaps(part)], [141, 'reported', []]);
+});
+
+test('różnica tętna między odcinkami wymaga pełnego pomiaru w obu', () => {
+  const two = hrSeconds => parts([segment(1, 420, 150, 1400), segment(3, 420, 160, 1400, { hrSeconds })]);
+  for (const share of [.1, .97, null]) {
+    const part = two(share === null ? null : 420 * share);
+    assert.doesNotMatch(firstToLast(part), /HR/);
+    assert.match(firstToLast(part), /Tempo 0 s/);
+    assert.match(segmentCharts(part), /odcinek 2 \(niepełny pomiar\)/);
+  }
+  for (const share of [.98, 1]) assert.match(firstToLast(two(420 * share)), /Średnie HR \+10 bpm/);
+  const pause = hrSeconds => repetitions(parts([segment(1, 15, 158, 80), { role: 'rest', ...segment(2, 20, 160, 40, { hrStart: 158, hrEnd: 162, hrSeconds }) }, segment(3, 15, 164, 79)]))[0].change;
+  assert.deepEqual([pause(20), pause(12)], [4, null]);
+});
+
+test('starsze podsumowanie: pełne tętno wynika z liczby próbek, a inaczej pokrycie jest nieznane', () => {
+  assert.deepEqual([one({}, {}).values.hr.share, one({}, { timeInRange: { valid: 1764 } }).values.hr.share], [1, .98]);
+  for (const timeInRange of [{ valid: 1700 }, undefined]) {
+    const part = one({}, { timeInRange });
+    assert.deepEqual([part.status, part.values.hr.value, part.values.hr.share, Math.round(part.values.pace.value)], ['confirmed', 141, null, 327]);
+  }
+  assert.equal(one({}, { timeInRange: { valid: 1800 }, lap: { ...lap, hrSeconds: 180 } }).values.hr.share, .1);
+});
+
+test('raport zgodny z kilkoma okrążeniami nie potwierdza żadnego', () => {
+  assert.deepEqual([one({}, { matches: 1 }).status, one({}, { matches: 2 }).reason, one({}, { quality: 'candidate', matches: 2 }).reason, one({}, { quality: 'candidate', matches: 0 }).reason], ['confirmed', 'ambiguous', 'ambiguous', 'unconfirmed']);
+  // Dotychczasowy serwer nie podaje liczby zgodnych okrążeń. Zapis 44 min nie zmieści dwóch po 30 min, a zapis 65 min już tak.
+  assert.equal(one({ duration_s: 3900, distance_m: 7400 }, {}).status, 'confirmed');
+  assert.equal(one({ duration_s: 3900, distance_m: 11500 }, {}).reason, 'ambiguous');
+  // Potwierdzony zakres ma pierwszeństwo przed automatycznym dopasowaniem.
+  assert.equal(scoped({}).part.status, 'confirmed');
+});
+
+const intervalsOf = (count, work, pause, { meters = 75, back = 25 } = {}) => parts(Array.from({ length: count * 2 - 1 }, (_, i) => i % 2
+  ? { role: 'rest', ...segment(i + 1, [pause].flat()[(i - 1) / 2 % [pause].flat().length], 150, back) } : segment(i + 1, [work].flat()[i / 2 % [work].flat().length], 165, meters))).shape;
+
+test('krótkie odcinki i przerwy porównujemy z tolerancją 5%, bez stałego zapasu', () => {
+  const base = intervalsOf(10, 15, 15);
+  assert.equal(sameShape(base, intervalsOf(10, 15, 15)), true);
+  for (const other of [intervalsOf(10, 15, 18), intervalsOf(10, 17, 15), intervalsOf(9, 15, 15)]) assert.equal(sameShape(base, other), false);
+  assert.equal(sameShape(intervalsOf(3, 420, 120, { meters: 1500, back: 150 }), intervalsOf(3, 418, 121, { meters: 1510, back: 151 })), true);
+  // 75 m / 25 m i 75 m / 30 m to różne protokoły, także przy tym samym czasie przerwy.
+  assert.equal(sameShape(intervalsOf(8, 15, 20), intervalsOf(8, 15, 20, { back: 30 })), false);
+  assert.equal(sameShape(intervalsOf(8, [14, 16], [17, 20]), intervalsOf(8, [14, 16], [18, 21])), true);
+  assert.equal(sameShape(intervalsOf(8, [14, 16], [17, 20]), intervalsOf(8, [14, 16], [17, 20], { back: 30 })), false);
+  // Dłuższy trucht w przerwie odmierzanej czasem nie zmienia budowy.
+  const jog = back => parts([segment(1, 420, 160, 1500), { role: 'rest', ...segment(2, 120, 130, back) }, segment(3, 420, 160, 1500), { role: 'rest', ...segment(4, 120, 130, back * 1.04) }, segment(5, 420, 160, 1500)]).shape;
+  assert.equal(sameShape(jog(150), jog(190)), true);
+});
+
+test('brak danych o przerwach i nierówne przerwy nie łączą treningów, ale każdy da się wybrać', () => {
+  const none = () => parts([segment(1, 420, 160, 1500), segment(3, 420, 160, 1500), segment(5, 420, 160, 1500)]);
+  const uneven = intervalsOf(3, 420, [60, 180]);
+  assert.match(none().shape.label, /brak danych o przerwach/);
+  assert.match(uneven.label, /różne przerwy/);
+  assert.equal(sameShape(none().shape, none().shape), false);
+  assert.equal(sameShape(uneven, intervalsOf(3, 420, [200, 90])), false);
+  const pyramid = series([60, 120, 180, 120, 60], 90), groups = shapeGroups([series([420, 420, 420], 120), pyramid, series([60, 120, 180, 120, 60], 90), none(), none()]);
+  assert.deepEqual(groups.map(group => [group.members, group.shape.comparable]), [[[0], true], [[1], false], [[2], false], [[3], false], [[4], false]]);
+  const [short, long] = shapeGroups([25, 30].map(back => ({ status: 'confirmed', shape: intervalsOf(8, 15, 20, { back }) })));
+  assert.deepEqual([short.label, long.label], ['8 × 15 s / 20 s, 25 m', '8 × 15 s / 20 s, 30 m']);
+});
+
+// Stała prędkość 5 m/s. Odcinek od 0 do 15 s.
+const steady = (times, speed = 5) => times.map(t => ({ t: t * 1000, h: 150, c: 170, d: t * speed })), whole15 = { role: 'work', from: 0, to: 15 };
+const read = (times, own = whole15, laps = [{ start: 0, end: 60000 }]) => { const x = measureSegment(own, laps, steady(times)); return [x.seconds, x.distance, x.complete]; };
+const every = (from, to, step = 1) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
+
+test('tempo powstaje tylko z czasu i dystansu tego samego, pełnego zakresu', () => {
+  assert.deepEqual(read([0, 5, 10, 15]), [15, 75, true]);
+  for (const times of [[0, 5, 10], [5, 10, 15], [0, 1, 12, 13, 14, 15], every(0, 13)]) assert.deepEqual(read(times), [15, null, false], times.join());
+  // Granica między próbkami: przy zapisie co sekundę pewna, przy rzadkim nie wiadomo, kiedy zmieniła się prędkość.
+  assert.deepEqual(read(every(-.5, 20)), [15, 75, true]);
+  assert.deepEqual(read([-3, 2, 7, 12, 17]), [15, null, false]);
+  assert.deepEqual(read([0, 1, 3, 4, 8, 9, 13, 15]), [15, 75, true]);
+  assert.deepEqual(read(every(0, 60), { role: 'work', from: 20, to: 40 }), [20, 100, true]);
+  const part = parts([{ role: 'work', from: 0, to: 15, measured: measureSegment(whole15, [], steady([0, 5, 10])) }], { corrections: {} });
+  assert.deepEqual([part.values.pace.value, part.values.distance.value, part.values.seconds.value], [null, null, 15]);
+  assert.match(partGaps(part).join(), /Bez dystansu i tempa: w odcinku brakuje próbek FIT/);
+});
+
+test('zatrzymany zegarek skraca czas odcinka, a zgubione dane w ruchu usuwają tempo', () => {
+  const records = (stop, moved) => every(0, 300).filter(t => t <= 100 || t >= 100 + stop).map(t => ({ t: t * 1000, h: 150, c: 170, d: t <= 100 ? t * 3 : 300 + moved + (t - 100 - stop) * 3 }));
+  const own = { role: 'work', from: 0, to: 300 }, paused = measureSegment(own, [{ start: 0 }], records(40, 0)), lost = measureSegment(own, [{ start: 0 }], records(40, 120));
+  assert.deepEqual([paused.seconds, paused.distance, paused.paused, paused.gap, paused.complete], [260, 780, 40, 0, true]);
+  assert.deepEqual([lost.seconds, lost.distance, lost.paused, lost.gap, lost.complete], [300, null, 0, 40, false]);
+});
+
+test('liczniki odróżniają pobrane, potwierdzone, wybraną budowę i punkty na wykresach', () => {
+  const { rows, meta } = heartFor(.1), html = coverageText(rows, meta, { grouped: 1, charts: [['Tempo', 1], ['Średnie HR', 0]] }).replace(/<[^>]+>/g, '');
+  assert.match(html, /Pobrane treningi: 1\. Z potwierdzoną częścią główną: 1\. W wybranej budowie: 1\. Punkty na wykresach: tempo 1, średnie HR 0\./);
+  assert.match(html, /niepełny pomiar tętna \(1\)/);
 });

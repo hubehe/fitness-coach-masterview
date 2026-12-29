@@ -1,6 +1,6 @@
 import { esc, fmt, pace } from './v3-model.js';
 import { formatDuration } from './v3-format.js';
-import { measureSegment } from './v3-segments.js';
+import { isFull, measureSegment } from './v3-segments.js';
 
 // Wyniki, które wymagają próbek FIT z jednego treningu. Zawsze w granicach potwierdzonej części głównej.
 export const partActivity = row => row.main ? row.main.activity_id : row.a ? String(row.a.garmin_activity_id) : null;
@@ -16,12 +16,12 @@ export function halves(part, row, fit) {
   if (!range || !fit?.records?.length) return null;
   const origin = (fit.laps[0]?.start ?? fit.records[0].t), [from, to] = range.map(time => (time - origin) / 1000), middle = (from + to) / 2;
   const both = [[from, middle], [middle, to]].map(([a, b]) => measureSegment({ from: a, to: b }, fit.laps, fit.records));
-  if (both.some(half => !half || half.gap >= 10)) return { reason: 'W części głównej brakuje fragmentu zapisu, więc nie dzielimy jej na połowy.' };
+  if (both.some(half => !half || half.gap + half.paused >= 10)) return { reason: 'W części głównej brakuje fragmentu zapisu, więc nie dzielimy jej na połowy.' };
   // Tempo z raportu jest jedno dla odcinka, więc zegarek nie może pokazać różnicy między połowami.
   const own = part.values.pace.source === 'czas i dystans Garmin' && !part.segments?.some(({ measured }) => measured?.invalid);
   return {
     paceReason: own ? '' : part.environment === 'treadmill' ? 'Na bieżni zegarek tylko szacuje prędkość, więc połowy pokazują samo tętno.' : 'Tempo pochodzi z raportu i dotyczy całego odcinka, więc połowy pokazują samo tętno.',
-    values: both.map(half => ({ seconds: half.seconds, pace: own && half.distance > 0 ? half.seconds / (half.distance / 1000) : null, hr: half.hrSeconds / half.seconds >= .98 ? half.hr : null })),
+    values: both.map(half => ({ seconds: half.seconds, pace: own && half.distance > 0 ? half.seconds / (half.distance / 1000) : null, hr: isFull(half.hrSeconds / half.seconds) ? half.hr : null })),
   };
 }
 
