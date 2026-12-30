@@ -10,7 +10,7 @@ import {parsePrescription} from './v3-prescription.js';
 import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
 import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
-import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof} from './v3-main-part.js';
+import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof,summaryLimit,unsortedRuns} from './v3-main-part.js';
 import {shapeGroups,sameShape} from './v3-run-structure.js';
 import {coverageText,environmentLegend,firstToLast,gapNotes,segmentCharts,historyTable,partMetrics,segmentsTable,summaryMetrics,trendCharts,trendPoints,watchNote} from './v3-run-view.js';
 import {hrCurve,phasesTable,repetitionsTable,repetitionView} from './v3-run-intervals.js';
@@ -780,7 +780,12 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  const loadingPrefix=from=>historyOf(from).kind==="loading"?"Dotąd ":"";
  // Lista FIT starszych sesji mogła się nie pobrać. Wtedy brak pliku nie jest ustalony.
- const fitMeta=()=>data.history?.gaps.includes("fit")?{...meta,fitGap:true}:meta;
+ // Wynik zależy tylko od pobranych danych, więc powstaje raz na odpowiedź.
+ let fitInfo={};
+ function fitMeta(){
+  if(fitInfo.rows!==rows||fitInfo.meta!==meta)fitInfo={rows,meta,value:{...meta,fitGap:Boolean(data?.history?.gaps.includes("fit")),summaryFrom:summaryLimit(rows,meta)}};
+  return fitInfo.value;
+ }
  // Pierwszy blok widoku: ostatni trening wybranego rodzaju i tylko jego część główna.
  function latestRunCard({run,part,analyzed},view){
   if(!run)return classificationNotice()+empty(classificationPartial()?`Brak ${runsMany(view)} w dostępnej klasyfikacji.`:missingText(runsMany(view),since(runDays)));
@@ -827,6 +832,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return `${html}<div class="run-trends">${set.map(([metric,title,options,points],i)=>`<div><h3>${title}</h3>${chart(`run-${runView}-${metric}`,points,{...options,title,brief:i>0},"run-"+runView)}</div>`).join("")}</div>${environmentLegend(set.flatMap(x=>x[3]))}
    <p class="chart-caption">${set.some(([metric])=>metric==="pace")?"Wyżej na wykresie tempa znaczy szybciej. ":""}Na wyniki wpływają też teren, pogoda i środowisko, a bieżni nie przeliczamy na teren.</p>`;
  }
+ // Bieg bez rodzaju nie trafia do żadnej z czterech analiz. Rodzaj ustawia się w szczegółach.
+ function unsortedNote(runs){
+  return runs.length?section("Biegi bez ustalonego rodzaju",`<p class="small">Nie ma ich w żadnej z czterech analiz. Rodzaj ustawisz w szczegółach treningu.</p>${list(runs.slice(0,5))}${runs.length>5?`<p class="small">Widoczne 5 z ${fmt(runs.length)}. Pozostałe są w Dzienniku.</p>`:""}`):"";
+ }
  function running(){
   const from=since(runDays);
   dashboard.history.want(from);
@@ -835,8 +844,9 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    +`<div class="range run-views" role="group" aria-label="Rodzaj treningu">${runViews.map(([value,label])=>`<button data-action="run-view" data-value="${value}" aria-pressed="${value===runView}">${label}</button>`).join("")}</div>`
    +section("Ostatni trening",box(latestRunCard(latestRun(runs,fitMeta()),runView)))
    +(runs.length?section("Część główna w czasie",box(classificationNotice()+runTrends(runs))):"")
-   +(runs.length?section("Historia",box(coverageText(runs,fitMeta())+coverageNote(["activities","sessions","summaries"],from)+runHistory(runs)
+   +(runs.length?section("Historia",box(coverageText(runs,fitMeta())+coverageNote(["activities","sessions",...(runView==="easy"?["summaries"]:[])],from)+runHistory(runs)
      +'<p class="chart-caption">Część główna jest potwierdzona, gdy wskazuje ją raport albo gdy czas i dystans z raportu zgadzają się z okrążeniem.</p>')):"")
+   +unsortedNote(unsortedRuns(rowsSince(runDays)))
    +section("Porównaj treningi",box(runPairBody(from)));
  }
  function progress(){return titleText("Postępy","Wybierz moduł, aby zobaczyć wyniki.")+box(moduleList());}
@@ -1137,7 +1147,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const parts=fitParts(r),part=fitPartFor(r,fitPart),time=startTime({date:r.date,a:{started_at_utc:part.started}});
   const buttons=parts.length>1?`<div class="fit-parts" role="group" aria-label="Część zapisu">${parts.map(x=>`<button data-action="fit-part" data-value="${esc(x.id)}" aria-pressed="${x.id===part.id}">${esc(x.name)}${x.fit?"":"<small>brak FIT</small>"}</button>`).join("")}</div>`:"";
   const scope=part.name?`Dane FIT dotyczą tylko tej części: ${part.name}${time?`, start ${time}`:""}. To nie jest wynik całego ${r.group==="match"?"meczu":"zapisu"}.`:r.group==="match"?"Nie wiadomo, czy ten zapis obejmuje cały mecz.":"";
-  return `${buttons}${scope?`<p class="small" id="fit-scope">${esc(scope)}</p>`:""}<div id="fitContent"${part.fit?"":' data-painted="true"'}>${empty(part.fit?"Pobieranie szczegółowego zapisu…":`Brak pliku FIT: ${part.name}. Pozostałe wyniki tej części są w tabeli wyżej.`)}</div>`;
+  const own=r.group==="endurance"&&mainPart(r,fitMeta()).original?'<p class="small">Tu są wartości z zegarka. Poprawki z raportu widać wyżej, w części głównej.</p>':"";
+  return `${buttons}${own}${scope?`<p class="small" id="fit-scope">${esc(scope)}</p>`:""}<div id="fitContent"${part.fit?"":' data-painted="true"'}>${empty(part.fit?"Pobieranie szczegółowego zapisu…":`Brak pliku FIT: ${part.name}. Pozostałe wyniki tej części są w tabeli wyżej.`)}</div>`;
  }
  function chooseFitPart(id){
   if(!activeSession||fitPartFor(activeSession,fitPart).id===id)return;

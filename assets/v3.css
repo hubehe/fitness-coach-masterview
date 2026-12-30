@@ -900,3 +900,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .phase-legend span:before{height:12px;background:var(--accent);opacity:.3}
 .phase-legend .phase-chosen:before{opacity:.65}
 @media(min-width:761px){.phase-area{height:230px}.rep-readout{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.run-reasons ul{margin:8px 0 0;padding-left:18px}
+.run-reasons li{margin:6px 0;color:var(--muted);font-size:14px}
+.run-reasons li strong{color:var(--text)}

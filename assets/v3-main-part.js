@@ -1,5 +1,6 @@
 import { num } from './v3-model.js';
 import { formatCount, formatDuration } from './v3-format.js';
+import { limits } from './v3-coverage.js';
 import { shapeOf } from './v3-run-structure.js';
 import { fitAnalysis, fitReasons, lapName } from './v3-running.js';
 
@@ -66,7 +67,7 @@ export const partReasons = {
   proposal: ['zakres czeka na potwierdzenie', 'Zapisano propozycję części głównej, ale nikt jej nie potwierdził.'],
   conflict: ['sprzeczne wartości w raporcie', 'Raport podaje tę samą wartość na dwa różne sposoby. Nie wiadomo, która jest prawidłowa.'],
   mismatch: ['zakres nie pasuje do zapisu FIT', 'Zapisane odcinki wskazują okrążenie, którego nie ma w pliku FIT.'],
-  limit: ['poza limitem odczytanych zapisów FIT', 'Serwer mierzy części główne tylko w najnowszych biegach. Ten jest starszy.'],
+  limit: ['poza limitem odczytanych zapisów FIT', 'Serwer analizuje zapisy FIT tylko w najnowszych biegach, a ten jest starszy.'],
   overlap: ['odcinki zachodzą na siebie', 'Zapisane odcinki obejmują ten sam czas dwa razy, więc suma byłaby błędna.'],
 };
 
@@ -152,8 +153,18 @@ function scopedPart({ main }, environment) {
 // Podsumowania FIT serwer przygotowuje tylko dla spokojnych biegów, więc inne rodzaje nie mają okrążenia do sprawdzenia.
 function missingReason(row, meta) {
   const reason = fitAnalysis(row, meta);
-  return reason === 'noSummary' && row.kind !== 'easy' ? 'noScope' : reason;
+  if (reason !== 'noSummary') return reason;
+  return row.kind !== 'easy' ? 'noScope' : meta.summaryFrom && row.date < meta.summaryFrom ? 'limit' : reason;
 }
+
+// Pełna lista podsumowań oznacza, że serwer pominął starsze spokojne biegi. summaryFrom to data najstarszego odczytanego.
+export function summaryLimit(rows, meta) {
+  if (!Array.isArray(meta?.summaries) || meta.summaries.length < limits.summaries) return null;
+  return rows.filter(row => row.summary && row.date).map(row => row.date).sort()[0] ?? null;
+}
+
+// Biegi z Garmina bez ustalonego rodzaju nie należą do żadnego widoku, więc trzeba je pokazać osobno.
+export const unsortedRuns = rows => rows.filter(row => row.kind === 'unknown' && row.a && environmentOf(row) !== 'unknown');
 
 // status: confirmed – wchodzi do trendu; candidate – liczby widać w treningu, ale nie w trendzie; none – brak części głównej.
 export function mainPart(row, meta = {}) {

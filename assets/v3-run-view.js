@@ -98,8 +98,10 @@ export function environmentLegend(points) {
 export function coverageText(runs, meta) {
   const { total, included, excluded } = trendCoverage(runs, meta);
   if (!total) return '';
-  return `<p class="small run-coverage">W trendzie: <strong>${fmt(included)} z ${fmt(total)}</strong> pobranych treningów.${excluded.length ?
-    ` Pominięte: ${excluded.map(([reason, count]) => `${esc(partReasons[reason][0])} (${fmt(count)})`).join(', ')}.` : ''}</p>${meta.capabilities?.main_parts === 0 ? '<p class="small warn">Nie udało się odczytać zakresów potwierdzonych w raportach, więc część treningów może być pominięta.</p>' : ''}`;
+  return `<p class="small run-coverage">W trendzie: <strong>${fmt(included)} z ${fmt(total)}</strong> pobranych treningów.${total > included ? ` Poza trendem: ${fmt(total - included)}.` : ''}</p>${
+    excluded.length ? `<details class="original run-reasons" data-view-key="run-reasons"><summary>Dlaczego są poza trendem</summary><ul>${excluded.map(([reason, count]) =>
+      `<li><strong>${esc(partReasons[reason][0])} (${fmt(count)})</strong> ${esc(partReasons[reason][1])}</li>`).join('')}</ul></details>` : ''}${
+    meta.capabilities?.main_parts === 0 ? '<p class="small warn">Nie udało się odczytać zakresów potwierdzonych w raportach, więc część treningów może być pominięta.</p>' : ''}`;
 }
 
 // Runs są od najnowszego. Trening bez potwierdzonej części głównej ma wiersz z przyczyną zamiast liczb.
