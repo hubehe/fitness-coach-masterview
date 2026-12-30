@@ -4,6 +4,7 @@ import { sessions } from '../assets/v3-model.js';
 import { briefSource, environmentOf, lapRoles, mainPart, partGaps, partReasons, provenance, trendCoverage } from '../assets/v3-main-part.js';
 import { coverageText, firstToLast, historyTable, segmentCharts, partMetrics, segmentsTable, summaryMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
 import { sameShape, shapeGroups } from '../assets/v3-run-structure.js';
+import { hrCurve, hrLines, phasesTable, phaseSummary, repetitions, repetitionsTable, repetitionView } from '../assets/v3-run-intervals.js';
 import { halves } from '../assets/v3-run-fit.js';
 
 const lap = { index: 1, seconds: 1800, distance: 5500, hr: 141, cadence: 168 };
@@ -227,4 +228,32 @@ test('ostatni odcinek wobec pierwszego tylko przy tej samej długości i pomiarz
   assert.doesNotMatch(silent, /HR/);
   assert.doesNotMatch(firstToLast(series([420, 420], 60)), /lepiej|gorzej|popraw|spadek/);
   assert.match(segmentCharts(parts([segment(1, 420, 160, 1400), segment(2, 420, null, 1400)])), /Bez wartości: odcinek 2 \(brak pomiaru\)/);
+});
+
+// 3 × 15 s pracy i 20 s odpoczynku. W pierwszej przerwie tętno rośnie, w drugiej nie ma pomiaru końca.
+const short = () => parts([segment(1, 15, 158, 80), { role: 'rest', ...segment(2, 20, 160, 40, { hrStart: 158, hrEnd: 162, maxHr: 163 }) }, segment(3, 15, 164, 79),
+  { role: 'rest', ...segment(4, 20, 165, 40, { hrStart: 166, hrEnd: null }) }, segment(5, 15, 168, 78)]);
+
+test('wzrost tętna w przerwie jest pokazany bez wymuszania spadku', () => {
+  const reps = repetitions(short());
+  assert.deepEqual(reps.map(x => [Boolean(x.rest), x.change, x.beforeNext]), [[true, 4, 162], [true, null, null], [false, null, null]]);
+  assert.match(repetitionView(short(), 0), /HR na początku<\/small><strong>158 bpm[\s\S]*162 bpm[\s\S]*\+4 bpm/);
+  assert.match(repetitionView(short(), 2), /nie ma zapisanej przerwy/);
+  assert.doesNotMatch(phasesTable(short()) + repetitionsTable(short()), /zmęcz|słab|regeneracj|gotow/);
+});
+
+test('fazy szybkie i wolne mają osobne wyniki, a brak pomiaru jest policzony', () => {
+  const { workLength, restLength, changes, works, rests } = phaseSummary(short());
+  assert.deepEqual([works, rests, workLength, restLength, changes], [3, 2, 15, 20, [4, 4, 1]]);
+  assert.match(phasesTable(short()), /Łączny czas<\/th><td>00:45<\/td><td>00:40/);
+  assert.match(phasesTable(short()), /w 1 z 2 przerw/);
+  assert.match(phasesTable(parts([segment(1, 15, 158, 80), segment(3, 15, 158, 80)])), /nie opisuje przerw/);
+});
+
+test('krzywa tętna to próbki części głównej, a brak pomiaru przerywa linię', () => {
+  const at = (s, h) => ({ t: s * 1000, h });
+  assert.deepEqual(hrLines([at(0, 100), at(5, 150), at(6, 152), at(7, null), at(8, 155), at(30, 160), at(40, 120)], 5000, 40000).map(line => line.map(([, h]) => h)), [[150, 152], [155], [160]]);
+  const part = parts([segment(1, 15, 158, 80, { start: 5000, end: 20000 }), { role: 'rest', ...segment(2, 20, 160, 40, { start: 20000, end: 40000 }) }]);
+  assert.match(hrCurve(part, { records: [at(6, 150), at(7, 151)] }), /<polyline/);
+  assert.match(hrCurve(part, { records: [at(6, null)] }), /nie ma pomiarów tętna/);
 });

@@ -881,3 +881,22 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .run-shapes button{min-height:44px}
 @media(max-width:760px){.segment-table tr{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .block>p+.run-trends{margin-top:16px}
+.phases-table{max-width:720px}
+.phases-table tbody th{color:var(--text);white-space:normal;font-size:14px}
+.phases-table td:last-child{color:var(--muted)}
+.rep-buttons{margin:10px 0 14px}
+.rep-buttons button{min-width:44px;padding:8px}
+.rep-readout{grid-template-columns:repeat(3,minmax(0,1fr));margin:4px 0 14px}
+.rep-readout strong{font-size:18px}
+.reps-table :is(th,td){white-space:normal;padding:9px 8px 9px 0;font-size:13px}
+.reps-table tbody th{color:var(--text)}
+.reps-table th small{display:block;font-weight:400}
+.phase-area{position:relative;height:200px;margin:8px 5px}
+.phase-area svg{position:absolute;inset:0;width:100%;height:100%}
+.phase-area rect{fill:var(--accent);opacity:.13}
+.phase-area rect.chosen{opacity:.38}
+.phase-area line{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.phase-area polyline{fill:none;stroke:var(--blue);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.phase-legend span:before{height:12px;background:var(--accent);opacity:.3}
+.phase-legend .phase-chosen:before{opacity:.65}
+@media(min-width:761px){.phase-area{height:230px}.rep-readout{grid-template-columns:repeat(6,minmax(0,1fr))}}
