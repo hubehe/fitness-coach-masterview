@@ -1,4 +1,4 @@
-import { fmt, local, num } from './v3-model.js';
+import { local, num } from './v3-model.js';
 
 // Godzinę rozpoczęcia zna tylko Garmin. Raport ma jedynie czas zapisania, więc nie służy za godzinę biegu.
 export function startedAt(row) {
@@ -23,23 +23,6 @@ export function newestFirst(runs) {
     descending(startedAt(a) ?? -Infinity, startedAt(b) ?? -Infinity) ||
     descending(String(a.s?.recorded_at ?? ''), String(b.s?.recorded_at ?? '')) ||
     descending(a.key, b.key));
-}
-
-// Najpierw wybór biegu, dopiero potem sprawdzenie analizy.
-export function latestEasyRun(runs) {
-  const easy = newestFirst(runs.filter(row => row.kind === 'easy'));
-  const run = easy[0] ?? null;
-  if (!run) return { run, unordered: [], analyzed: null };
-  const time = startedAt(run);
-  return {
-    run,
-    // Biegi z tego samego dnia, które mogły odbyć się później.
-    unordered: easy.slice(1).filter(other => {
-      const otherTime = startedAt(other);
-      return other.date === run.date && (time === null || otherTime === null || otherTime === time);
-    }),
-    analyzed: run.summary?.lap ? null : easy.find(other => other.summary?.lap) ?? null,
-  };
 }
 
 // Podaje tylko przyczynę, którą potwierdzają dane.
@@ -88,15 +71,6 @@ export function lapName(index) {
 
 // Tylko zgodność z odcinkiem z raportu pozwala nazwać okrążenie częścią główną.
 export const lapRole = summary => summary.quality === 'reported_segment' ? 'część główna' : 'kandydat na część główną';
-
-export const lapScope = summary => `${lapName(summary.lap.index)} · ${lapRole(summary)}`;
-
-// Udział liczby próbek, nie czasu. Bez próbek nie ma wyniku, a zero w zakresie jest wynikiem.
-export function sampleShare(inside, valid) {
-  const part = num(inside), all = num(valid);
-  if (part === null || all === null || all <= 0) return null;
-  return { percent: part / all * 100, count: `${fmt(part)} z ${fmt(all)} ${all === 1 ? 'próbki' : 'próbek'}` };
-}
 
 export function fragmentScope(index, from, to, max, clock) {
   return from <= 0 && to >= max ? `całe ${lapName(index).toLowerCase()}` :

@@ -11,8 +11,8 @@ const round = (value, digits = 0) => value === null ? null : Number(value.toFixe
 function record(started, specs) {
   const records = [], laps = [];
   let t = Date.parse(started), heart = 92, distance = 0;
-  for (const { s: seconds, v, h, c, burst, wave = 0 } of specs) {
-    const start = t, first = records.length;
+  for (const { s: seconds, v, h, c, burst, wave = 0, join = false } of specs) {
+    const start = t, first = join ? laps.at(-1).first : records.length;
     for (let i = 0; i < seconds; i++, t += second) {
       const swing = 0.03 * Math.sin(i / 17) + 0.02 * Math.sin(i / 5.3);
       // Sprint narasta przez pierwsze sekundy. Mecz przeplata marsz, trucht i szybki bieg.
@@ -24,13 +24,15 @@ function record(started, specs) {
       records.push({ t, h: target === null ? null : Math.round(heart), v: round(speed, 3), c: 2 * Math.round(cadence / 2), p: null, d: round(distance, 2) });
     }
     const own = records.slice(first), beats = own.map(x => x.h).filter(x => x !== null), maxSpeed = Math.max(...own.map(x => x.v));
+    // Dołączony odcinek należy do tego samego okrążenia, bo zawodnik nie nacisnął przycisku.
+    const previous = join ? laps.pop() : null;
     laps.push({
-      index: laps.length, start, end: t, seconds, distance: round(own.reduce((sum, x) => sum + x.v, 0), 2),
+      first, index: laps.length, start: previous?.start ?? start, end: t, seconds: own.length, distance: round(own.reduce((sum, x) => sum + x.v, 0), 2),
       hr: round(mean(beats)), maxHr: beats.length ? Math.max(...beats) : null, cadence: round(mean(own.map(x => x.c))), power: null,
       maxSpeed, trigger: 'manual', invalid: maxSpeed > 12,
     });
   }
-  return { records, laps };
+  return { records, laps: laps.map(({ first, ...lap }) => lap) };
 }
 
 // Te same reguły co w podsumowaniu spokojnego biegu na serwerze, więc wynik zgadza się z próbkami.
@@ -63,11 +65,22 @@ const easyRun = k => [
 const twoLaps = [{ s: 600, v: 2.3, h: 116, c: 160 }, { s: 1200, v: 2.75, h: 140, c: 169 }, { s: 600, v: 2.75, h: 146, c: 171 }, walk(240)];
 // Bieżnia: zegarek szacuje 4,5 km, a wyświetlacz pokazywał stałe 9 km/h.
 const treadmill = [{ s: 600, v: 1.8, h: 118, c: 156 }, { s: 2400, v: 1.875, h: 140, c: 166 }, walk(240)];
-const intervals = k => [
+// Bieżnia ze zmianami prędkości w jednym okrążeniu.
+const speedChanges = [{ s: 600, v: 1.9, h: 117, c: 156 }, { s: 900, v: 2.1, h: 134, c: 164 }, { s: 900, v: 2.35, h: 141, c: 168, join: true }, { s: 600, v: 2.5, h: 146, c: 171, join: true }, walk(240)];
+const recoveryRun = k => [walk(240), { s: 1500, v: 2.42 - k * 0.01, h: 121 + k % 2, c: 162 }, walk(180)];
+const tempoRun = k => k === 4 ? [warmup, { s: 1200, v: 3.4, h: 161, c: 174 }, cooldown]
+  : [warmup, ...[0, 1, 2].flatMap(i => [{ s: 420, v: 3.62 - k * 0.015 - i * 0.02, h: 162 + i * 3, c: 176 }, ...(i < 2 ? [walk(120)] : [])]), cooldown];
+// 10 × 15 s szybko i 20 s truchtu w jednym okrążeniu zegarka. Po ostatnim powtórzeniu nie ma przerwy.
+const shortIntervals = k => [warmup, ...Array.from({ length: 10 }, (_, i) => [{ s: 15, v: 5.3 - k * 0.03 - i * 0.015, h: 188, c: 184, join: i > 0 },
+  ...(i < 9 ? [{ s: 20, v: 1.9, h: 148, c: 150, join: true }] : [])]).flat(), cooldown];
+const shortBlock = Array.from({ length: 10 }, (_, i) => [{ role: 'work', from: 600 + i * 35, to: 615 + i * 35 }, { role: 'rest', from: 615 + i * 35, to: 635 + i * 35 }]).flat().slice(0, -1);
+const lapRange = (first, count) => Array.from({ length: count }, (_, i) => ({ role: i % 2 ? 'rest' : 'work', lap: first + i }));
+const isShort = k => k === 1 || k === 5;
+const intervals = k => isShort(k) ? shortIntervals(k) : [
   warmup,
   ...[3.88, 3.83, 3.86, 3.77].flatMap((v, i) => [{ s: 180, v: v - k * 0.015, h: 168 + i * 2, c: 178 }, ...(i < 3 ? [walk(120)] : [])]),
   // Skok GPS: prędkość ponad próg jakości wyklucza całe okrążenie.
-  ...(k === 2 ? [{ s: 45, v: 13.6, h: 128, c: 90 }] : []),
+  ...(k === 3 ? [{ s: 45, v: 13.6, h: 128, c: 90 }] : []),
   cooldown,
 ];
 const sprints = k => [warmup, ...Array.from({ length: 6 }, (_, i) => [{ s: 7, v: 7.7 - i * 0.05 - k * 0.03, h: 150, c: 236, burst: true }, walk(113)]).flat(), cooldown];
@@ -81,6 +94,12 @@ const plans = {
     '[ROZGRZEWKA]\n5 min spokojnego ruchu\nMobilizacja bioder i skoków\n\n[ĆWICZENIE]\nBack squat\nSeria 1: 70 kg × 4\nSeria 2: 72,5 kg × 4\nSeria 3: 75 kg × 4\nDocelowe RPE: 6–7\nPrzerwa: 3 min\nTechnika: Kolana prowadź w linii stóp.\nDostosowanie: Gdy RPE przekroczy 8, wróć do ciężaru z serii 1.\n\n[ĆWICZENIE]\nRomanian deadlift\nSerie: 3 × 6\nCiężar: 50–55 kg\nDocelowe RPE: 7\nPrzerwa: 2 min\n\n[ĆWICZENIE]\nBulgarian split squat\nSerie: 2 × 6 na nogę\nCiężar: 2 hantle po 14 kg\nPrzerwa: 90 s\n\n[ĆWICZENIE]\nCopenhagen plank\nSerie: 2 × 20 s na stronę')],
   intervals: ['Przykład · interwały 4 × 3 min', '45 min', 'Wysoka', 'Bieżnia', instructions('Powtarzalna intensywność odcinków.', 'Ostatni odcinek w tempie pierwszego.',
     '[PARAMETRY]\nHR odcinków: 165–175 bpm\nTempo sugerowane: 4:15–4:25/km\nPrzerwa: 2 min marszu\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n4 × 3 min biegu\n2 min marszu pomiędzy odcinkami\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
+  shortIntervals: ['Przykład · interwały 10 × 15/20 s', '25 min', 'Wysoka', 'Bieżnia', instructions('Szybkość powtórzeń przy krótkiej przerwie.', 'Utrzymaj prędkość do ostatniego powtórzenia.',
+    '[PARAMETRY]\nRPE docelowe: 8/10\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n10 × 15 s szybko, 20 s truchtu\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
+  tempo: ['Przykład · tempo 3 × 7 min', '45 min', 'Średnia', 'Park', instructions('Utrzymanie równego tempa.', 'Trzeci odcinek nie wolniej niż pierwszy.',
+    '[PARAMETRY]\nRPE docelowe: 7/10\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n3 × 7 min\n2 min marszu pomiędzy odcinkami\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
+  recovery: ['Przykład · bieg regeneracyjny', '30 min', 'Bardzo niska', 'Las', instructions('Rozruch po meczu.', 'Swobodna rozmowa przez cały bieg.',
+    '[CZĘŚĆ GŁÓWNA]\n25 min bardzo spokojnego biegu')],
   acceleration: ['Przykład · przyspieszenia 6 × 40 m', '40 min', 'Wysoka', 'Boisko', instructions('Jakość pierwszych kroków.', 'Pełna przerwa przed każdym powtórzeniem.',
     '[ROZGRZEWKA]\n10 min spokojnego biegu i skipy\n\n[CZĘŚĆ GŁÓWNA]\n6 × 40 m, powrót marszem\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
   upper: ['Przykład · siła, górna część ciała', '50 min', 'Średnia', 'Siłownia', instructions('Utrzymanie siły górnej części ciała.', 'Pełny zakres ruchu w podciąganiu.',
@@ -92,6 +111,10 @@ const plans = {
 };
 // Powtarzany mikrocykl liczony od dzisiaj, więc zawsze jest co wykonać, porównać i otworzyć.
 const microcycle = [['easy', 'lower'], ['rest'], ['intervals'], ['acceleration'], ['upper'], ['match'], ['mobility']];
+
+// W zakończonych tygodniach interwały i tempo są na zmianę, a co drugi tydzień kończy bieg regeneracyjny.
+const unitsOf = (index, k) => k > 0 && index === 2 && k % 2 === 0 ? ['tempo'] : k > 0 && index === 6 && k % 2 ? ['mobility', 'recovery'] : microcycle[index];
+const textOf = (kind, k) => plans[kind === 'intervals' && isShort(k) ? 'shortIntervals' : kind];
 
 const strengthSets = {
   lower(k) {
@@ -112,7 +135,12 @@ const strengthSets = {
 };
 // Zakresy zapisane razem z raportem: rodzaj i numer tygodnia wstecz.
 const scopes = {
-  easy: { 1: { environment: 'outdoor', segments: [{ role: 'work', lap: 1 }, { role: 'work', lap: 2 }] }, 2: { environment: 'treadmill', segments: [{ role: 'work', lap: 1, speed_kmh: 9 }] } },
+  easy: { 1: { environment: 'outdoor', segments: [{ role: 'work', lap: 1 }, { role: 'work', lap: 2 }] }, 2: { environment: 'treadmill', segments: [{ role: 'work', lap: 1, speed_kmh: 9 }] },
+    7: { environment: 'treadmill', segments: [[600, 1500, 8.5], [1500, 2400, 9.5], [2400, 3000, 10]].map(([from, to, speed_kmh]) => ({ role: 'work', from, to, speed_kmh })) } },
+  recovery: Object.fromEntries([1, 3, 5, 7, 9].map(k => [k, { environment: 'outdoor', segments: [{ role: 'work', lap: 1 }] }])),
+  // Najstarszy trening tempowy i interwałowy nie mają zapisanych odcinków.
+  tempo: { 2: { segments: lapRange(1, 5) }, 4: { segments: lapRange(1, 1) }, 6: { segments: lapRange(1, 5) } },
+  intervals: { 1: { segments: shortBlock }, 3: { segments: lapRange(1, 5) }, 5: { segments: shortBlock }, 7: { segments: lapRange(1, 7) } },
 };
 const matchKinds = { 3: 'assistant', 5: 'technical' };
 const notes = 'Dane przykładowe do prezentacji interfejsu.';
@@ -170,7 +198,9 @@ export function createDemo(today = day()) {
   // Aktywność Garmin danej jednostki albo null, gdy trening zna tylko raport.
   function activity(kind, date, k) {
     const at = time => `${date}T${time}:00Z`;
-    if (kind === 'easy') return k === 5 ? null : garmin('Przykład · bieg', at('06:00'), k === 1 ? twoLaps : k === 2 ? treadmill : easyRun(k), { hasFit: k !== 3, type: k === 2 ? 'treadmill_running' : 'running', load: 62 + (k % 3) * 4 });
+    if (kind === 'easy') return k === 5 ? null : garmin('Przykład · bieg', at('06:00'), k === 1 ? twoLaps : k === 2 ? treadmill : k === 7 ? speedChanges : easyRun(k), { hasFit: k !== 3, type: k === 2 || k === 7 ? 'treadmill_running' : 'running', load: 62 + (k % 3) * 4 });
+    if (kind === 'recovery') return garmin('Przykład · bieg', at('08:30'), recoveryRun(k), { load: 22 });
+    if (kind === 'tempo') return garmin('Przykład · tempo', at('16:30'), tempoRun(k), { load: 96 - k });
     if (kind === 'intervals') return garmin('Przykład · interwały', at('16:30'), intervals(k), { load: 118 - k * 2 });
     if (kind === 'acceleration') return garmin('Przykład · przyspieszenia', at('16:00'), sprints(k), { load: 74 - k });
     if (kind === 'match') return match(date, k);
@@ -182,7 +212,7 @@ export function createDemo(today = day()) {
     };
   }
 
-  const rpe = { easy: 3, lower: 7, intervals: 8, acceleration: 5, upper: 6.5, match: 7, mobility: 1 };
+  const rpe = { easy: 3, recovery: 2, tempo: 7, lower: 7, intervals: 8, acceleration: 5, upper: 6.5, match: 7, mobility: 1 };
   function complete(kind, date, k) {
     const own = activity(kind, date, k), id = `demo-${kind}-${k}`, status = kind === 'upper' && k === 1 || kind === 'intervals' && k === 3 ? 'partial' : 'completed';
     const session = {
@@ -198,7 +228,7 @@ export function createDemo(today = day()) {
     // Raport większości biegów wskazuje okrążenie części głównej. Jeden bieg ma tylko kandydata.
     const recording = recordings.get(String(own?.garmin_activity_id)), main = recording?.laps[1];
     const detail = kind === 'easy' && recording && k === 1 ? { duration_seconds: 1800, distance_m: 4950 }
-      : kind === 'easy' && recording && k === 2 ? { duration_seconds: 2400, distance_m: 6000 }
+      : kind === 'easy' && recording && (k === 2 || k === 7) ? k === 7 ? { duration_seconds: 2400, distance_m: 6168 } : { duration_seconds: 2400, distance_m: 6000 }
       : kind === 'easy' && recording && k !== 6 ? { duration_seconds: main.seconds, distance_m: round(main.distance) }
       : kind === 'easy' && !own ? { duration_seconds: 2400, distance_m: 6600 } : kind === 'match' && !own ? { duration_seconds: 5400, distance_m: null } : kind === 'mobility' ? { duration_seconds: 1200, distance_m: null } : null;
     if (detail) runs.push({ session_id: id, effort_category: kind === 'easy' ? 'easy' : null, ...detail });
@@ -219,10 +249,10 @@ export function createDemo(today = day()) {
 
   for (let offset = -7 * cycles; offset <= 13; offset++) {
     const date = day(offset, today), k = Math.ceil(-offset / 7);
-    microcycle[(offset + 7 * cycles) % 7].forEach((kind, i) => {
+    unitsOf((offset + 7 * cycles) % 7, k).forEach((kind, i) => {
       // Jedna jednostka bez potwierdzenia i jedna odwołana, obie w poprzednich tygodniach.
       const skipped = kind === 'upper' && k === 2, cancelled = kind === 'mobility' && k === 2;
-      const [title, duration_label, intensity, location, text] = plans[kind];
+      const [title, duration_label, intensity, location, text] = textOf(kind, k);
       const linked_session_id = offset < 0 && kind !== 'rest' && !skipped && !cancelled ? (kind === 'acceleration' && k === 1 ? recordOnly : complete)(kind, date, k) : null;
       plan.push({
         plan_date: date, slot: i + 1, kind: kind === 'rest' ? 'other' : kind, title, duration_label, intensity, location, instructions: text,

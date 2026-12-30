@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions as buildRows } from '../assets/v3-model.js';
-import { fitAnalysis, fitReasons, latestEasyRun, measured, newestFirst, startTime, startedAt } from '../assets/v3-running.js';
+import { latestRun, runsOf } from '../assets/v3-run-progress.js';
+import { fitAnalysis, fitReasons, measured, newestFirst, startTime, startedAt } from '../assets/v3-running.js';
 
 const lap = { index: 1, seconds: 2400, distance: 6000, hr: 138, cadence: 170 };
 const garmin = (id, started, extra = {}) => ({ garmin_activity_id: id, activity_type: 'running', started_at_utc: started, duration_s: 2700, distance_m: 7000, ...extra });
 const report = (id, session_date, extra = {}) => ({ id, session_date, session_type: 'running', status: 'completed', ...extra });
 
+const latest = (runs, meta = {}) => latestRun(runsOf(runs, 'easy'), meta);
 // Biegi są spokojne, chyba że kinds mówi inaczej.
 function rows({ activities = [], sessions = [], kinds = {}, ...meta } = {}) {
   const keys = [...activities.map(a => `g:${a.garmin_activity_id}`), ...sessions.map(s => `s:${s.id}`)];
@@ -16,46 +18,32 @@ function rows({ activities = [], sessions = [], kinds = {}, ...meta } = {}) {
 }
 
 test('nowszy bieg bez FIT jest ostatni, a starsza analiza pozostaje osobno', () => {
-  const result = latestEasyRun(rows({
+  const result = latest(rows({
     activities: [garmin(1, '2026-12-24T17:00:00Z'), garmin(2, '2026-12-21T16:00:00Z')],
-    fit: [{ garmin_activity_id: 2 }], summaries: [{ id: 2, lap }],
+    fit: [{ garmin_activity_id: 2 }], summaries: [{ id: 2, lap, quality: 'reported_segment' }],
   }));
   assert.deepEqual([result.run.key, result.run.date, startTime(result.run)], ['g:1', '2026-12-24', '18:00']);
   assert.equal(result.run.summary?.lap, undefined);
   assert.deepEqual([result.analyzed.key, result.analyzed.date], ['g:2', '2026-12-21']);
-  assert.deepEqual(result.unordered, []);
 });
 
 test('z dwóch biegów jednego dnia ostatni jest późniejszy, niezależnie od kolejności danych', () => {
   const activities = [garmin(1, '2026-12-24T06:00:00Z'), garmin(2, '2026-12-24T17:00:00Z')];
   for (const order of [activities, activities.slice().reverse()]) {
-    const result = latestEasyRun(rows({ activities: order, fit: [{ garmin_activity_id: 1 }], summaries: [{ id: 1, lap }] }).reverse());
+    const result = latest(rows({ activities: order, fit: [{ garmin_activity_id: 1 }], summaries: [{ id: 1, lap, quality: 'reported_segment' }] }).reverse());
     assert.equal(result.run.key, 'g:2');
     assert.equal(result.analyzed.key, 'g:1');
-    assert.deepEqual(result.unordered, []);
   }
 });
 
 test('godziny są porównywane jako czas, a nie tekst', () => {
   const runs = rows({ activities: [garmin(1, '2026-12-24T18:30:00+02:00'), garmin(2, '2026-12-24T17:00:00Z')] });
-  assert.equal(latestEasyRun(runs).run.key, 'g:2');
+  assert.equal(latest(runs).run.key, 'g:2');
 });
 
-test('nieznana kolejność jest stała i jawnie oznaczona', () => {
-  const mixed = rows({
-    activities: [garmin(1, '2026-12-24T06:00:00Z')],
-    sessions: [report('m', '2026-12-24', { recorded_at: '2026-12-24T20:00:00Z' })],
-  });
-  for (const runs of [mixed, mixed.slice().reverse()]) {
-    const result = latestEasyRun(runs);
-    assert.equal(result.run.key, 'g:1');
-    assert.deepEqual(result.unordered.map(row => row.key), ['s:m']);
-  }
+test('kolejność biegów bez znanej godziny jest stała', () => {
   const manual = rows({ sessions: [report('a', '2026-12-24'), report('b', '2026-12-24')] });
-  assert.equal(latestEasyRun(manual).run.key, latestEasyRun(manual.slice().reverse()).run.key);
-  assert.equal(latestEasyRun(manual).unordered.length, 1);
-  const equal = rows({ activities: [garmin(1, '2026-12-24T06:00:00Z'), garmin(2, '2026-12-24T06:00:00Z')] });
-  assert.equal(latestEasyRun(equal).unordered.length, 1);
+  assert.equal(latest(manual).run.key, latest(manual.slice().reverse()).run.key);
 });
 
 test('godzina zapisania raportu i godzina z innego dnia nie są godziną biegu', () => {
@@ -76,14 +64,14 @@ test('nowszy trening innego rodzaju lub niewykonany nie zastępuje spokojnego bi
     sessions: [report('p', '2026-12-26', { status: 'planned' }), report('c', '2026-12-26', { status: 'cancelled' })],
     kinds: { 'g:1': 'intervals' },
   });
-  assert.equal(latestEasyRun(runs).run.key, 'g:2');
-  assert.deepEqual(latestEasyRun([]), { run: null, unordered: [], analyzed: null });
+  assert.equal(latest(runs).run.key, 'g:2');
+  assert.deepEqual(latest([]), { run: null, part: null, analyzed: null });
 });
 
 test('bieg z analizą nie wskazuje starszej analizy', () => {
-  const result = latestEasyRun(rows({
+  const result = latest(rows({
     activities: [garmin(1, '2026-12-24T17:00:00Z'), garmin(2, '2026-12-21T16:00:00Z')],
-    summaries: [{ id: 1, lap }, { id: 2, lap }],
+    summaries: [{ id: 1, lap, quality: 'reported_segment' }, { id: 2, lap, quality: 'reported_segment' }],
   }));
   assert.equal(result.run.key, 'g:1');
   assert.equal(result.analyzed, null);
@@ -127,4 +115,11 @@ test('kolejność porównań jest chronologiczna i nie zmienia danych wejściowy
 test('brak parametru to brak danych, a zero pozostaje zerem', () => {
   const bpm = value => `${value} bpm`;
   assert.deepEqual([null, undefined, '', 0, 138].map(value => measured(value, bpm)), ['—', '—', '—', '0 bpm', '138 bpm']);
+});
+
+test('rodzaj treningu wybiera analizę, a jedna aktywność jest w jednej', () => {
+  const runs = rows({ activities: ['easy', 'recovery', 'tempo', 'intervals'].map((_, i) => garmin(i + 1, `2026-12-2${i}T17:00:00Z`)), sessions: [report('p', '2026-12-25', { status: 'partial' })],
+    kinds: { 'g:2': 'recovery', 'g:3': 'tempo', 'g:4': 'intervals', 's:p': 'tempo' } });
+  assert.deepEqual(['easy', 'recovery', 'tempo', 'intervals'].map(view => runsOf(runs, view).map(row => row.key)), [['g:1'], ['g:2'], ['g:3'], ['g:4']]);
+  assert.deepEqual(runsOf([{ ...runs[0], kind: 'tempo', status: 'planned' }, { ...runs[0], kind: 'tempo', status: 'partial' }], 'tempo').length, 1);
 });

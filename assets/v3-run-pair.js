@@ -10,11 +10,11 @@ export const pairDefaults = { picks: [null, null], mode: 'main' };
 export const comparableRuns = rows =>
   newestFirst(rows.filter(row => row.group === 'endurance' && ['completed', 'partial'].includes(row.status)));
 
-// Zawsze dwa różne treningi. Bez wyboru drugi (B) jest najnowszy, a pierwszy to poprzedni bieg tego samego rodzaju, o ile jest.
-export function runPair(list, picks = [null, null]) {
+// Zawsze dwa różne treningi. Bez wyboru drugi (B) jest najnowszy z oglądanego rodzaju, a pierwszy to poprzedni bieg tego samego rodzaju, o ile jest.
+export function runPair(list, picks = [null, null], kind = null) {
   if (list.length < 2) return null;
   const wanted = picks.map(pick => pick && list.find(row => row.key === pick.key));
-  const second = wanted[1] ?? list.find(row => row !== wanted[0]);
+  const second = wanted[1] ?? list.find(row => row !== wanted[0] && row.kind === kind) ?? list.find(row => row !== wanted[0]);
   const others = list.filter(row => row !== second), earlier = list.slice(list.indexOf(second) + 1);
   const first = wanted[0] && wanted[0] !== second ? wanted[0]
     : earlier.find(row => row.kind === second.kind) ?? earlier[0] ?? others[0];
@@ -112,8 +112,8 @@ function about(row, link) {
     warnings.map(text => `<span class="small warn">${esc(text)}</span>`).join('')}${link(row)}` };
 }
 
-export function runPairView(rows, { picks, mode }, { meta = {}, modes = '', link = () => '', none = '' } = {}) {
-  const list = comparableRuns(rows), pair = runPair(list, picks);
+export function runPairView(rows, { picks, mode }, { meta = {}, modes = '', link = () => '', none = '', kind = null } = {}) {
+  const list = comparableRuns(rows), pair = runPair(list, picks, kind);
   if (!pair) return `<p class="empty">${esc(none || 'Do porównania potrzeba dwóch biegów w wybranym okresie.')}</p>`;
   const labels = runLabels(list), chosen = [pair.first, pair.second], letters = ['A', 'B'], sides = chosen.map(row => about(row, link));
   const select = i => `<div class="run-pair-side"><label for="runPair${i}">Trening ${letters[i]}</label><select id="runPair${i}" data-run-pair>${list.map(row =>

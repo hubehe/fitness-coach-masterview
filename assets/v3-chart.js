@@ -87,7 +87,7 @@ export function readingParts(points, options, pick) {
     index, total, left: place.left(i), top: place.top(num(point.y)), text: `${fullDate(point.date)}, ${value}`,
     html: `${missing ? `<p class="small warn">Wybranego wcześniej pomiaru z ${esc(missing.split('-').reverse().join('.'))} nie ma w tym widoku.</p>` : ''}
      <p><strong>${esc(value)}</strong> <span>${esc(fullDate(point.date))}</span></p>
-     <p class="small">Pomiar ${index + 1} z ${total}${point.source ? ` · ${esc(point.source)}` : ''}</p>${
+     <p class="small">Pomiar ${index + 1} z ${total}${point.source ? ` · ${esc(point.source)}` : ''}</p>${point.about ? `<p class="small">${esc(point.about)}</p>` : ''}${
       point.href ? `<p><a href="${esc(point.href)}">Zobacz trening →</a></p>` : ''}`,
   };
 }
@@ -100,11 +100,11 @@ export function timeChart(points, options = {}, pick = null) {
   const known = i => points[i] !== undefined && num(points[i].y) !== null;
   // Odcinek łączy tylko sąsiednie pomiary. Brak wartości pomiędzy nimi przerywa linię.
   const lines = points.map((point, i) => known(i - 1) && known(i)
-    ? `<line x1="${left(i - 1)}" y1="${top(num(points[i - 1].y))}" x2="${left(i)}" y2="${top(num(point.y))}" stroke="${color}"/>` : '').join('');
+    ? `<line x1="${left(i - 1)}" y1="${top(num(points[i - 1].y))}" x2="${left(i)}" y2="${top(num(point.y))}" stroke="${points.some(({ mark }) => mark) ? 'var(--muted)' : color}"/>` : '').join('');
   const dense = measured.length > 40;
   // Przy wielu pomiarach zostają punkty bez sąsiadów, bo linia by ich nie pokazała.
-  const dots = points.map((point, i) => known(i) && (!dense || (!known(i - 1) && !known(i + 1)))
-    ? `<i style="left:${left(i)}%;top:${top(num(point.y))}%;background:${color}"></i>` : '').join('');
+  const dots = points.map((point, i) => known(i) && (point.mark || !dense || (!known(i - 1) && !known(i + 1)))
+    ? `<i${point.mark ? ` class="env-mark ${point.mark}"` : ''} style="left:${left(i)}%;top:${top(num(point.y))}%${point.mark ? '' : `;background:${color}`}"></i>` : '').join('');
   // Pasmo zakresu należy do swojego dnia i sięga połowy odległości do sąsiednich dni.
   const edge = (i, j) => points[j] ? (left(i) + left(j)) / 2 : i < j ? 100 : 0;
   const bands = points.map(({ band }, i) => {

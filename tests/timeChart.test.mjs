@@ -103,3 +103,10 @@ test('wybór poza nowym zakresem jest nazwany i nie udaje innego pomiaru', () =>
   assert.match(missing.html, /pomiaru z 01\.10\.2026 nie ma w tym widoku[\s\S]*75 kg/);
   assert(!readingParts(points, { unit: 'kg' }, pick('2026-12-20')).html.includes('nie ma'));
 });
+
+test('środowisko ma własny kształt, a linia nie przejmuje jego koloru', () => {
+  const html = timeChart([{ date: '2026-12-01', y: 300, mark: 'outdoor' }, { date: '2026-12-08', y: 310, mark: 'treadmill', about: 'Bieżnia mechaniczna' }], { unit: 'pace' });
+  assert.match(html, /class="env-mark outdoor"[\s\S]*class="env-mark treadmill"/);
+  assert.match(html, /stroke="var\(--muted\)"/);
+  assert.match(html, /Bieżnia mechaniczna/);
+});
