@@ -438,19 +438,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #exercise-result .readout strong{overflow-wrap:anywhere}
 #exercise-result .readout .foot{margin:4px 0 0}
 
-/* Porównanie tempa dwóch biegów */
-.run-compare{margin:20px 0;padding-top:16px;border-top:1px solid var(--line)}
-.run-compare-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:560px;margin:10px 0 14px}
-.run-compare-picks label{display:block;margin-bottom:4px;font-size:13px;color:var(--muted)}
-.run-compare-result strong{font-size:23px;line-height:1.2;letter-spacing:-.03em}
-.run-compare-result span{display:block;color:var(--muted);font-size:13px}
-.run-compare .table{max-width:560px;margin:8px 0;table-layout:fixed}
-.run-compare .table :is(th,td){padding:9px 8px 9px 0;white-space:normal}
-.run-compare .table tbody td{overflow-wrap:anywhere}
-.run-compare .table tr:last-child th{border-bottom:0}
-.run-compare .table a{display:inline-flex;align-items:center;min-height:44px}
-.run-compare .small+.small{margin-top:8px}
-
 /* Porównanie dwóch treningów biegowych */
 .run-pair-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
 .run-pair-side{display:grid;align-content:start;gap:4px;overflow-wrap:anywhere}
@@ -878,4 +865,21 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .planner.has-target .planner-layout{margin-top:0;border-top:0}
  .plan-row[aria-current]{background:none;box-shadow:none}
  .plan-row[aria-current] .plan-go{color:var(--muted)}
+}
+/* Bieganie: historia części głównej */
+.run-table{margin-top:14px;font-variant-numeric:tabular-nums}
+.run-table :is(th,td){white-space:normal;vertical-align:top;padding:10px 12px 10px 0}
+.run-table tbody th{text-align:left;font-weight:600;color:var(--text)}
+.run-table th a{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0}
+.run-table tr:last-child th{border-bottom:0}
+.run-table small{display:block;font-weight:400;color:var(--muted)}
+.run-table .run-out{color:var(--muted)}
+.run-table .run-source{color:var(--muted);font-size:13px;max-width:260px}
+@media(max-width:760px){
+ .run-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .run-table,.run-table tbody{display:block}
+ .run-table tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 10px;padding:12px 0;border-top:1px solid var(--line)}
+ .run-table :is(tbody th,td){padding:0;border:0}
+ .run-table :is(tbody th,.run-out,.run-source){grid-column:1/-1;max-width:none}
+ .run-table td[data-label]:before{content:attr(data-label);display:block;font-size:12px;color:var(--muted)}
 }

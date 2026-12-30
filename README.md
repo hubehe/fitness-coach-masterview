@@ -44,7 +44,7 @@ Rolę każdego pliku opisuje `AGENTS.md`.
 | Plan | lista tygodnia lub 7 dni i szczegóły jednostki zależne od statusu, także możliwy zapis Garmina „Do sprawdzenia” | plan, sesje |
 | Dziennik | wyszukiwanie, filtry, historia sesji i dodawanie treningu bez zegarka | aktywności, raporty |
 | Postępy → Siła i moc | ćwiczenia, serie, porównanie ciężaru | serie, raporty |
-| Postępy → Bieganie | ostatni spokojny bieg, tempo przy podobnym tętnie, różnica dwóch pomiarów i porównanie dwóch treningów | aktywności, podsumowania FIT |
+| Postępy → Bieganie | ostatni spokojny bieg, tempo potwierdzonej części głównej z pochodzeniem danych i porównanie dwóch treningów | aktywności, podsumowania FIT |
 | Postępy → Szybkość | sprinty i technika | aktywności, FIT |
 | Postępy → Regeneracja | sen, HRV, tętno spoczynkowe | dane dzienne |
 | Postępy → Analityka | tydzień do tygodnia, porównanie dwóch tygodni, objętość z 28 dni, stan źródeł | aktywności, raporty |

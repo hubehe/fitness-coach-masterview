@@ -11,6 +11,7 @@ Właściciel nie jest programistą. Pisz do niego po polsku, prostym językiem: 
 - Hosting: GitHub Pages. Repozytorium jest publiczne, a zmiana na `main` trafia na produkcję.
 - Frontend, `assets/v3-exercise-compare.js`: zestawienie dwóch wybranych wykonań ćwiczenia w widoku Siła i moc, bez oceny.
 - Frontend, `assets/v3-run-pair.js`: porównanie dwóch treningów w widoku Bieganie, osobno dla całego zapisu i dla okrążenia z podsumowania FIT. Różnica B − A powstaje tylko przy zgodnym źródle, zakresie i dopasowaniu okrążenia. Czas i dystans z raportu nie mają w danych zakresu (całość albo część główna), więc widać je z podpisem „zakres niepewny” i bez różnicy.
+- Frontend, `assets/v3-main-part.js`: część główna biegu z pochodzeniem każdej wartości i przyczyną pominięcia w trendzie. To jedyne źródło liczb do analizy postępów biegowych. Do trendu wchodzi tylko potwierdzona część główna. `assets/v3-run-view.js` rysuje z niej wykres, tabelę i podsumowanie pominiętych treningów.
 - Backend: Supabase, funkcje `fitness-dashboard` (dane podstawowe) i `fitness-dashboard-v3` (FIT, plan, preferencje).
 - Frontend, `assets/v3-week-compare.js`: porównanie dwóch tygodni w Analityce na sumach z `assets/v3-weeks.js`. Różnicy nie ma, gdy tydzień trwa albo brakuje danych.
 - Frontend, `assets/v3-match-pair.js`: porównanie dwóch meczów w zakładce Sędzia. Różnica B − A powstaje tylko przy tej samej, znanej roli i potwierdzonym zapisie wszystkich części. Mecz ukryty przez filtr nie jest podmieniany.
