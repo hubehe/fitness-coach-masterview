@@ -1,4 +1,4 @@
-import { esc, num, pace, sleep, time } from './v3-model.js';
+import { esc, fmt, num, pace, sleep, time } from './v3-model.js';
 import { formatDuration } from './v3-format.js';
 
 const dayMs = 86400000;
@@ -127,4 +127,23 @@ export function timeChart(points, options = {}, pick = null) {
    <div class="chart-dates" aria-hidden="true">${x.ticks.map(tick => `<span class="${tick.at === 0 ? 'first' : tick.at === 1 ? 'last' : ''}${tick.wide ? ' wide' : ''}" style="left:${round(tick.at * 100)}%">${tick.label}</span>`).join('')}</div>
    <div class="chart-reading"><div class="chart-reading-text">${reading.html}</div>${measured.length > 1 && !options.brief ? `<div class="chart-steps">${
     step(-1, 'Poprzedni pomiar', '←', reading.index === 0)}${step(1, 'Następny pomiar', '→', reading.index === measured.length - 1)}</div>` : ''}</div></div>`;
+}
+
+// Punkty bez linii: kolejne odcinki albo okrążenia jednego treningu. Brak wartości zostaje pustym miejscem.
+export function columnChart(items, { label, text, unit, caption, note = '', axis, reverse = false }) {
+  const measured = items.filter(x => x.value !== null), missing = items.filter(x => x.value === null);
+  const gaps = missing.length ? `<p class="small">Bez wartości: ${missing.map(x => `${x.name.toLowerCase()} (${x.reason})`).join(', ')}.</p>` : '';
+  if (!measured.length) return `<p class="empty">Brak wartości do pokazania.</p>${gaps}`;
+  const values = measured.map(x => x.value), y = valueAxis(values, { unit });
+  const top = value => Math.round((reverse ? value - y.min : y.max - value) / (y.max - y.min) * 1e5) / 1e3;
+  const share = 100 / items.length, every = Math.ceil(items.length / 12), short = value => unit === 'pace' ? time(value) : fmt(value);
+  const low = text(Math.min(...values)), high = text(Math.max(...values));
+  const columns = items.map(({ name, mark, value, reason }, i) =>
+    `<span class="lap-point" style="left:${share * i}%;width:${share}%" title="${esc(`${name}: ${value === null ? reason : text(value)}`)}">${
+      value === null ? '' : `<i style="top:${top(value)}%"></i>${items.length <= 8 ? `<b style="top:${top(value)}%">${esc(short(value))}</b>` : ''}`}${
+      i % every ? '' : `<small>${mark}</small>`}</span>`).join('');
+  return `<div class="lap-chart${items.length > 20 ? ' many' : ''}" role="img" aria-label="${esc(`${label}. Dokładne wartości są w tabeli.`)}"><div class="chart-unit">${caption}</div>
+    <div class="chart-values">${y.ticks.map(value => `<span style="top:${top(value)}%">${unit === 'pace' ? time(value) : value.toLocaleString('pl-PL', { useGrouping: false })}</span>`).join('')}</div>
+    <div class="lap-plot">${y.ticks.map(value => `<hr style="top:${top(value)}%">`).join('')}${columns}</div><div class="lap-axis">${axis}</div></div>
+   <p class="small">${low === high ? `Wynik: ${esc(low)}.` : `Od ${esc(low)} do ${esc(high)}.`} ${note} Oś nie zaczyna się od zera.</p>${gaps}`;
 }

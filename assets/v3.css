@@ -14,13 +14,11 @@
 #banner p+p{margin-top:5px}
 #banner button{margin-top:12px;color:var(--text)}
 @media(max-width:480px){.entry .actions button{width:100%}.entry{margin-top:32px}}
-
 @media(max-width:760px){
  .sessionrow{grid-template-columns:64px minmax(0,1fr) auto}
  .sessionrow .data{max-width:35vw;white-space:normal}
  .type{overflow-wrap:anywhere}
 }
-
 .agenda{list-style:none;padding:0;margin:0}
 .agenda-item{min-width:0;padding:10px 0;display:grid;gap:3px;overflow-wrap:anywhere}
 .agenda-item+.agenda-item{border-top:1px solid var(--line)}
@@ -44,7 +42,6 @@
 .plan-detail h3{margin:8px 0 0}
 .plan-detail h4{margin:4px 0}
 .plan-instructions{white-space:pre-wrap;overflow-wrap:anywhere}
-
 .prescription-header h3{font-size:clamp(23px,3vw,34px);line-height:1.16;overflow-wrap:anywhere}
 .prescription-meta{margin:12px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px}
 .prescription-meta div{min-width:0}
@@ -106,7 +103,6 @@
 .workout-step-preview{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .workout-step[aria-current="step"]{border-color:var(--accent)}
 @media(max-width:760px){.workout-current button{width:100%}}
-
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:10px;width:100%;resize:vertical}
 textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
@@ -164,7 +160,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .workout-mode main:has(.strength){max-width:1180px}
  .strength-layout{grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);gap:24px;align-items:start}
 }
-
 /* Przegląd: karta Dzisiaj */
 .today-layout,.today-side,.today-main{display:grid;gap:18px;min-width:0;align-content:start}
 .today-side>section{border-top:1px solid var(--line);padding-top:16px}
@@ -207,10 +202,8 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .today-side dd span{font-size:12px;color:var(--muted)}
 @media(max-width:480px){.today-unit .today-actions .workout-link{flex:1 1 100%}}
 @media(min-width:1050px){.today-card{padding:26px}.today-layout{grid-template-columns:minmax(0,1.5fr) minmax(330px,1fr);gap:32px}.today-side{border-left:1px solid var(--line);padding-left:32px}.today-side>section:first-child{border-top:0;padding-top:0}}
-
 /* Powrót ze szczegółów sesji */
 .return-link{display:inline-flex;align-items:center;min-height:44px;max-width:100%;padding:4px 0;margin-bottom:6px;color:var(--accent);font-weight:600;overflow-wrap:anywhere;text-underline-offset:3px}
-
 /* Siła i moc: wybór ćwiczenia */
 .page-head p:empty{display:none}
 .exercise-picker{scroll-margin-top:12px}
@@ -260,7 +253,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  #exercise-result .readout{grid-template-columns:1fr 1fr;gap:8px 12px}
  #exercise-result .readout div{padding-top:0}
 }
-
 /* Ostatni spokojny bieg */
 .run-date{display:grid;gap:2px;margin-bottom:8px}
 .run-date strong{font-size:19px;line-height:1.3}
@@ -279,7 +271,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .sessionrow .scope small{display:block;margin:0;font-size:12px}
  .sessionrow.scoped .data{grid-column:2/-1;max-width:none;text-align:left;justify-content:space-between}
 }
-
 /* Menu: pięć obszarów */
 .nav ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}
 .nav svg,.nav svg *{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -321,7 +312,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  :root{--menu:calc(46px + env(safe-area-inset-bottom))}
  .nav a,.nav a.active,.nav .open>a.active{flex-direction:row;gap:8px;min-height:45px}
 }
-
 /* Dziennik */
 .journal-week summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;list-style:none}
 .journal-week summary::-webkit-details-marker{display:none}
@@ -348,7 +338,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .journal-dates{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .journal-month+.sessionrow{padding-top:8px}
 }
-
 /* Szczegóły sesji */
 .detail-head{display:block;padding-bottom:14px;margin-bottom:0}
 .detail-head h1{margin-top:4px;font-size:clamp(25px,3vw,36px);overflow-wrap:anywhere}
@@ -387,7 +376,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:760px){#fitContent .table th{white-space:normal}#fitContent .table th,#fitContent .table td{padding-left:0;padding-right:8px}}
 @media(min-width:1050px){.exercise-log:has(>:nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.detail-kind .detail-actions select,.detail-kind .detail-actions button{width:100%;max-width:none}}
-
 /* Suwaki FIT: wygodne pole dotyku */
 .selection input[type=range]{min-height:44px;touch-action:pan-y}
 .fit-range{display:grid;grid-template-columns:repeat(2,minmax(0,170px)) auto;gap:8px 12px;align-items:start;margin-top:8px}
@@ -400,7 +388,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .fit-range p:empty{display:none}
 @media(max-width:760px){.fit-range{grid-template-columns:repeat(2,minmax(0,1fr))}.fit-range .actions{grid-column:1/-1;margin-top:0}.fit-range .actions button{flex:1}}
 .exercise-missing{margin:10px 0 0}
-
 /* Aktualność danych: pole dotyku obejmuje też tekst stanu */
 .data-status{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px}
 #freshness{min-height:0;width:20px;height:20px;padding:0;border-radius:50%;color:var(--muted);font-size:12px;font-weight:700;line-height:1}
@@ -416,7 +403,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .freshness-times dd{font-weight:650}
 .freshness-dialog button[aria-disabled=true]{opacity:.6;cursor:wait}
 @media(max-width:480px){.freshness-dialog .freshness-times div{grid-template-columns:1fr}}
-
 /* Okno konta */
 #accountStatus{margin-top:8px}
 .dialog input{width:100%}
@@ -431,12 +417,10 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #accountEmail[hidden]+#setPassword{margin-top:16px}
 .account-exit{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .account-exit p{margin-top:10px}
-
 /* Wynik ostatniego wykonania */
 #exercise-result .readout{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 #exercise-result .readout strong{overflow-wrap:anywhere}
 #exercise-result .readout .foot{margin:4px 0 0}
-
 /* Porównanie dwóch treningów biegowych */
 .run-pair-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
 .run-pair-side{display:grid;align-content:start;gap:4px;overflow-wrap:anywhere}
@@ -450,12 +434,10 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .run-pair .table tbody tr:last-child th{border-bottom:0}
 .run-pair .table td small{display:block;color:var(--muted)}
 .run-pair .small+.small{margin-top:8px}
-
 /* Podsumowanie objętości */
 .table .total td{font-weight:650;border-top:1px solid var(--muted)}
 .volume .table th{white-space:normal}
 @media(max-width:760px){.volume .table th,.volume .table td{padding-left:0;padding-right:8px}}
-
 /* Zakres pobranych danych */
 .coverage{margin-top:10px}
 .history-state:empty{display:none}
@@ -476,7 +458,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .nights tbody tr:last-child th{border-bottom:0}
 @media(max-width:760px){.recovery-now{grid-template-columns:1fr}.recovery-now>section{padding:12px 14px}.recovery-now>section+section{border-left:0;border-top:1px solid var(--line)}.nights{font-size:14px}}
 @media(max-width:760px){.range{flex-wrap:wrap}}
-
 /* Wykresy z osią czasu. Podpisy są poza SVG, więc nie maleją razem z ekranem. */
 .time-chart{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;margin:14px 0 6px;font-size:12px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums}
 .chart-unit{grid-column:1/-1}
@@ -493,7 +474,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .chart-dates .last{transform:translateX(-100%)}
 @media(max-width:760px){.chart-dates .wide{display:none}}
 @media(min-width:761px){.chart-values,.chart-area{height:230px}}
-
 /* Odczyt wybranego pomiaru */
 .chart-area{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .chart-area:focus-visible{outline:2px solid var(--accent);outline-offset:8px;border-radius:2px}
@@ -509,7 +489,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .chart-steps [aria-disabled=true]{opacity:.4}
 /* Skrajne pomiary leżą na krawędzi, więc pole dotyku sięga poza nią. */
 .chart-area:before{content:"";position:absolute;inset:-10px -14px}
-
 /* Mecze w zakładce Sędzia */
 .match-filters{grid-template-columns:minmax(220px,2fr) repeat(2,minmax(0,1fr))}
 @media(max-width:760px){.match-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.match-filters>div:nth-child(2){grid-column:auto}}
@@ -524,7 +503,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .match-foot p{margin:0}
 .match-links{display:flex;flex-wrap:wrap;gap:0 18px}
 .match-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent)}
-
 /* Porównanie dwóch meczów */
 #match-pair:not(:empty){margin:14px 0}
 .match-pair{margin-top:14px;padding-bottom:16px;border-bottom:1px solid var(--line)}
@@ -540,7 +518,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .match-pair .table td small{display:block;color:var(--warning)}
 .match-pair .small+.small{margin-top:8px}
 @media(max-width:760px){.match-values{grid-template-columns:repeat(3,minmax(0,1fr))}.match-values>:last-child{grid-column:span 2}}
-
 /* Tydzień do tygodnia */
 .week-legend,.week-parts{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 0;padding:0;list-style:none;font-size:13px}
 .week-parts{margin:8px 0;font-size:14px}
@@ -683,7 +660,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .report-history{list-style:none;margin:10px 0 0;padding:0}
 .report-history li{padding:10px 0;border-top:1px solid var(--line)}
 .report-history .report-changes{margin:6px 0 0}
-
 /* Trening dodany ręcznie */
 .manual-tag{display:inline-block;padding:1px 7px;border:1px solid var(--accent);border-radius:4px;color:var(--accent)}
 .report-dialog select{font-size:17px;min-height:48px}
@@ -715,7 +691,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .save-option:has(input:checked){border-color:var(--accent)}
 .report-dialog .save-option input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--accent)}
 .save-option .small{display:block}
-
 /* Tydzień treningowy: na wąskim ekranie lista dni, na szerokim siedem kolumn ze wspólnymi wierszami. */
 .section-title:has(.week-range){justify-content:flex-start;gap:4px 18px}
 .week-range{color:var(--muted);font-size:14px}
@@ -767,7 +742,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .unit-lines span+span:before{content:none}
  .day-unit .unit-status .status-mark{gap:5px}
 }
-
 /* Ostatnie sesje: jeden wiersz na trening, wartości w stałych kolumnach. */
 .recent{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:0 18px}
 .recent-row{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(130px,.42fr) 108px 122px 12px;gap:0 18px;align-items:center;min-height:54px;padding:9px 0;text-decoration:none;font-size:14px;line-height:20px}
@@ -794,12 +768,10 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .recent-side{grid-column:3;grid-row:2}
  .recent-go{grid-column:4;grid-row:1/3;align-self:center}
 }
-
 /* Możliwe wykonanie: zapis Garmina obok jednostki, bez zmiany jej statusu. */
 .plan-candidate{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .plan-candidate h4{margin:0 0 8px;font-size:14px;font-weight:400;color:var(--muted)}
 .plan-candidate .workout-link{margin-top:12px}
-
 /* Szczegóły jednostki: fakty w jednym rzędzie, plan po wykonaniu jest zwinięty. */
 .unit-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,max-content));gap:14px 36px;margin:18px 0}
 .unit-facts div{min-width:0}
@@ -817,7 +789,6 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .unit-plan[open]>summary:after{transform:rotate(-90deg)}
 .unit-plan .prescription-section:first-of-type{margin-top:6px}
 @media(max-width:760px){.unit-facts{gap:14px 24px;grid-template-columns:repeat(auto-fit,minmax(92px,auto))}.plan-detail .workout-link{width:100%;justify-content:center}}
-
 /* Plan: lista tygodnia obok szczegółów wybranej jednostki. */
 .plan-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;margin-bottom:10px}
 .plan-head h1,.plan-head h2{margin:0}
@@ -893,7 +864,7 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .legend.marks span{display:inline-flex;align-items:center;gap:7px}
 .legend.marks span:before{content:none}
 .run-table small .env-mark{margin-right:4px}
-@media(min-width:761px){.run-views{width:fit-content}.run-views button{padding-inline:18px}.run-readout{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:761px){.run-views{width:fit-content}.run-views button{padding-inline:18px}.run-readout{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}}
 @media(max-width:760px){.run-views{display:grid;grid-template-columns:repeat(4,auto)}.run-views button{padding-inline:4px;letter-spacing:-.01em}}
 .run-trends>div{min-width:0}
 .run-trends>div+div{margin-top:22px}
@@ -902,3 +873,11 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .halves-table tbody th{font-size:14px;color:var(--text)}
 @media(min-width:1100px){.run-trends{display:grid;grid-template-columns:1fr 1fr;gap:22px 34px}.run-trends>div+div{margin-top:0}}
 @media(max-width:760px){.run-history tr{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.segments-title{margin-top:20px}
+.first-last{margin-top:14px}
+.segment-charts{margin-top:20px}
+.segment-table .rest :is(th,td){color:var(--muted);font-weight:400}
+.run-shapes{width:fit-content;margin-bottom:10px;flex-wrap:wrap;overflow:visible}
+.run-shapes button{min-height:44px}
+@media(max-width:760px){.segment-table tr{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.block>p+.run-trends{margin-top:16px}

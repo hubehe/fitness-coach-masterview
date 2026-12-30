@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
 import { briefSource, environmentOf, lapRoles, mainPart, partGaps, partReasons, provenance, trendCoverage } from '../assets/v3-main-part.js';
-import { coverageText, historyTable, partMetrics, segmentsTable, summaryMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
+import { coverageText, firstToLast, historyTable, segmentCharts, partMetrics, segmentsTable, summaryMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
+import { sameShape, shapeGroups } from '../assets/v3-run-structure.js';
 import { halves } from '../assets/v3-run-fit.js';
 
 const lap = { index: 1, seconds: 1800, distance: 5500, hr: 141, cadence: 168 };
@@ -148,7 +149,7 @@ test('bieg w dwóch okrążeniach to jeden wysiłek z tętnem ważonym czasem', 
 
 test('przerwy nie obniżają tempa ani tętna pracy', () => {
   const part = parts([segment(1, 420, 160, 1400), { role: 'rest', ...segment(2, 120, 130, 200) }, segment(3, 420, 164, 1400), { role: 'rest', ...segment(4, 120, 132, 200) }, segment(5, 420, 168, 1400)]);
-  assert.deepEqual([part.name, ...numbers(part), part.rest.seconds.value], ['3 odcinki pracy', 1260, 4200, 300, 164, 240]);
+  assert.deepEqual([part.name, ...numbers(part), part.rest.seconds.value], ['3 × 7 min / 2 min', 1260, 4200, 300, 164, 240]);
   assert.deepEqual([part.structure.works, part.structure.rests, part.structure.continuous], [3, 2, false]);
   assert.match(segmentsTable(part), /Odcinek 3[\s\S]*Przerwy trwały 04:00/);
 });
@@ -202,4 +203,28 @@ test('regeneracja zaczyna od czasu i tętna, a baza od tempa', () => {
   const { part } = scoped({});
   assert.deepEqual([summaryMetrics(part, 3, 'recovery')[0][0], summaryMetrics(part, 3, 'recovery')[3][0], summaryMetrics(part, 3, 'easy')[0][0]], ['Czas', 'Tempo', 'Tempo']);
   assert.deepEqual([summaryMetrics(part, 6.5, 'easy')[3], summaryMetrics(part, null, 'easy')[3]], [['RPE sesji', '6,5', '/ 10'], ['RPE sesji', '—', '']]);
+});
+
+const series = (seconds, rest, { paces = [], hrs = [] } = {}) => parts(seconds.flatMap((time, i) => [segment(i * 2 + 1, time, hrs[i] ?? 160, time * 1000 / (paces[i] ?? 300)),
+  ...(i < seconds.length - 1 ? [{ role: 'rest', ...segment(i * 2 + 2, rest, 130, 150) }] : [])]));
+
+test('budowa treningu łączy tylko porównywalne treningi', () => {
+  const [seven, similar, six, longer, ladder, single] = [series([420, 418, 422], 120), series([424, 421, 419], 118), series([360, 360, 360], 120), series([420, 420, 420, 420], 120), series([300, 420, 600], 120), parts([segment(1, 1200, 160, 4000)])];
+  assert.deepEqual([seven, six, longer, ladder, single].map(part => part.shape.label), ['3 × 7 min / 2 min', '3 × 6 min / 2 min', '4 × 7 min / 2 min', '3 odc. różnej długości', 'Bieg ciągły']);
+  assert.equal(sameShape(seven.shape, similar.shape), true);
+  for (const other of [six, longer, ladder, single, series([420, 420, 420], 180)]) assert.equal(sameShape(seven.shape, other.shape), false);
+  assert.equal(sameShape(ladder.shape, ladder.shape), false);
+  assert.deepEqual(shapeGroups([seven, single, { status: 'none' }, similar]).map(group => group.members), [[0, 3], [1]]);
+  assert.equal(series([15, 15, 15], 20).shape.label, '3 × 15 s / 20 s');
+  assert.equal(parts([1000, 1004, 998].map((distance, i) => segment(i * 2, 200 + i * 30, 165, distance))).shape.label, '3 × 1000 m');
+});
+
+test('ostatni odcinek wobec pierwszego tylko przy tej samej długości i pomiarze', () => {
+  assert.match(firstToLast(series([420, 420, 420], 120, { paces: [280, 282, 286], hrs: [160, 163, 167] })), /Tempo \+6 s\/km · Średnie HR \+7 bpm/);
+  assert.match(firstToLast(series([300, 420, 600], 120)), /różną długość/);
+  const silent = firstToLast(parts([segment(1, 420, 160, 1400), segment(2, 420, null, 1400)]));
+  assert.match(silent, /Tempo 0 s\/km/);
+  assert.doesNotMatch(silent, /HR/);
+  assert.doesNotMatch(firstToLast(series([420, 420], 60)), /lepiej|gorzej|popraw|spadek/);
+  assert.match(segmentCharts(parts([segment(1, 420, 160, 1400), segment(2, 420, null, 1400)])), /Bez wartości: odcinek 2 \(brak pomiaru\)/);
 });

@@ -1,6 +1,6 @@
 import { esc, fmt, num, pace, time } from './v3-model.js';
 import { formatSegmentDuration } from './v3-format.js';
-import { valueAxis } from './v3-chart.js';
+import { columnChart } from './v3-chart.js';
 import { lapName } from './v3-running.js';
 import { runningSamples, sampleStats, selectSamples } from './v3-samples.js';
 
@@ -51,26 +51,10 @@ const gapReason = (x, metric) => x.invalid ? 'podejrzany zapis'
   : metric !== 'time' && !x.total ? 'brak próbek'
     : metric !== 'time' && !x.qualified ? 'brak zakwalifikowanych próbek' : 'brak pomiaru';
 
-// Punkty bez linii: okrążenia mogą nie sąsiadować, a brak wartości zostaje pustym miejscem.
 export function lapChart(results, metric) {
   const { label, of, text, unit, caption, note = '' } = lapMetrics[metric];
-  const measured = results.filter(x => of(x) !== null), missing = results.filter(x => of(x) === null);
-  const gaps = missing.length ? `<p class="small">Bez wartości: ${missing.map(x => `${lapName(x.index).toLowerCase()} (${gapReason(x, metric)})`).join(', ')}.</p>` : '';
-  if (!measured.length) return `<p class="empty">Brak wartości do pokazania.</p>${gaps}`;
-  const values = measured.map(of), y = valueAxis(values, { unit });
-  const top = value => Math.round((unit === 'pace' && metric === 'pace' ? value - y.min : y.max - value) / (y.max - y.min) * 1e5) / 1e3;
-  const share = 100 / results.length, every = Math.ceil(results.length / 12), short = value => unit === 'pace' ? time(value) : fmt(value);
-  const low = text(Math.min(...values)), high = text(Math.max(...values));
-  const columns = results.map((x, i) => {
-    const value = of(x), name = lapName(x.index);
-    return `<span class="lap-point" style="left:${share * i}%;width:${share}%" title="${esc(`${name}: ${value === null ? gapReason(x, metric) : text(value)}`)}">${
-      value === null ? '' : `<i style="top:${top(value)}%"></i>${results.length <= 8 ? `<b style="top:${top(value)}%">${esc(short(value))}</b>` : ''}`}${
-      i % every ? '' : `<small>${x.index + 1}</small>`}</span>`;
-  }).join('');
-  return `<div class="lap-chart${results.length > 20 ? ' many' : ''}" role="img" aria-label="${esc(`${label} w wybranych okrążeniach. Dokładne wartości są w tabeli.`)}"><div class="chart-unit">${caption}</div>
-    <div class="chart-values">${y.ticks.map(value => `<span style="top:${top(value)}%">${unit === 'pace' ? time(value) : value.toLocaleString('pl-PL', { useGrouping: false })}</span>`).join('')}</div>
-    <div class="lap-plot">${y.ticks.map(value => `<hr style="top:${top(value)}%">`).join('')}${columns}</div><div class="lap-axis">Numer okrążenia</div></div>
-   <p class="small">${low === high ? `Wynik: ${esc(low)}.` : `Od ${esc(low)} do ${esc(high)}.`} ${note} Oś nie zaczyna się od zera.</p>${gaps}`;
+  return columnChart(results.map(x => ({ name: lapName(x.index), mark: x.index + 1, value: of(x), reason: gapReason(x, metric) })),
+    { label: `${label} w wybranych okrążeniach`, text, unit, caption, note, axis: 'Numer okrążenia', reverse: metric === 'pace' });
 }
 
 const distance = value => num(value) === null ? '—' : `${fmt(value / 1000, 2)} km`;

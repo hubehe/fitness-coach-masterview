@@ -96,6 +96,8 @@ const plans = {
     '[PARAMETRY]\nHR odcinków: 165–175 bpm\nTempo sugerowane: 4:15–4:25/km\nPrzerwa: 2 min marszu\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n4 × 3 min biegu\n2 min marszu pomiędzy odcinkami\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
   shortIntervals: ['Przykład · interwały 10 × 15/20 s', '25 min', 'Wysoka', 'Bieżnia', instructions('Szybkość powtórzeń przy krótkiej przerwie.', 'Utrzymaj prędkość do ostatniego powtórzenia.',
     '[PARAMETRY]\nRPE docelowe: 8/10\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n10 × 15 s szybko, 20 s truchtu\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
+  tempoSteady: ['Przykład · tempo ciągłe 20 min', '40 min', 'Średnia', 'Park', instructions('Utrzymanie równego tempa.', 'Równy rytm od początku do końca.',
+    '[PARAMETRY]\nRPE docelowe: 7/10\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n20 min równego biegu\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
   tempo: ['Przykład · tempo 3 × 7 min', '45 min', 'Średnia', 'Park', instructions('Utrzymanie równego tempa.', 'Trzeci odcinek nie wolniej niż pierwszy.',
     '[PARAMETRY]\nRPE docelowe: 7/10\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n3 × 7 min\n2 min marszu pomiędzy odcinkami\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
   recovery: ['Przykład · bieg regeneracyjny', '30 min', 'Bardzo niska', 'Las', instructions('Rozruch po meczu.', 'Swobodna rozmowa przez cały bieg.',
@@ -114,7 +116,7 @@ const microcycle = [['easy', 'lower'], ['rest'], ['intervals'], ['acceleration']
 
 // W zakończonych tygodniach interwały i tempo są na zmianę, a co drugi tydzień kończy bieg regeneracyjny.
 const unitsOf = (index, k) => k > 0 && index === 2 && k % 2 === 0 ? ['tempo'] : k > 0 && index === 6 && k % 2 ? ['mobility', 'recovery'] : microcycle[index];
-const textOf = (kind, k) => plans[kind === 'intervals' && isShort(k) ? 'shortIntervals' : kind];
+const textOf = (kind, k) => plans[kind === 'intervals' && isShort(k) ? 'shortIntervals' : kind === 'tempo' && k === 4 ? 'tempoSteady' : kind];
 
 const strengthSets = {
   lower(k) {
