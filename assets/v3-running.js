@@ -69,8 +69,15 @@ export function lapName(index) {
   return Number.isInteger(value) && value >= 0 ? `Okrążenie ${value + 1}` : 'Wybrane okrążenie';
 }
 
-// Tylko zgodność z odcinkiem z raportu pozwala nazwać okrążenie częścią główną.
-export const lapRole = summary => summary.quality === 'reported_segment' ? 'część główna' : 'kandydat na część główną';
+// Do raportu musi pasować dokładnie jedno okrążenie (tolerancja: 4 s i 30 m). Starszy serwer nie podaje ich liczby.
+// Wtedy drugie wyklucza tylko zapis za krótki, żeby je pomieścić.
+export function soleMatch({ quality, matches, lap }, activity) {
+  if (quality !== 'reported_segment') return false;
+  if (num(matches) !== null) return matches === 1;
+  const duration = num(activity?.duration_s), distance = num(activity?.distance_m);
+  return !lap || duration !== null && duration < 2 * lap.seconds - 8 || distance !== null && distance < 2 * lap.distance - 60;
+}
+export const lapRole = (summary, activity) => soleMatch(summary, activity) ? 'część główna' : 'kandydat na część główną';
 
 export function fragmentScope(index, from, to, max, clock) {
   return from <= 0 && to >= max ? `całe ${lapName(index).toLowerCase()}` :

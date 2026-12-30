@@ -38,9 +38,10 @@ function record(started, specs) {
 // Te same reguły co w podsumowaniu spokojnego biegu na serwerze, więc wynik zgadza się z próbkami.
 function summarize(id, date, { laps, records }, reported) {
   const candidates = laps.filter(lap => !lap.invalid && lap.seconds >= 600 && lap.cadence >= 120 && lap.distance > 0).sort((a, b) => b.seconds - a.seconds);
-  const matching = candidates.find(lap => reported && Math.abs(lap.seconds - reported.duration_seconds) < 4 && Math.abs(lap.distance - reported.distance_m) < 30);
-  const lap = matching ?? candidates[0] ?? null;
-  const result = { id, date, kind: 'easy', lapCount: laps.length, recordCount: records.length, lap, quality: matching ? 'reported_segment' : 'candidate', bands: [], timeInRange: null };
+  const matching = candidates.filter(lap => reported && Math.abs(lap.seconds - reported.duration_seconds) < 4 && Math.abs(lap.distance - reported.distance_m) < 30);
+  const matched = matching.length === 1, own = (matched ? matching : candidates)[0] ?? null;
+  const { hrSeconds, gap } = own ? measureSegment({ role: 'work', lap: own.index }, laps, records) : {}, lap = own && { ...own, hrSeconds, gap };
+  const result = { id, date, kind: 'easy', lapCount: laps.length, recordCount: records.length, lap, quality: matched ? 'reported_segment' : 'candidate', matches: matching.length, bands: [], timeInRange: null };
   if (!lap) return result;
   const samples = records.filter(x => x.t >= lap.start && x.t < lap.end && x.h !== null && x.v >= 1.5 && x.v <= 5.5 && x.c >= 120 && x.c <= 220);
   const count = check => samples.filter(check).length;
@@ -55,12 +56,12 @@ function summarize(id, date, { laps, records }, reported) {
 
 const warmup = { s: 600, v: 2.6, h: 124, c: 160 }, cooldown = { s: 420, v: 2.3, h: 128, c: 154 };
 const walk = seconds => ({ s: seconds, v: 1.25, h: 126, c: 104 });
-// Jeden z biegów nie ma pomiaru tętna.
+// Jeden z biegów nie ma pomiaru tętna, a w innym pasek rozłączył się po 4 minutach części głównej.
 const easyRun = k => [
   { s: 600, v: 2.65, h: 126, c: 160 },
   { s: 1800 + (k % 3) * 120, v: 3.06 - k * 0.02, h: 139 + (k % 3), c: 168 },
   walk(240),
-].map(lap => k === 4 ? { ...lap, h: null } : lap);
+].flatMap(lap => k === 4 ? [{ ...lap, h: null }] : k === 8 && lap.s >= 1800 ? [{ ...lap, s: 240 }, { ...lap, s: lap.s - 240, h: null, join: true }] : [lap]);
 // Bieg ciągły, który zegarek podzielił na dwa okrążenia.
 const twoLaps = [{ s: 600, v: 2.3, h: 116, c: 160 }, { s: 1200, v: 2.75, h: 140, c: 169 }, { s: 600, v: 2.75, h: 146, c: 171 }, walk(240)];
 // Bieżnia: zegarek szacuje 4,5 km, a wyświetlacz pokazywał stałe 9 km/h.
@@ -76,7 +77,9 @@ const shortIntervals = k => [warmup, ...Array.from({ length: 10 }, (_, i) => [{ 
 const shortBlock = Array.from({ length: 10 }, (_, i) => [{ role: 'work', from: 600 + i * 35, to: 615 + i * 35 }, { role: 'rest', from: 615 + i * 35, to: 635 + i * 35 }]).flat().slice(0, -1);
 const lapRange = (first, count) => Array.from({ length: count }, (_, i) => ({ role: i % 2 ? 'rest' : 'work', lap: first + i }));
 const isShort = k => k === 1 || k === 5;
-const intervals = k => isShort(k) ? shortIntervals(k) : [
+// Piramida: odcinki o różnej długości, której nie da się zestawić z innymi treningami.
+const pyramid = [warmup, ...[60, 120, 180, 120, 60].flatMap((s, i) => [{ s, v: 4.1 - s / 600, h: 166 + i * 2, c: 180 }, ...(i < 4 ? [walk(90)] : [])]), cooldown];
+const intervals = k => isShort(k) ? shortIntervals(k) : k === 7 ? pyramid : [
   warmup,
   ...[3.88, 3.83, 3.86, 3.77].flatMap((v, i) => [{ s: 180, v: v - k * 0.015, h: 168 + i * 2, c: 178 }, ...(i < 3 ? [walk(120)] : [])]),
   // Skok GPS: prędkość ponad próg jakości wyklucza całe okrążenie.
@@ -96,6 +99,8 @@ const plans = {
     '[PARAMETRY]\nHR odcinków: 165–175 bpm\nTempo sugerowane: 4:15–4:25/km\nPrzerwa: 2 min marszu\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n4 × 3 min biegu\n2 min marszu pomiędzy odcinkami\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
   shortIntervals: ['Przykład · interwały 10 × 15/20 s', '25 min', 'Wysoka', 'Bieżnia', instructions('Szybkość powtórzeń przy krótkiej przerwie.', 'Utrzymaj prędkość do ostatniego powtórzenia.',
     '[PARAMETRY]\nRPE docelowe: 8/10\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n10 × 15 s szybko, 20 s truchtu\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
+  pyramid: ['Przykład · interwały, piramida 1–2–3–2–1 min', '35 min', 'Wysoka', 'Stadion', instructions('Zmiana długości wysiłku.', 'Równy oddech w najdłuższym odcinku.',
+    '[PARAMETRY]\nRPE docelowe: 8/10\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n1, 2, 3, 2 i 1 min biegu\n90 s marszu pomiędzy odcinkami\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
   tempoSteady: ['Przykład · tempo ciągłe 20 min', '40 min', 'Średnia', 'Park', instructions('Utrzymanie równego tempa.', 'Równy rytm od początku do końca.',
     '[PARAMETRY]\nRPE docelowe: 7/10\n\n[ROZGRZEWKA]\n10 min spokojnego biegu\n\n[CZĘŚĆ GŁÓWNA]\n20 min równego biegu\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
   tempo: ['Przykład · tempo 3 × 7 min', '45 min', 'Średnia', 'Park', instructions('Utrzymanie równego tempa.', 'Trzeci odcinek nie wolniej niż pierwszy.',
@@ -116,7 +121,7 @@ const microcycle = [['easy', 'lower'], ['rest'], ['intervals'], ['acceleration']
 
 // W zakończonych tygodniach interwały i tempo są na zmianę, a co drugi tydzień kończy bieg regeneracyjny.
 const unitsOf = (index, k) => k > 0 && index === 2 && k % 2 === 0 ? ['tempo'] : k > 0 && index === 6 && k % 2 ? ['mobility', 'recovery'] : microcycle[index];
-const textOf = (kind, k) => plans[kind === 'intervals' && isShort(k) ? 'shortIntervals' : kind === 'tempo' && k === 4 ? 'tempoSteady' : kind];
+const textOf = (kind, k) => plans[kind === 'intervals' && isShort(k) ? 'shortIntervals' : kind === 'intervals' && k === 7 ? 'pyramid' : kind === 'tempo' && k === 4 ? 'tempoSteady' : kind];
 
 const strengthSets = {
   lower(k) {
@@ -142,7 +147,7 @@ const scopes = {
   recovery: Object.fromEntries([1, 3, 5, 7, 9].map(k => [k, { environment: 'outdoor', segments: [{ role: 'work', lap: 1 }] }])),
   // Najstarszy trening tempowy i interwałowy nie mają zapisanych odcinków.
   tempo: { 2: { segments: lapRange(1, 5) }, 4: { segments: lapRange(1, 1) }, 6: { segments: lapRange(1, 5) } },
-  intervals: { 1: { segments: shortBlock }, 3: { segments: lapRange(1, 5) }, 5: { segments: shortBlock }, 7: { segments: lapRange(1, 7) } },
+  intervals: { 1: { segments: shortBlock }, 3: { segments: lapRange(1, 5) }, 5: { segments: shortBlock }, 7: { segments: lapRange(1, 9) } },
 };
 const matchKinds = { 3: 'assistant', 5: 'technical' };
 const notes = 'Dane przykładowe do prezentacji interfejsu.';
