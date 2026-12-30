@@ -1,9 +1,10 @@
 import { esc, fmt, missingParts, num, pace } from './v3-model.js';
-import { formatDuration, formatSegmentDuration, sessionStatusLabel } from './v3-format.js';
-import { fitAnalysis, fitReasons, lapName, lapRole, newestFirst, recordedScopes, startTime, wholeRecord } from './v3-running.js';
+import { formatDuration, sessionStatusLabel } from './v3-format.js';
+import { newestFirst, recordedScopes, startTime, wholeRecord } from './v3-running.js';
+import { environments, mainPart, partGaps, partReasons } from './v3-main-part.js';
 
-export const pairModes = [['whole', 'Cały trening'], ['lap', 'Okrążenie FIT']];
-export const pairDefaults = { picks: [null, null], mode: 'whole' };
+export const pairModes = [['main', 'Część główna'], ['whole', 'Cały zapis']];
+export const pairDefaults = { picks: [null, null], mode: 'main' };
 
 // Bieg wykonany w całości lub częściowo. Plan i odwołana jednostka nie mają czego porównywać.
 export const comparableRuns = rows =>
@@ -29,7 +30,6 @@ const unit = (name, digits = 0) => ({ round: value => asShown(value, digits), te
 
 const formats = {
   duration: { round: Math.round, text: formatDuration },
-  lapDuration: { round: value => asShown(value, 3), text: value => formatSegmentDuration(asShown(value, 3)), show: formatSegmentDuration },
   distance: { round: value => asShown(value / 1000, 2), text: value => `${fmt(value, 2)} km`, show: value => `${fmt(value / 1000, 2)} km` },
   pace: { round: Math.round, text: value => `${fmt(value)} s/km`, show: pace },
   bpm: unit('bpm'), cadence: unit(''), load: unit('', 1), rpe: unit('', 1),
@@ -60,24 +60,25 @@ function wholeValues(row) {
   };
 }
 
-function lapValues({ summary }) {
-  const lap = summary?.lap, of = value => reading(value, lap && lapRole(summary));
-  return { lapDuration: of(lap?.seconds), distance: of(lap?.distance), pace: of(lap && paceOf(lap.seconds, lap.distance)), hr: of(lap?.hr), cadence: of(lap?.cadence) };
+// Część główna z tej samej funkcji co szczegóły i wykres. Tętno z części czasu nie nadaje się do odejmowania.
+function mainValues(part) {
+  const of = key => { const own = part.values?.[key]; return reading(own?.value ?? null, own?.source, key === 'hr' && own?.share < .98 ? 'niepełne tętno' : ''); };
+  return { duration: of('seconds'), distance: of('distance'), pace: of('pace'), hr: of('hr'), cadence: of('cadence') };
 }
 
 const fields = {
   whole: [['duration', 'Czas', 'duration'], ['distance', 'Dystans', 'distance'], ['pace', 'Średnie tempo', 'pace'], ['hr', 'Średnie HR', 'bpm'],
     ['maxHr', 'Maks. HR', 'bpm'], ['load', 'Obciążenie Garmin', 'load'], ['rpe', 'RPE sesji', 'rpe']],
-  lap: [['lapDuration', 'Czas', 'lapDuration'], ['distance', 'Dystans', 'distance'], ['pace', 'Tempo', 'pace'], ['hr', 'Średnie HR', 'bpm'], ['cadence', 'Kadencja (kroków/min)', 'cadence']],
+  main: [['duration', 'Czas', 'duration'], ['distance', 'Dystans', 'distance'], ['pace', 'Tempo', 'pace'], ['hr', 'Średnie HR', 'bpm'], ['cadence', 'Kadencja (kroków/min)', 'cadence']],
 };
 
 // Prosta różnica B − A. Powstaje tylko dla dwóch wartości z tego samego źródła i potwierdzonego zakresu.
-export function comparePair(first, second, mode = 'whole') {
-  const values = [first, second].map(mode === 'lap' ? lapValues : wholeValues);
+export function comparePair(first, second, mode = 'whole', meta = {}) {
+  const parts = mode === 'main' ? [first, second].map(row => mainPart(row, meta)) : [], values = mode === 'main' ? parts.map(mainValues) : [first, second].map(wholeValues);
   return fields[mode].map(([name, label, format]) => {
     const [a, b] = values.map(side => side[name]), { round, text, show = text } = formats[format];
     const known = a.value !== null && b.value !== null;
-    const reason = !known ? '' : a.blocked || b.blocked || (a.source !== b.source ? 'różne dopasowanie' : '');
+    const reason = !known ? '' : a.blocked || b.blocked || (parts[0]?.status !== parts[1]?.status ? 'różne dopasowanie' : a.source !== b.source ? 'różne źródło' : '');
     return {
       name, label, reason, values: [a, b].map(({ value, source, blocked }) => value === null ? { text: '—', source: '' }
         : { text: show(value), source: blocked === unknownScope ? `${source}, ${unknownScope}` : source }),
@@ -117,21 +118,24 @@ export function runPairView(rows, { picks, mode }, { meta = {}, modes = '', link
   const labels = runLabels(list), chosen = [pair.first, pair.second], letters = ['A', 'B'], sides = chosen.map(row => about(row, link));
   const select = i => `<div class="run-pair-side"><label for="runPair${i}">Trening ${letters[i]}</label><select id="runPair${i}" data-run-pair>${list.map(row =>
     `<option value="${esc(row.key)}"${row === chosen[i] ? ' selected' : ''}${row === chosen[1 - i] ? ' disabled' : ''}>${esc(labels.get(row.key))}</option>`).join('')}</select>${sides[i].head}</div>`;
-  const result = comparePair(...chosen, mode), lap = mode === 'lap', laps = chosen.map(row => row.summary?.lap);
-  const cell = ({ text, source }) => `<td>${esc(text)}${!lap && source && source !== wholeRecord && source !== 'raport' ? `<small>${esc(source)}</small>` : ''}</td>`;
-  const absent = lap ? chosen.map((row, i) => laps[i] ? '' : `<p class="small warn">Trening ${letters[i]}: ${esc(fitReasons[fitAnalysis(row, meta)][1])}</p>`).join('') : '';
-  const lapRows = `<tr><th scope="row">Okrążenie</th>${laps.map(item => `<td>${item ? esc(lapName(item.index)) : '—'}</td>`).join('')}<td></td></tr>
-    <tr><th scope="row">Dopasowanie</th>${chosen.map((row, i) => `<td>${laps[i] ? esc(lapRole(row.summary)) : '—'}</td>`).join('')}<td></td></tr>`;
+  const result = comparePair(...chosen, mode, meta), main = mode === 'main', parts = main ? chosen.map(row => mainPart(row, meta)) : [];
+  const cell = ({ text, source }) => `<td>${esc(text)}${source && (main ? !source.includes('Garmin') : source !== wholeRecord && source !== 'raport') ? `<small>${esc(source)}</small>` : ''}</td>`;
+  const absent = parts.map((part, i) => [part.status !== 'confirmed' && partReasons[part.reason][1], ...partGaps(part)].filter(Boolean)
+    .map(text => `<p class="small warn">Trening ${letters[i]}: ${esc(text)}</p>`).join('')).join('');
+  const described = [['Zakres', part => part.name], ['Dopasowanie', part => part.values && (part.status === 'confirmed' ? 'część główna' : 'kandydat')], ['Środowisko', part => environments[part.environment]]];
+  const partRows = described.map(([label, text]) => `<tr><th scope="row">${label}</th>${parts.map(part => `<td>${esc(text(part) || '—')}</td>`).join('')}<td></td></tr>`).join('');
   const unconfirmed = result.some(row => row.values.some(({ source }) => source.endsWith(unknownScope)));
   const blocked = [...new Set(result.map(row => row.reason).filter(reason => reason && reason !== unknownScope))];
   const explained = {
     'niepełny zapis': 'Bez różnicy pomiarów Garmin, bo jeden z zapisów nie ma wszystkich części.',
     'wspólny raport': 'Bez różnicy wartości z raportu, który dotyczy kilku zapisów naraz.',
-    'różne dopasowanie': 'Bez różnic, bo tylko jedno okrążenie jest potwierdzoną częścią główną.',
+    'różne dopasowanie': 'Bez różnic, bo tylko jeden trening ma potwierdzoną część główną.',
+    'różne źródło': 'Bez różnicy tam, gdzie wartości pochodzą z różnych źródeł, np. z zegarka i z raportu.',
+    'niepełne tętno': 'Bez różnicy tętna, bo jeden z pomiarów nie obejmuje całej części głównej.',
   };
-  const table = lap && !laps.some(Boolean) ? '' : `<table class="table"><thead><tr><td></td><th scope="col">A</th><th scope="col">B</th><th scope="col">B − A</th></tr></thead><tbody>${lap ? lapRows : ''}${result.map(row =>
+  const table = main && !parts.some(part => part.values) ? '' : `<table class="table"><thead><tr><td></td><th scope="col">A</th><th scope="col">B</th><th scope="col">B − A</th></tr></thead><tbody>${main ? partRows : ''}${result.map(row =>
     `<tr><th scope="row">${row.label}</th>${row.values.map(cell).join('')}<td>${row.difference === null ? `<span class="muted">${row.reason ? 'bez różnicy' : '—'}</span>` : esc(row.difference)}</td></tr>`).join('')}</tbody></table>`;
-  const notes = lap ? '' : sides.map((side, i) => side.notes && `<details class="original" data-view-key="run-pair-notes-${i}"><summary>Notatki z raportu · trening ${letters[i]}</summary><div class="note">${
+  const notes = main ? '' : sides.map((side, i) => side.notes && `<details class="original" data-view-key="run-pair-notes-${i}"><summary>Notatki z raportu · trening ${letters[i]}</summary><div class="note">${
     side.notes.split(/\n+/).map(line => `<p>${esc(line)}</p>`).join('')}</div></details>`).join('');
   return `<div class="run-pair">${pair.missing.map(pick => `<p class="small warn">Wybrany wcześniej trening z ${esc(fullDate(pick.date))} nie występuje w tym okresie. Pokazano inny.</p>`).join('')}
    <div class="run-pair-picks">${select(0)}${select(1)}</div>${modes}
@@ -139,6 +143,5 @@ export function runPairView(rows, { picks, mode }, { meta = {}, modes = '', link
    ${unconfirmed ? '<p class="small warn">Zakres raportu jest niepotwierdzony: czas i dystans mogą dotyczyć całego treningu albo tylko jego części. Dlatego nie liczymy różnicy czasu, dystansu i tempa.</p>' : ''}
    ${table}
    ${blocked.map(reason => `<p class="small warn">${explained[reason]}</p>`).join('')}
-   ${lap && laps.every(Boolean) && chosen.every(row => row.summary.quality !== 'reported_segment') ? '<p class="small warn">Oba okrążenia wybrano automatycznie, bez potwierdzenia.</p>' : ''}
-   <p class="small">${lap ? 'Gotowe podsumowanie FIT jednego okrążenia, a nie całego treningu.' : 'Pomiary Garmin obejmują cały zapis, razem z rozgrzewką. RPE sesji pochodzi z raportu.'} B − A to różnica liczb, a nie ocena. Przy tempie plus oznacza wolniej.</p>${notes}</div>`;
+   <p class="small">${main ? 'Sama praca, bez rozgrzewki, przerw i schłodzenia.' : 'Pomiary Garmin obejmują cały zapis, razem z rozgrzewką. RPE sesji pochodzi z raportu.'} B − A to różnica liczb, a nie ocena. Przy tempie plus oznacza wolniej.</p>${notes}</div>`;
 }

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
-import { briefSource, environmentOf, mainPart, partReasons, provenance, trendCoverage } from '../assets/v3-main-part.js';
-import { coverageText, historyTable, partMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
+import { briefSource, environmentOf, lapRoles, mainPart, partGaps, partReasons, provenance, trendCoverage } from '../assets/v3-main-part.js';
+import { coverageText, historyTable, partMetrics, segmentsTable, trendPoints, watchNote } from '../assets/v3-run-view.js';
 
 const lap = { index: 1, seconds: 1800, distance: 5500, hr: 141, cadence: 168 };
 const activity = (id, day, extra = {}) => ({ garmin_activity_id: id, activity_name: 'Bieg', activity_type: 'running', started_at_utc: `2026-12-${day}T06:00:00Z`, duration_s: 2640, distance_m: 7400, average_hr_bpm: 132, ...extra });
@@ -131,4 +131,47 @@ test('dawny raport z bieżni nie jest zgadywany, a zakres nie przechodzi na drug
   assert.equal(mainPart(rows[0], meta).reason, 'treadmillReport');
   const shared = scoped({}, { activities: [activity(1, 20), activity(2, 20, { session_id: 's1' })] });
   assert.deepEqual(shared.rows.map(row => [row.key, Boolean(row.main)]).sort(), [['g:1', true], ['g:2', false]]);
+});
+
+// Odcinki z pomiarami: rozgrzewki i schłodzenia nie ma w zakresie, więc nie wpływają na wynik.
+const segment = (lap, seconds, hr, distance, more = {}) => ({ lap, measured: { ...measured, seconds, hr, distance, hrSeconds: hr === null ? 0 : seconds, ...more } });
+const parts = (segments, more = {}) => scoped({}, { a: {}, environment: 'outdoor', ...more, segments: segments.map(x => ({ role: 'work', ...x })) }).part;
+
+test('bieg w dwóch okrążeniach to jeden wysiłek z tętnem ważonym czasem', () => {
+  const part = parts([segment(1, 1200, 140, 3300), segment(2, 600, 146, 1650)]);
+  assert.deepEqual([part.name, ...numbers(part)], ['Okrążenia 2–3', 1800, 4950, 364, 142]);
+  assert.deepEqual([part.structure.continuous, part.rest, partGaps(part)], [true, null, []]);
+  const html = historyTable([part].map(() => scoped({}, { segments: [{ role: 'work', ...segment(1, 1200, 140, 3300) }, { role: 'work', ...segment(2, 600, 146, 1650) }] }).row), {}, { link: r => r.key });
+  assert.match(html, /30:00[\s\S]*142 bpm/);
+});
+
+test('przerwy nie obniżają tempa ani tętna pracy', () => {
+  const part = parts([segment(1, 420, 160, 1400), { role: 'rest', ...segment(2, 120, 130, 200) }, segment(3, 420, 164, 1400), { role: 'rest', ...segment(4, 120, 132, 200) }, segment(5, 420, 168, 1400)]);
+  assert.deepEqual([part.name, ...numbers(part), part.rest.seconds.value], ['3 odcinki pracy', 1260, 4200, 300, 164, 240]);
+  assert.deepEqual([part.structure.works, part.structure.rests, part.structure.continuous], [3, 2, false]);
+  assert.match(segmentsTable(part), /Odcinek 3[\s\S]*Przerwy trwały 04:00/);
+});
+
+test('brak pomiaru w jednym odcinku nie udaje całości', () => {
+  const heart = parts([segment(1, 1200, 140, 3300), segment(2, 600, null, 1650)]);
+  assert.deepEqual([...numbers(heart), Math.round(heart.values.hr.share * 100)], [1800, 4950, 364, 140, 67]);
+  assert.match(partGaps(heart).join(), /Tętno zmierzono przez 20:00 z 30:00/);
+  assert.deepEqual(numbers(parts([segment(1, 1200, 140, 3300), segment(2, 600, 146, null)])), [1800, null, null, 142]);
+  assert.match(partGaps(parts([segment(1, 1200, 140, 3300, { gap: 90 })])).join(), /brakuje 01:30/);
+  assert.match(partGaps(parts([segment(1, 1200, 140, 3300), segment(3, 600, 146, 1650)])).join(), /nie opisuje/);
+});
+
+test('zmiany prędkości bieżni to osobne odcinki, a korekta całości zostawia odcinki z zegarka', () => {
+  const treadmill = { a: { activity_type: 'treadmill_running' }, environment: 'treadmill' };
+  const speeds = parts([{ ...segment(1, 600, 135, 1400), speed_kmh: 9 }, { ...segment(2, 600, 145, 1500), speed_kmh: 10.5 }], treadmill);
+  assert.deepEqual([...numbers(speeds), speeds.values.pace.origin, speeds.values.distance.origin], [1200, 3250, 369, 140, 'computed', 'estimated']);
+  const whole = parts([segment(1, 600, 135, 1400), segment(2, 600, 145, 1500)], { ...treadmill, corrections: { distance_m: 3000 } });
+  assert.deepEqual([...numbers(whole), whole.segments[0].values.distance.value, whole.correctedWhole], [1200, 3000, 400, 140, 1400, true]);
+});
+
+test('odcinki zachodzące na siebie są odrzucone, a role okrążeń pochodzą z zakresu', () => {
+  assert.equal(parts([segment(1, 600, 140, 1400, { start: 0, end: 600 }), segment(2, 600, 140, 1400, { start: 500, end: 1100 })]).reason, 'overlap');
+  const role = lapRoles({ main: { confirmed: true, segments: [{ role: 'work', lap: 1 }, { role: 'rest', lap: 2 }, { role: 'work', lap: 3 }] } });
+  assert.deepEqual([0, 1, 2, 3, 4].map(role), ['przed częścią główną', 'część główna', 'przerwa', 'część główna', 'po części głównej']);
+  assert.equal(lapRoles({ main: { confirmed: false, segments: [{ role: 'work', lap: 1 }] } }), null);
 });

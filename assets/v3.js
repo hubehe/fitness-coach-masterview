@@ -9,8 +9,8 @@ import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
 import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
-import {environmentOf,mainPart,partReasons,partTitle,provenance,scopeProof} from './v3-main-part.js';
-import {coverageText,historyTable,partMetrics,trendPoints,watchNote} from './v3-run-view.js';
+import {environmentOf,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof} from './v3-main-part.js';
+import {coverageText,gapNotes,historyTable,partMetrics,segmentsTable,trendPoints,watchNote} from './v3-run-view.js';
 import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
 import {exerciseHistory} from './v3-history.js';
@@ -783,7 +783,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const km=value=>fmt(value/1000,2)+" km";
   const readout=values=>`<div class="readout">${values.map(([name,value])=>`<div><small>${name}</small><strong>${esc(value)}</strong></div>`).join("")}</div>`;
   const failed=["fitError","summaryError"].includes(part.reason);
-  const analysis=part.values?`<h3>${esc(partTitle(part))}</h3>${readout(partMetrics(part).map(([name,value,unit])=>[name,[value,unit].filter(Boolean).join(" ")]))}${watchNote(part)}
+  const analysis=part.values?`<h3>${esc(partTitle(part))}</h3>${readout(partMetrics(part).map(([name,value,unit])=>[name,[value,unit].filter(Boolean).join(" ")]))}${watchNote(part)}${gapNotes(part)}
    ${lap&&!run.main?`<h3>Próbki biegu względem 130–145 bpm</h3><p class="small">Gotowe podsumowanie FIT</p>${share?`<div class="barline" aria-hidden="true"><span style="width:${t.below/t.valid*100}%;background:#687b8f"></span><span style="width:${t.inside/t.valid*100}%;background:#cce38a"></span><span style="width:${t.above/t.valid*100}%;background:#c9a06e"></span></div><p class="small">Poniżej ${fmt(t.below/t.valid*100)}% · w zakresie ${fmt(share.percent)}% · powyżej ${fmt(t.above/t.valid*100)}%</p><p class="small">W zakresie ${share.count}. To udział liczby próbek, nie czasu.</p>`:`<p class="small">${noSamples(t)}</p>`}`:""}
    <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>`:
    `<div class="note"><strong>Brak części głównej do analizy</strong><p>${partReasons[part.reason][1]}</p>${failed&&state.phase!=="refreshing"?retryButton:""}</div>`;
@@ -1106,7 +1106,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    main:()=>{
     const part=mainPart(r,fitMeta()),range=!r.main&&r.kind==="easy"&&r.summary.timeInRange,share=range&&sampleShare(range.inside,range.valid);
     if(!part.values)return section("Część główna",box(`<p class="small">${esc(partReasons[part.reason][1])} Poza trendem postępów.</p>`));
-    return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)
+    return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)+gapNotes(part)+segmentsTable(part)
      +(share?`<p class="small detail-samples">Próbki biegu w zakresie 130–145 bpm: <strong>${fmt(share.percent)}%</strong> (${share.count}, podsumowanie FIT). To udział liczby próbek, nie czasu.</p>`:"")+`<p class="small detail-source">${esc(provenance(part))}</p>`,
      `<span class="small">${esc(scopeProof(part))}</span>`);
    },
@@ -1198,9 +1198,11 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const hr=running.filter(x=>num(x.h)!==null),inside=hr.filter(x=>x.h>=130&&x.h<=145).length;
   // Podsumowanie biegu dotyczy pierwszego zapisu i nie opisuje okrążeń pozostałych części.
   const summary=fitState.id===String(activeSession.a.garmin_activity_id)?activeSession.summary:null,within=fitState.part?esc(fitState.part)+" · ":"";
+  const roles=fitState.id===activeSession.main?.activity_id?lapRoles(activeSession):null;
   const lapLabel=(l,i)=>{
    const name=lapName(i),main=summary?.lap;
    if(l.invalid)return [name,"podejrzany zapis"];
+   if(roles)return [name,roles(i)];
    if(main?.index===i)return [name,lapRole(summary)];
    if(main&&activeSession.kind==="easy"&&i<main.index)return [name,"rozgrzewka / etap wstępny (kandydat)"];
    if(main&&activeSession.kind==="easy"&&i>main.index&&num(l.cadence)!==null&&l.cadence<120)return [name,"schłodzenie / marsz (kandydat)"];
@@ -1268,7 +1270,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    if(!current())return;
    if(!$("fitContent").dataset.painted||fitState?.fit!==fit){
     const choice=fitChoiceFrom(fitState)??fitChoice;
-    fitState={id,fit,part:name,...fitSelectionFor(fit.laps||[],choice?.id===id?choice:null,id===String(r.a.garmin_activity_id)?r.summary?.lap?.index:undefined)};
+    fitState={id,fit,part:name,...fitSelectionFor(fit.laps||[],choice?.id===id?choice:null,id===r.main?.activity_id?r.main.segments.find(x=>x.role==="work").lap:id===String(r.a.garmin_activity_id)?r.summary?.lap?.index:undefined)};
     fitSelection();
    }
    settleView();
