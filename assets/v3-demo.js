@@ -1,6 +1,7 @@
 // Dane demonstracyjne: w całości zmyślone, liczone względem dzisiejszej daty i w kształcie odpowiedzi API.
 // Widoki, plan, tryby i analizy korzystają z nich tak samo jak z danych konta.
 import { day } from './v3-model.js';
+import { measureSegment } from './v3-segments.js';
 
 const second = 1000, cycles = 9;
 const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
@@ -58,6 +59,8 @@ const easyRun = k => [
   { s: 1800 + (k % 3) * 120, v: 3.06 - k * 0.02, h: 139 + (k % 3), c: 168 },
   walk(240),
 ].map(lap => k === 4 ? { ...lap, h: null } : lap);
+// Bieżnia: zegarek szacuje 4,5 km, a wyświetlacz pokazywał stałe 9 km/h.
+const treadmill = [{ s: 600, v: 1.8, h: 118, c: 156 }, { s: 2400, v: 1.875, h: 140, c: 166 }, walk(240)];
 const intervals = k => [
   warmup,
   ...[3.88, 3.83, 3.86, 3.77].flatMap((v, i) => [{ s: 180, v: v - k * 0.015, h: 168 + i * 2, c: 178 }, ...(i < 3 ? [walk(120)] : [])]),
@@ -105,6 +108,10 @@ const strengthSets = {
     ...(k === 1 ? [1] : [1, 2, 3]).map(n => ['Landmine press', 2, n, { ...(k === 3 && n === 3 ? {} : { load_kg: 25 - (k > 3 ? 2.5 : 0) }), repetitions: 8, rpe: 7 }]),
   ],
 };
+// Zakresy zapisane razem z raportem: rodzaj i numer tygodnia wstecz.
+const scopes = {
+  easy: { 2: { environment: 'treadmill', segments: [{ role: 'work', lap: 1, speed_kmh: 9 }] } },
+};
 const matchKinds = { 3: 'assistant', 5: 'technical' };
 const notes = 'Dane przykładowe do prezentacji interfejsu.';
 
@@ -120,12 +127,19 @@ function dailyMetrics(today) {
 }
 
 export function createDemo(today = day()) {
-  const activities = [], sessions = [], sets = [], runs = [], metadata = [], fit = [], summaries = [], plan = [];
+  const activities = [], sessions = [], sets = [], runs = [], metadata = [], fit = [], summaries = [], plan = [], main_parts = [];
   const recordings = new Map();
   let lastId = 900000;
 
+  // Potwierdzony zakres części głównej w kształcie odpowiedzi API.
+  const mainScope = (session_id, activity, recording, { segments, corrections = {}, environment = null, confirmed = true }) => ({
+    session_id, activity_id: String(activity), version: 1, saved_at: `${today}T08:00:00Z`, confirmed, environment, corrections,
+    unmeasured: recording ? null : 'no_fit', lap_count: recording?.laps.length ?? null,
+    segments: segments.map(segment => ({ ...segment, measured: recording ? measureSegment(segment, recording.laps, recording.records) : null })),
+  });
+
   // Suma zapisu Garmin powstaje z tych samych próbek co okrążenia.
-  function garmin(name, started, specs, { hasFit = true, load }) {
+  function garmin(name, started, specs, { hasFit = true, load, type = 'running' }) {
     const garmin_activity_id = ++lastId, recording = record(started, specs), { laps, records } = recording;
     const beats = records.map(x => x.h).filter(x => x !== null);
     if (hasFit) {
@@ -133,7 +147,7 @@ export function createDemo(today = day()) {
       fit.push({ garmin_activity_id, fit_lap_count: laps.length, fit_record_count: records.length });
     }
     return {
-      garmin_activity_id, activity_name: name, activity_type: 'running', started_at_utc: started, duration_s: records.length,
+      garmin_activity_id, activity_name: name, activity_type: type, started_at_utc: started, duration_s: records.length,
       distance_m: round(records.at(-1).d), average_hr_bpm: round(mean(beats)), max_hr_bpm: beats.length ? Math.max(...beats) : null, training_load: load,
     };
   }
@@ -154,7 +168,7 @@ export function createDemo(today = day()) {
   // Aktywność Garmin danej jednostki albo null, gdy trening zna tylko raport.
   function activity(kind, date, k) {
     const at = time => `${date}T${time}:00Z`;
-    if (kind === 'easy') return k === 5 ? null : garmin('Przykład · bieg', at('06:00'), easyRun(k), { hasFit: k !== 3, load: 62 + (k % 3) * 4 });
+    if (kind === 'easy') return k === 5 ? null : garmin('Przykład · bieg', at('06:00'), k === 2 ? treadmill : easyRun(k), { hasFit: k !== 3, type: k === 2 ? 'treadmill_running' : 'running', load: 62 + (k % 3) * 4 });
     if (kind === 'intervals') return garmin('Przykład · interwały', at('16:30'), intervals(k), { load: 118 - k * 2 });
     if (kind === 'acceleration') return garmin('Przykład · przyspieszenia', at('16:00'), sprints(k), { load: 74 - k });
     if (kind === 'match') return match(date, k);
@@ -181,10 +195,13 @@ export function createDemo(today = day()) {
     for (const [exercise_name, exercise_order, set_number, values] of strengthSets[kind]?.(k) ?? []) sets.push({ session_id: id, exercise_name, exercise_order, set_number, ...values });
     // Raport większości biegów wskazuje okrążenie części głównej. Jeden bieg ma tylko kandydata.
     const recording = recordings.get(String(own?.garmin_activity_id)), main = recording?.laps[1];
-    const detail = kind === 'easy' && recording && k !== 6 ? { duration_seconds: main.seconds, distance_m: round(main.distance) }
+    const detail = kind === 'easy' && recording && k === 2 ? { duration_seconds: 2400, distance_m: 6000 }
+      : kind === 'easy' && recording && k !== 6 ? { duration_seconds: main.seconds, distance_m: round(main.distance) }
       : kind === 'easy' && !own ? { duration_seconds: 2400, distance_m: 6600 } : kind === 'match' && !own ? { duration_seconds: 5400, distance_m: null } : kind === 'mobility' ? { duration_seconds: 1200, distance_m: null } : null;
     if (detail) runs.push({ session_id: id, effort_category: kind === 'easy' ? 'easy' : null, ...detail });
     if (kind === 'easy' && recording) summaries.push(summarize(String(own.garmin_activity_id), date, recording, detail));
+    const scope = own && scopes[kind]?.[k];
+    if (scope) main_parts.push(mainScope(id, own.garmin_activity_id, recording, scope));
     return id;
   }
 
@@ -216,7 +233,7 @@ export function createDemo(today = day()) {
   const newest = (rows, key) => rows.sort((a, b) => a[key] < b[key] ? 1 : -1);
   return {
     data: { daily: dailyMetrics(today), activities: newest(activities, 'started_at_utc'), sessions: newest(sessions, 'session_date'), sets, runs, imports: [] },
-    meta: { metadata, fit, summaries: newest(summaries, 'date'), summaryError: false, plan, planError: false, favorites: ['Back squat'], classifications },
+    meta: { metadata, fit, summaries: newest(summaries, 'date'), summaryError: false, main_parts, capabilities: { main_parts: 1 }, plan, planError: false, favorites: ['Back squat'], classifications },
     fit(id) {
       const recording = recordings.get(String(id));
       return recording ? { id: String(id), ...recording, recordCount: recording.records.length, warnings: [] } : null;

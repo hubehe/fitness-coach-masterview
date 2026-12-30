@@ -883,3 +883,4 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
  .run-table :is(tbody th,.run-out,.run-source){grid-column:1/-1;max-width:none}
  .run-table td[data-label]:before{content:attr(data-label);display:block;font-size:12px;color:var(--muted)}
 }
+.metrics+:is(.watch-note,.detail-source){margin-top:12px}

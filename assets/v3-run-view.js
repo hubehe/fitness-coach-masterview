@@ -3,6 +3,19 @@ import { formatDuration } from './v3-format.js';
 import { briefSource, mainPart, partReasons, trendCoverage } from './v3-main-part.js';
 
 const km = value => `${fmt(value / 1000, 2)} km`, bpm = value => `${fmt(value)} bpm`;
+// Tempo części głównej pokazują tylko te funkcje, więc szczegóły, karta, tabela i wykres mają tę samą liczbę.
+export function partMetrics({ values }) {
+  const split = text => text === '—' ? [text, ''] : [text.slice(0, text.lastIndexOf(' ')), text.slice(text.lastIndexOf(' ') + 1)];
+  return [['Czas', formatDuration(values.seconds.value), ''], ['Dystans', ...split(shown(values.distance, km))], ['Tempo', shown(values.pace, pace), ''], ['Średnie HR', ...split(shown(values.hr, bpm))]];
+}
+
+// Korekta nie ukrywa pomiaru zegarka.
+export function watchNote({ values, original }) {
+  if (!original) return '';
+  const texts = [['distance', km], ['pace', pace], ['hr', bpm]].filter(([key]) => values[key] !== original[key]).map(([key, text]) => shown(original[key], text));
+  return `<p class="small watch-note">Wartości poprawiono na podstawie raportu. Zegarek zapisał: ${esc(texts.join(', '))}.</p>`;
+}
+
 export const shown = ({ value }, text) => num(value) === null ? '—' : text(value);
 
 // Punkt wykresu istnieje tylko dla potwierdzonej części głównej. Brak pomiaru zostaje przerwą, a nie zerem.
@@ -18,7 +31,7 @@ export function coverageText(runs, meta) {
   const { total, included, excluded } = trendCoverage(runs, meta);
   if (!total) return '';
   return `<p class="small run-coverage">W trendzie: <strong>${fmt(included)} z ${fmt(total)}</strong> pobranych treningów.${excluded.length ?
-    ` Pominięte: ${excluded.map(([reason, count]) => `${esc(partReasons[reason][0])} (${fmt(count)})`).join(', ')}.` : ''}</p>`;
+    ` Pominięte: ${excluded.map(([reason, count]) => `${esc(partReasons[reason][0])} (${fmt(count)})`).join(', ')}.` : ''}</p>${meta.capabilities?.main_parts === 0 ? '<p class="small warn">Nie udało się odczytać zakresów potwierdzonych w raportach, więc część treningów może być pominięta.</p>' : ''}`;
 }
 
 const cell = (label, text) => `<td data-label="${label}">${text}</td>`;

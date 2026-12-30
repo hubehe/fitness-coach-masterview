@@ -5,7 +5,7 @@ export function detailSections(row) {
   const halves = row.a?.segments?.length || (row.kind === 'match' && row.a) ? ['halves'] : [];
   const sets = row.sets.length || row.group === 'strength' ? ['sets'] : [];
   const lead = row.group === 'strength' ? ['sets', 'record']
-    : row.summary?.lap ? ['lap', 'record']
+    : row.group === 'endurance' && (row.main || row.summary?.lap) ? ['main', 'record']
       : row.group === 'speed' && row.fit ? ['fit', 'record'] : ['record'];
   return [...new Set([...lead, ...halves, 'fit', ...sets, 'report'])];
 }
