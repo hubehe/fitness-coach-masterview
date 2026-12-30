@@ -7,7 +7,7 @@ export const partActivity = row => row.main ? row.main.activity_id : row.a ? Str
 
 const rangeOf = ({ segments, structure }, row) => {
   const first = segments?.[0]?.measured ?? row.summary?.lap, last = segments?.at(-1)?.measured ?? row.summary?.lap;
-  return structure?.continuous && first?.start && last?.end ? [first.start, last.end] : null;
+  return structure?.continuous && first?.start != null && last?.end != null ? [first.start, last.end] : null;
 };
 
 // Dwie połowy tego samego czasu. Przerwa w zapisie albo luka w tętnie daje przyczynę zamiast liczb.
@@ -21,7 +21,7 @@ export function halves(part, row, fit) {
   const own = part.values.pace.source === 'czas i dystans Garmin' && !part.segments?.some(({ measured }) => measured?.invalid);
   return {
     paceReason: own ? '' : part.environment === 'treadmill' ? 'Na bieżni zegarek tylko szacuje prędkość, więc połowy pokazują samo tętno.' : 'Tempo pochodzi z raportu i dotyczy całego odcinka, więc połowy pokazują samo tętno.',
-    values: both.map(half => ({ seconds: half.seconds, pace: own && half.distance > 0 ? half.seconds / (half.distance / 1000) : null, hr: isFull(half.hrSeconds / half.seconds) ? half.hr : null })),
+    values: both.map(half => ({ seconds: half.seconds, pace: own && half.distance > 0 ? half.seconds / (half.distance / 1000) : null, hr: isFull(half.hrSeconds / half.length) ? half.hr : null })),
   };
 }
 

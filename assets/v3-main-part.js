@@ -30,14 +30,16 @@ function paceOf(seconds, distance) {
     estimated ? distance.source : distance.origin === 'reported' ? 'dystans z raportu' : 'czas i dystans Garmin');
 }
 
-// Jaką część odcinka obejmuje tętno. null oznacza, że nie wiadomo, a nie że całość.
-const hrShare = ({ hrSeconds, seconds }) => num(hrSeconds) === null || !(seconds > 0) ? null : Math.min(1, hrSeconds / seconds);
+// Pełny czas odcinka, także bez próbek. Podsumowanie okrążenia ma tylko seconds.
+const fullLength = own => num(own.length ?? own.seconds);
+// Jaką część pełnego czasu obejmuje tętno. null oznacza, że nie wiadomo, a nie że całość.
+const hrCover = own => { const length = fullLength(own); return { length, share: num(own.hrSeconds) === null || !(length > 0) ? null : Math.min(1, own.hrSeconds / length) }; };
 
 // Zegarek mierzy dystans na zewnątrz, a na bieżni tylko go szacuje. Podejrzany zapis prędkości nie daje dystansu.
 function watchValues(own, environment) {
   const distance = own.invalid ? none : environment === 'treadmill' ? reading(own.distance, 'estimated', 'szacunek zegarka') : reading(own.distance, 'measured', 'Garmin');
   const seconds = reading(own.seconds, 'measured', 'Garmin');
-  return { seconds, distance, pace: paceOf(seconds, distance), hr: { ...reading(own.hr, 'measured', 'Garmin'), share: hrShare(own) }, maxHr: reading(own.maxHr, 'measured', 'Garmin'), cadence: reading(own.cadence, 'measured', 'Garmin') };
+  return { seconds, distance, pace: paceOf(seconds, distance), hr: { ...reading(own.hr, 'measured', 'Garmin'), ...hrCover(own) }, maxHr: reading(own.maxHr, 'measured', 'Garmin'), cadence: reading(own.cadence, 'measured', 'Garmin') };
 }
 
 const distanceFields = ['distance_m', 'pace_s_per_km', 'speed_kmh'];
@@ -93,15 +95,15 @@ function total(items) {
 }
 
 // Średnia ważona czasem pomiaru, a nie liczbą próbek ani odcinków. share mówi, jaką część czasu obejmuje tętno.
-// Jeden odcinek z nieznanym pokryciem wystarcza, żeby pokrycie całości też było nieznane.
+// Odcinek bez zapisu też liczy się do pełnego czasu. Jeden odcinek o nieznanym pokryciu albo czasie wystarcza, żeby pokrycie całości było nieznane.
 function heartRate(items) {
-  const all = sum(items.map(x => x.values.seconds.value ?? 0)), known = items.filter(x => x.values.hr.value !== null);
-  const weight = x => x.values.hr.origin === 'reported' ? x.values.seconds.value ?? 0 : Math.min(x.hrSeconds ?? Infinity, x.values.seconds.value ?? 0);
+  const lengthOf = x => x.measured ? fullLength(x.measured) : x.values.seconds.value, lengths = items.map(lengthOf), all = lengths.every(value => value > 0) ? sum(lengths) : null, known = items.filter(x => x.values.hr.value !== null);
+  const weight = x => x.values.hr.origin === 'reported' ? lengthOf(x) ?? 0 : Math.min(x.hrSeconds ?? Infinity, lengthOf(x) ?? 0);
   const time = sum(known.map(weight));
   if (!time) return none;
   const sources = new Set(known.map(x => x.values.hr.origin)), unknown = known.some(x => x.values.hr.origin !== 'reported' && num(x.hrSeconds) === null);
   return { ...reading(sum(known.map(x => x.values.hr.value * weight(x))) / time, sources.has('reported') ? sources.size > 1 ? 'computed' : 'reported' : 'measured',
-    sources.has('reported') ? sources.size > 1 ? 'raport i Garmin' : 'raport' : 'Garmin'), share: all && !unknown ? Math.min(1, time / all) : null };
+    sources.has('reported') ? sources.size > 1 ? 'raport i Garmin' : 'raport' : 'Garmin'), length: all, share: all && !unknown ? Math.min(1, time / all) : null };
 }
 
 const highest = items => items.map(x => x.values.maxHr).filter(({ value }) => value !== null).sort((a, b) => b.value - a.value)[0] ?? none;
@@ -204,9 +206,9 @@ export const hrLimit = hr => hr.value === null || fullHr(hr) ? '' : num(hr.share
 // Czego brakuje w pomiarze.
 export function partGaps({ values, gap = 0, cut = 0, structure }) {
   if (!values) return [];
-  const { hr, seconds } = values;
+  const { hr } = values;
   return [
-    hrLimit(hr) && `${num(hr.share) === null ? 'Nie wiadomo, jaką część czasu obejmuje tętno' : `Tętno zmierzono przez ${formatDuration(hr.share * seconds.value)} z ${formatDuration(seconds.value)}`}, więc nie ma go na wykresie ani w różnicach.`,
+    hrLimit(hr) && `${num(hr.share) === null ? 'Nie wiadomo, jaką część czasu obejmuje tętno' : `Tętno zmierzono przez ${formatDuration(hr.share * hr.length)} z ${formatDuration(hr.length)}`}, więc nie ma go na wykresie ani w różnicach.`,
     cut > 0 && values.pace.value === null && `Bez dystansu i tempa: w ${structure.works > 1 ? `${cut} z ${structure.works} odcinków` : 'odcinku'} brakuje próbek FIT albo są zbyt rzadkie, także na początku lub końcu. Nie uzupełniamy ich.`,
     gap >= 10 && `W zapisie odcinków brakuje ${formatDuration(gap)}: zegarek był zatrzymany albo dane się nie zapisały.`,
     structure?.gaps > 0 && 'Między odcinkami jest część zapisu, której raport nie opisuje. Nie ma jej w wynikach.',

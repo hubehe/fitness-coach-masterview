@@ -26,15 +26,21 @@ export function measureSegment(segment, laps, records) {
     time += step;
     // Przy zapisie co sekundę granica między próbkami jest pewna. Przy rzadszym nie wiadomo, kiedy zmieniła się prędkość.
     if (step === span || span <= dense) inside += step;
+    distance = distance === null || gain === null ? null : distance + gain * step / span;
+    // Pomiar sprzed początku należy do poprzedniej fazy, więc nie daje ani tętna, ani czasu jego pomiaru. Po końcu żaden nie jest czytany.
+    if (own.t < start) continue;
     if (own.h !== null) { beats += own.h * step; beatTime += step; }
     if (own.c !== null) { steps += own.c * step; stepTime += step; }
-    distance = distance === null || gain === null ? null : distance + gain * step / span;
   }
+  // Zegarek podaje czas pracy każdego okrążenia. Gdy nie wynika z niego zatrzymanie, stojący dystans jest zwykłym brakiem danych.
+  const near = laps.filter(x => x.end > start && x.start < end);
+  if (near.length && near.every(x => num(x.seconds) !== null)) paused = Math.min(paused, near.reduce((sum, x) => sum + Math.max(0, x.end - x.start - x.seconds * 1000), 0));
+  // length to pełny czas odcinka bez zatrzymań, także tam, gdzie brakuje próbek. Od niego liczymy pokrycie tętna.
   // Dystans z części odcinka przy czasie całości dałby fałszywe tempo. Dlatego oba pochodzą z tego samego czasu albo dystansu nie ma.
-  const seen = records.length > 0, length = lap ? num(lap.seconds) ?? (end - start) / 1000 : (end - start - paused) / 1000, covered = inside / 1000 >= fullShare * length - 1e-9;
+  const seen = records.length > 0, length = num(lap?.seconds) ?? (end - start - paused) / 1000, covered = inside / 1000 >= fullShare * length - 1e-9;
   return {
-    start, end, seconds: lap ? lap.seconds : !time ? null : covered ? time / 1000 : length, invalid: Boolean(lap?.invalid),
-    distance: lap ? lap.distance : time && covered ? distance : null, complete: Boolean(lap) || covered && distance !== null,
+    start, end, seconds: lap ? lap.seconds : !time ? null : covered ? time / 1000 : length, length, invalid: Boolean(lap?.invalid),
+    distance: lap ? lap.distance : time && covered ? distance : null, complete: Boolean(lap) || time > 0 && covered && distance !== null,
     hr: lap ? lap.hr : beatTime ? beats / beatTime : null,
     maxHr: lap ? lap.maxHr : max,
     cadence: lap ? lap.cadence : stepTime ? steps / stepTime : null,

@@ -394,3 +394,68 @@ test('liczniki odróżniają pobrane, potwierdzone, wybraną budowę i punkty na
   assert.match(html, /Pobrane treningi: 1\. Z potwierdzoną częścią główną: 1\. W wybranej budowie: 1\. Punkty na wykresach: tempo 1, średnie HR 0\./);
   assert.match(html, /niepełny pomiar tętna \(1\)/);
 });
+
+// Tętno: próbka obowiązuje do następnej, ale tylko w odcinku, w którym ją zapisano.
+const beatsOf = (list, own, laps = [{ start: 0, end: 1e6 }]) => { const x = measureSegment(own, laps, list.map(([t, h, d = t * 5]) => ({ t: t * 1000, h, c: 170, d }))); return [x.hr, x.hrSeconds, x.length]; };
+const work = (from, to) => ({ role: 'work', from, to });
+
+test('próbka spoza odcinka nie zmienia jego średniego tętna ani pokrycia', () => {
+  const sparse = (before, after) => [[600, before], [605, 150], [610, 150], [615, 150], [620, after]];
+  for (const [before, after] of [[100, 150], [150, 150], [null, 150], [100, 190], [100, null]]) assert.deepEqual(beatsOf(sparse(before, after), work(601, 616)), [150, 11, 15]);
+  // Rozgrzewka, szybki odcinek, przerwa, drugi szybki odcinek i schłodzenie, próbka co sekundę: każda faza ma tylko swoje tętno.
+  const phases = [[0, 60, 110], [60, 75, 170], [75, 95, 140], [95, 110, 180], [110, 170, 120]], samples = phases.flatMap(([from, to, h]) => every(from, to - 1).map(t => [t, h]));
+  for (const [from, to, h] of phases.slice(0, -1)) assert.deepEqual(beatsOf([...samples, [170, 100]], work(from, to)), [h, to - from, to - from]);
+  // Dwa kolejne odcinki o różnej intensywności, a granica wypada między próbkami.
+  const steps = [[0, 140], [5, 140], [10, 140], [15, 170], [20, 170], [25, 170]];
+  assert.deepEqual([beatsOf(steps, work(0, 12)), beatsOf(steps, work(12, 25))], [[140, 12, 12], [170, 10, 13]]);
+});
+
+test('brak próbek nie skraca czasu, od którego liczymy pokrycie tętna', () => {
+  assert.deepEqual(beatsOf(every(0, 98).map(t => [t, t === 50 ? null : 150]), work(0, 100)), [150, 97, 100]);
+  assert.deepEqual(beatsOf(every(0, 15).map(t => [t, 150]), work(30, 45)), [null, 0, 15]);
+  assert.deepEqual(beatsOf([...every(0, 20), ...every(40, 60)].map(t => [t, 150]), work(20, 40)), [null, 0, 20]);
+});
+
+test('pauzę potwierdza stojący dystans, chyba że czas pracy okrążenia jej przeczy', () => {
+  const stopped = every(0, 300).filter(t => t <= 100 || t >= 140).map(t => [t, 150, t <= 100 ? t * 3 : (t - 40) * 3]), lap = seconds => [{ start: 0, end: 300000, seconds }];
+  assert.deepEqual([260, null, undefined, 300, 280].map(seconds => beatsOf(stopped, work(0, 300), lap(seconds))), [[150, 260, 260], [150, 260, 260], [150, 260, 260], [150, 260, 300], [150, 260, 280]]);
+});
+
+// Zakres z próbek co sekundę. hr: tętno sekundy albo null, a brak wpisu oznacza brak próbki.
+const recorded = (segments, seconds, more) => { const laps = [{ start: 0, end: 1e6 }], records = seconds.map(([t, h]) => ({ t: t * 1000, h, c: 170, d: t * 5 }));
+  return scoped({}, { a: {}, environment: 'outdoor', segments: segments.map(([role, from, to]) => ({ role, from, to, measured: measureSegment({ from, to }, laps, records) })), ...more }); };
+const beat = (from, to, h = 150) => every(from, to).map(t => [t, h]);
+
+test('odcinek pracy bez zapisu obniża pokrycie tętna całości', () => {
+  const full = recorded([['work', 0, 100]], beat(0, 100, 165)), cases = [
+    [[['work', 0, 15], ['rest', 15, 30], ['work', 30, 45]], beat(0, 15), 50],
+    [[['work', 0, 20], ['work', 20, 40], ['work', 40, 60]], [...beat(0, 20), ...beat(40, 60)], 67],
+    [[['work', 0, 100]], beat(0, 98).map(([t, h]) => [t, t === 50 ? null : h]), 97],
+    [[['work', 0, 100]], beat(0, 100), 100],
+  ];
+  for (const [segments, seconds, percent] of cases) {
+    const { part, row, rows, meta } = recorded(segments, seconds), whole = percent === 100;
+    assert.deepEqual([part.values.hr.value, Math.round(part.values.hr.share * 100)], [150, percent]);
+    assert.equal(trendPoints(rows, meta, { metric: 'hr', href: r => r.key })[0].y, whole ? 150 : null);
+    assert.equal(comparePair(row, full.row).find(x => x.name === 'hr').difference, whole ? '+15 bpm' : null);
+    assert.equal(partGaps(part).some(text => /^Tętno zmierzono/.test(text)), !whole);
+    // Średnie HR z raportu dla całej części głównej ma pierwszeństwo także przy brakach w zapisie.
+    const corrected = recorded(segments, seconds, { corrections: { hr_bpm: 155 } });
+    assert.equal(trendPoints(corrected.rows, corrected.meta, { metric: 'hr', href: r => r.key })[0].y, 155);
+  }
+  assert.match(partGaps(recorded(...cases[0]).part)[0], /przez 00:15 z 00:30/);
+});
+
+test('nieustalony czas odcinka daje nieznane pokrycie, a nie pełne', () => {
+  const part = parts([segment(1, 420, 150, 1400), segment(3, null, null, null, { hrSeconds: null })]);
+  assert.deepEqual([part.values.hr.value, part.values.hr.share, hrLimit(part.values.hr)], [150, null, 'pokrycie nieznane']);
+});
+
+test('połowy, przerwy i pierwszy z ostatnim liczą pokrycie od pełnego czasu', () => {
+  const intervals = missing => recorded([['work', 0, 15], ['rest', 15, 35], ['work', 35, 50]], beat(0, 60).filter(([t]) => !missing(t))).part;
+  assert.match(firstToLast(intervals(() => false)), /HR 0 bpm/);
+  assert.doesNotMatch(firstToLast(intervals(t => t === 49 || t > 49)), /HR/);
+  assert.deepEqual([repetitions(intervals(() => false))[0].change, repetitions(intervals(t => t > 33))[0].change], [0, null]);
+  const { part, row } = recorded([['work', 0, 200]], beat(0, 200)), halvesOf = seconds => halves(part, row, { laps: [{ start: 0, end: 200000 }], records: seconds.map(([t, h]) => ({ t: t * 1000, h, c: 170, d: t * 5 })) }).values.map(x => x.hr);
+  assert.deepEqual([halvesOf(beat(0, 200)), halvesOf(beat(0, 198).map(([t, h]) => [t, t === 150 ? null : h]))], [[150, 150], [150, null]]);
+});
