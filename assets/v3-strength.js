@@ -267,6 +267,22 @@ export function itemProgress(state, items, item) {
   return { total, done: count('done'), skipped: count('skipped'), todo: count('todo') };
 }
 
+export function workingCount(state, items) {
+  const count = { planned: 0, done: 0, skipped: 0, extra: 0, missing: 0, pending: 0 };
+  draftItems(items, state).forEach((item, index) => item.sets?.forEach((set, i) => {
+    if (set.type === 'warmup') return;
+    const record = setRecord(state, index, i);
+    if (!set.extra) count.planned++;
+    if (record.status === 'done' && !record.input) {
+      count[set.extra ? 'extra' : 'done']++;
+      if (!Object.keys(record.actual).length) count.missing++;
+    } else if (record.status === 'skipped') {
+      if (!set.extra) count.skipped++;
+    } else count.pending++;
+  }));
+  return count;
+}
+
 export function draftProgress(state, items) {
   const totals = { sets: { total: 0, done: 0, skipped: 0 }, blocks: { total: 0, done: 0, skipped: 0 }, todo: 0 };
   items.forEach((item, index) => {

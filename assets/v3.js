@@ -600,6 +600,12 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const before=progress.state;
   const item=items[before.item];
   ui.errors={};
+  if(action==="jump"){
+   const [index,set]=value.split(":").map(Number);
+   progress.update("item",index);progress.update("set",set);
+   ui.summary=false;ui.reordering=false;ui.open.clear();
+   return paintStrength(items[index].sets?"set-"+set:"strength-current","center");
+  }
   if(action==="summary"){
    ui.summary=!ui.summary;
    return paintStrength(ui.summary?"strength-summary":"strength-current");

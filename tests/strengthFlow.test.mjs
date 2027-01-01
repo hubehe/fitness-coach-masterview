@@ -74,3 +74,13 @@ test('Drugi przykład z dokumentacji i odczyt dystansu jednej strony', () => {
   assert.equal(itemsOf(examples[1].replace('20 s', '1 min'))[2].sets[0].work.value, 60);
   assert.equal(itemsOf(examples[1].replace('25–30 m', '20 m'))[3].sets[0].work.value, 20);
 });
+
+import { workingCount } from '../assets/v3-strength.js';
+test('Licznik oddziela pominięcia i dodatkową pracę od wykonanych serii planu', () => {
+  const plan = itemsOf('[APH PLAN V1]\n[ĆWICZENIE]\nA\nSerie: 3 × 5');
+  let state = { ...draft, item: 0, set: 0 };
+  for (const [index, op] of ['confirm','empty','skip'].entries()) state = updateStrength(state, plan, 'row', { index, op });
+  state = updateStrength(state, plan, 'add');
+  state = updateStrength(state, plan, 'row', { index: 3, op: 'empty' });
+  assert.deepEqual(workingCount(state, plan), { planned: 3, done: 2, skipped: 1, extra: 1, missing: 2, pending: 0 });
+});
