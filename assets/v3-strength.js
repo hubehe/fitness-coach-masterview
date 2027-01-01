@@ -178,9 +178,10 @@ export function workBounds({ amount, unit }) {
   return amount === 'max' ? null : bounds(low, high, unit === 'min' ? 60 : 1);
 }
 
-export const shortLabel = set => `${set.type === 'warmup' ? 'Rozgrzewkowa ' : 'S'}${set.number}${set.type === 'working' ? ' (robocza)' : ''}`;
+export const shortLabel = set => set.extra ? `Dodatkowa ${set.number}` : `${set.type === 'warmup' ? 'Rozgrzewkowa ' : 'S'}${set.number}${set.type === 'working' ? ' (robocza)' : ''}`;
 
 export function setLabel({ type, number: setNumber }) {
+  if (type === 'extra') return `Seria dodatkowa ${setNumber}`;
   return `${type === 'warmup' ? 'Seria rozgrzewkowa' : type === 'working' ? 'Seria robocza' : 'Seria'} ${setNumber}`;
 }
 
@@ -252,7 +253,7 @@ export const positions = item => item.type === 'sets' ? item.sets.length : 1;
 const keyOf = (item, set) => `${item}:${set}`;
 export const setRecord = (state, item, set) => state.sets[keyOf(item, set)] ?? {};
 const statusOf = (state, item, set) => setRecord(state, item, set).status ?? 'todo';
-const initialDraft = () => ({ item: 0, set: 0, order: null, sets: {}, note: '', previous: [], save: null });
+const initialDraft = () => ({ item: 0, set: 0, order: null, sets: {}, extras: {}, removed: null, note: '', previous: [], save: null });
 const validPosition = (items, item, set = 0) => Number.isInteger(item) && item >= 0 && item < items.length &&
   Number.isInteger(set) && set >= 0 && set < positions(items[item]);
 
@@ -298,7 +299,7 @@ export function boundSave(save) {
 }
 
 export function rowInput(set, record) {
-  const proposal = record.actual ? {} : fieldValues({ actual: exactPlan(set).actual });
+  const proposal = record.actual || set.extra ? {} : fieldValues({ actual: exactPlan(set).actual });
   return { ...proposal, ...fieldValues(record) };
 }
 
@@ -329,12 +330,52 @@ export function rowStatus(record) {
   return record.input ? 'Wpisano, nie zatwierdzono' : 'Do wykonania';
 }
 
+// Dodatkowe wiersze zawsze po planie. Kolejność ćwiczeń nie zmienia kluczy szkicu.
+export function draftItems(items, state) {
+  return items.map((item, index) => {
+    if (!item.sets) return item;
+    const planned = item.sets.filter(set => !set.extra);
+    const model = planned.findLast(set => set.type !== 'warmup');
+    const count = state.extras?.[index];
+    if (!model || !Number.isInteger(count) || count < 1 || count > maxSets) return { ...item, sets: planned };
+    const extra = Array.from({ length: count }, (_, i) => ({
+      ...model, type: 'extra', extra: true, number: i + 1, rpe: null, rest: null,
+    }));
+    return { ...item, sets: [...planned, ...extra] };
+  });
+}
+
+function resizeDraft(state, item, sets, op, index) {
+  const offset = sets.filter(set => !set.extra).length;
+  const records = sets.slice(offset).map((_, i) => setRecord(state, item, offset + i));
+  let removed = state.removed;
+  if (op === 'remove' && sets[index]?.extra) {
+    removed = { item, index, record: records.splice(index - offset, 1)[0] };
+  } else if (op === 'restore' && removed?.item === item && records.length < maxSets) {
+    index = removed.index;
+    records.splice(index - offset, 0, removed.record);
+    removed = null;
+  } else if (op === 'add' && records.length < maxSets && sets.some(set => set.type !== 'warmup')) {
+    index = sets.length;
+    records.push({});
+  } else return state;
+  const updated = { ...state.sets };
+  if (op === 'remove') delete updated[keyOf(item, sets.length - 1)];
+  records.forEach((record, i) => { updated[keyOf(item, offset + i)] = record; });
+  return { ...state, sets: updated, extras: { ...state.extras, [item]: records.length },
+    set: Math.min(index, offset + records.length - 1), removed };
+}
+
 export function updateStrength(state, items, action, value) {
   // Zapisany trening nie jest już szkicem do edycji. Serie wysłane bez odpowiedzi muszą zostać takie same do ponowienia.
   if (state.save?.done && !['reset', 'forget'].includes(action)) return state;
   if (state.save?.pending === 'sets' && !['saving', 'item', 'set', 'note', 'forget'].includes(action)) return state;
   if (action === 'saving') return { ...state, save: restoreSave(value) };
+  items = draftItems(items, state);
   const { item, set } = state;
+  if (['add', 'remove', 'restore'].includes(action) && items[item].sets) {
+    return resizeDraft(state, item, items[item].sets, action, value);
+  }
   const plan = items[item].type === 'sets' ? items[item].sets[set] : null;
   const record = setRecord(state, item, set);
   const status = record.status ?? 'todo';
@@ -432,6 +473,14 @@ function restoreSave(value) {
 
 function restoreDraft(saved, items) {
   const state = initialDraft();
+  items.forEach((item, i) => {
+    const count = saved?.extras?.[i];
+    if (item.sets && Number.isInteger(count) && count > 0 && count <= maxSets) state.extras[i] = count;
+  });
+  items = draftItems(items, state);
+  const removed = saved?.removed;
+  if (removed && isRecord(removed.record) && Number.isInteger(removed.index) && items[removed.item]?.sets &&
+      removed.index >= items[removed.item].sets.filter(set => !set.extra).length && removed.index <= positions(items[removed.item])) state.removed = removed;
   if (validPosition(items, saved?.item, saved?.set)) Object.assign(state, { item: saved.item, set: saved.set });
   if (Array.isArray(saved?.order) && saved.order.length === items.length &&
       items.every((_, index) => saved.order.includes(index))) state.order = [...saved.order];
@@ -481,6 +530,7 @@ export function pendingInput(set, record) {
 }
 
 export function strengthSummary(state, items) {
+  items = draftItems(items, state);
   return itemOrder(state, items).map(index => {
     const item = items[index];
     const rows = Array.from({ length: positions(item) }, (_, i) => {
@@ -494,7 +544,7 @@ export function strengthSummary(state, items) {
         short: set ? shortLabel(set) : 'Całość',
         result: !set && status === 'done' ? 'wykonano (opis bez rozpisanych serii)'
           : !detail ? result : detail === 'bez podanych parametrów' ? `wykonano, ${detail}` : detail,
-        plan: set ? plannedText(set) + (set.rpe ? `, docelowe RPE ${set.rpe}` : '') : '',
+        plan: set && !set.extra ? plannedText(set) + (set.rpe ? `, docelowe RPE ${set.rpe}` : '') : '',
         unsaved: set && status !== 'skipped' ? pendingInput(set, record) : '',
       };
     });
@@ -524,7 +574,7 @@ export function strengthReport(plan, items, state) {
   return lines.join('\n');
 }
 
-const hasResults = state => Boolean(state.note.trim() ||
+const hasResults = state => Boolean(state.removed || Object.values(state.extras ?? {}).some(Boolean) || state.note.trim() ||
   Object.values(state.sets).some(record => record.status || Object.values(record.input ?? {}).some(filled)));
 
 export const savedReports = record => ({ previous: texts([...texts(record?.previous), record?.report]) });
@@ -534,7 +584,7 @@ export const createStrengthDrafts = getStorage => createUnitStore({
   initial: initialDraft,
   restore: restoreDraft,
   update: updateStrength,
-  started: record => Boolean(record?.item || record?.set || record?.order || record?.report || record?.previous?.length || record?.save),
+  started: record => Boolean(record?.removed || Object.values(record?.extras ?? {}).some(Boolean) || record?.item || record?.set || record?.order || record?.report || record?.previous?.length || record?.save),
   // Gotowy tekst pozwala odzyskać wykonanie także po zmianie instrukcji.
   derive: (plan, items, state) => ({ report: hasResults(state) ? strengthReport(plan, items, state) : null }),
   // Po zmianie planu nieznany wynik poprzedniej próby nadal ma ten sam numer, cel i serie.

@@ -43,3 +43,17 @@ test('Kopiowanie dzisiejszego wykonania pomija RPE, zakres nie podpowiada końc�
   assert.equal(row(own, 'copy', 2).sets['1:2'].input.load, '65');
   assert.equal(rowResult(items[2].sets[0], {}).valid, false);
 });
+
+import { saveOverview } from '../assets/v3-strength-save.js';
+test('Dodatkowa seria wraca po cofnięciu, edycja blokuje zapis starego wyniku', () => {
+  const original = row(draft, 'confirm', 1);
+  const changed = row(original, 'input', 1, 'load', '61');
+  assert.equal(saveOverview(changed, items).problems.length, 1);
+  const added = updateStrength(original, items, 'add');
+  const filled = row(row(added, 'input', 3, 'work', '4'), 'input', 3, 'load', '65');
+  const completed = row(filled, 'confirm', 3);
+  const removed = updateStrength(completed, items, 'remove', 3);
+  assert.equal(saveOverview(removed, items).sets.length, 1);
+  const restored = updateStrength(removed, items, 'restore');
+  assert.deepEqual(saveOverview(restored, items).sets.map(s => s.load_kg), [60, 65]);
+});
