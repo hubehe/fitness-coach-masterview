@@ -297,6 +297,24 @@ export function boundSave(save) {
   return save.pending || made ? { target: save.target, session: save.session, made } : null;
 }
 
+export function rowInput(set, record) {
+  const proposal = record.actual ? {} : fieldValues({ actual: exactPlan(set).actual });
+  return { ...proposal, ...fieldValues(record) };
+}
+
+export function rowResult(set, record) {
+  const result = readInput(set, rowInput(set, record));
+  if (result.actual.work == null && !result.errors.work) result.errors.work = 'Wpisz wykonanie.';
+  if (set.load?.unit && result.actual.load == null && !result.errors.load) result.errors.load = 'Wpisz ciężar.';
+  return { ...result, valid: !Object.keys(result.errors).length };
+}
+
+export function rowStatus(record) {
+  if (record.status === 'skipped') return 'Pominięto';
+  if (record.status === 'done') return record.input ? 'Zmieniono po zatwierdzeniu' : 'Wykonano';
+  return record.input ? 'Wpisano, nie zatwierdzono' : 'Do wykonania';
+}
+
 export function updateStrength(state, items, action, value) {
   // Zapisany trening nie jest już szkicem do edycji. Serie wysłane bez odpowiedzi muszą zostać takie same do ponowienia.
   if (state.save?.done && !['reset', 'forget'].includes(action)) return state;
@@ -309,6 +327,22 @@ export function updateStrength(state, items, action, value) {
   const put = (next, entries = [[keyOf(item, set), next]]) => ({ ...state, sets: { ...state.sets, ...Object.fromEntries(entries) } });
   const advance = next => status === 'todo' ? { ...next, ...nextPosition(next, items, item, set) } : next;
 
+  if (action === 'row' && validPosition(items, item, value.index) && plan) {
+    const index = value.index, selected = items[item].sets[index];
+    const current = setRecord(state, item, index);
+    const write = (entry, focus = index) => ({ ...put(null, [[keyOf(item, index), entry]]), set: focus });
+    if (value.op === 'undo') return write({ input: fieldValues(current) });
+    if (current.status === 'skipped') return state;
+    if (value.op === 'input') return write({ ...current, input: { ...rowInput(selected, current), [value.field]: value.value } });
+    if (current.status === 'done' && !current.input) return state;
+    const next = items[item].sets.findIndex((_, i) => i > index && statusOf(state, item, i) === 'todo');
+    const focus = next < 0 ? index : next;
+    if (value.op === 'skip') return write({ ...current, status: 'skipped' }, focus);
+    if (value.op === 'empty') return write({ status: 'done', actual: {} }, focus);
+    const result = rowResult(selected, current);
+    if (value.op === 'confirm' && result.valid) return write({ status: 'done', actual: result.actual }, focus);
+    return state;
+  }
   if (action === 'item' && validPosition(items, value)) {
     const total = positions(items[value]);
     const first = Array.from({ length: total }, (_, i) => i).find(i => statusOf(state, value, i) === 'todo') ?? 0;

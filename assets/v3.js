@@ -7,7 +7,7 @@ import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStat
 import {buildSchedule,scheduleDay,suggestMatches,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
-import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthCheck,strengthItems,strengthReport} from './v3-strength.js';
+import {boundSave,createStrengthDrafts,draftProgress,rowResult,rowStatus,savedReports,setRecord,strengthCheck,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
 import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof,summaryLimit,unsortedRuns} from './v3-main-part.js';
@@ -19,7 +19,7 @@ import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
 import {exerciseHistory} from './v3-history.js';
 import {comparePlan,missingRecords,planSetsView} from './v3-plan-sets.js';
-import {historyView,reportCopy,setActions,strengthView} from './v3-strength-view.js';
+import {historyView,reportCopy,strengthView} from './v3-strength-view.js';
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
 import {byMonth,customPeriod,groups as journalGroups,isFiltered,journalDefaults,journalRange,journalResult,periods as journalPeriods,portion,statusOptions} from './v3-journal.js';
 import {fragmentScope,lapName,lapRole,measured,newestFirst,recordedScopes,reportedLabel,startTime,wholeRecord} from './v3-running.js';
@@ -607,13 +607,18 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    if(document.activeElement===document.body)$(`strength-move-${moved}-${-step}`)?.focus();
    return;
   }
-  if((action==="confirm"||action==="save")&&item.type==="sets"){
-   const {errors}=readInput(item.sets[before.set],fieldValues(setRecord(before,before.item,before.set)));
-   const invalid=Object.keys(errors)[0];
-   if(invalid){
-    ui.errors=errors;
-    return paintStrength("strength-"+invalid,"nearest");
+  if(action.startsWith("row-")){
+   const index=Number(value),op=action.slice(4);
+   progress.update("set",index);
+   if(op==="confirm"){
+    const result=rowResult(item.sets[index],setRecord(before,before.item,index));
+    if(!result.valid){
+     ui.errors=result.errors;
+     return paintStrength(`set-${index}-${Object.keys(result.errors)[0]}`,"nearest");
+    }
    }
+   progress.update("row",{index,op});
+   return paintStrength("set-"+progress.state.set,"nearest");
   }
   progress.update(action,value==null?undefined:Number(value));
   const after=progress.state;
@@ -644,10 +649,17 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    $("view").querySelector(".strength-copy textarea").value=strengthReport(workout.plan,items,progress.state);
    return;
   }
-  progress.update("input",{field:field.dataset.strengthField,value:field.type==="checkbox"?field.checked:field.value});
-  const {item,set,...draft}=progress.state;
-  $("strength-actions").innerHTML=setActions(items[item].sets[set],setRecord(draft,item,set));
+  const row=field.closest(".set-row"),index=Number(row.dataset.index);
+  progress.update("row",{op:"input",index,field:field.dataset.strengthField,value:field.value});
+  const record=setRecord(progress.state,progress.state.item,index);
+  row.querySelector("[data-row-status]").textContent=rowStatus(record);
+  const confirm=row.querySelector('[data-action="strength-row-confirm"]');
+  confirm.disabled=false;confirm.textContent="OK";confirm.classList.add("primary");
  }
+ $("view").addEventListener("focusout",event=>{
+  const field=event.target;
+  if(field.dataset.strengthField)field.value=field.value.replace(".",",");
+ });
  function workoutAction(action,value){
   if(!workout?.progress)return;
   if(action==="reset"&&!window.confirm("Wyzerować postęp etapów tej jednostki?"))return;
