@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parsePrescription } from '../assets/v3-prescription.js';
-import { strengthItems } from '../assets/v3-strength.js';
+import { strengthCheck, strengthItems } from '../assets/v3-strength.js';
 
 const examples = readFileSync(new URL('../docs/training-plan-format.md', import.meta.url), 'utf8')
   .split('### Kontrola przed zapisem')[1].split('```text').slice(1).map(block => block.split('```')[0].trim());
@@ -14,4 +14,12 @@ test('Przykład z instrukcji dla planisty ma 4 serie robocze i rozgrzewkę bez w
   const sets = exercises.flatMap(item => item.sets);
   assert.equal(sets.filter(set => set.type !== 'warmup').length, 4);
   assert.deepEqual(sets.filter(set => set.type === 'warmup').map(set => set.rpe), [null]);
+});
+
+test('Kontrola oddziela opisy od serii, zachowuje sąsiednie ćwiczenia i pomija biegi', () => {
+  const parsed = parsePrescription(examples[0] + '\n' + '[CZĘŚĆ GŁÓWNA]\nOpis\n'.repeat(4) +
+    '[ĆWICZENIE]\nA\nSeria 2: 5\n[ĆWICZENIE]\nB\nSerie: 2 × 4\nRPE: 5\nRPE: 6\n[ĆWICZENIE]\nC\nSerie: dwa');
+  const check = strengthCheck(entry, parsed);
+  assert.deepEqual([check.exercises, check.working, check.warnings.length], [2, 4, 7]);
+  assert.equal(strengthCheck({ ...entry, plan: { kind: 'easy' } }, parsed), null);
 });

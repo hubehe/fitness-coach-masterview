@@ -489,3 +489,13 @@ export const createStrengthDrafts = getStorage => createUnitStore({
   revise: record => ({ ...savedReports(record), save: record?.save && !record.save.done
     ? { ...record.save, ...(record.save.pending === 'sets' && { earlier: true }) } : null }),
 }, getStorage);
+
+export function strengthCheck(entry, parsed) {
+  if (entry.status !== 'pending' || !strengthKinds.has(entry.plan.kind)) return null;
+  const items = strengthItems(entry, parsed);
+  const exercises = items.filter(item => item.sets);
+  const warnings = items.filter(item => item.type === 'block' && (item.exercise || item.title === 'Część główna'))
+    .map(item => ({ title: item.title, preview: item.text.slice(0, 100),
+      reason: item.exercise ? 'Sprawdź numerację, powtórzone pola i zapis miary.' : 'Opis bez struktury ćwiczenia.' }));
+  return { exercises: exercises.length, working: exercises.flatMap(item => item.sets).filter(set => set.type !== 'warmup').length, warnings };
+}

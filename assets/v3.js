@@ -7,7 +7,7 @@ import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStat
 import {buildSchedule,scheduleDay,suggestMatches,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
-import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
+import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthCheck,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
 import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof,summaryLimit,unsortedRuns} from './v3-main-part.js';
@@ -287,17 +287,28 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return parsePlanTarget(href.slice(1))?.slot!=null&&(workoutStages(entry,parsed).length||strengthItems(entry,parsed).length)?
    href.replace("#planner/","#workout/"):"";
  }
+ function checkView(check,parsed){
+  if(!check)return "";
+  const {exercises,working,warnings}=check;
+  const label=exercises ? 'Ćwiczenia: '+exercises+' · Serie robocze: '+working : 'Tylko opis · brak serii do wpisania';
+  const issues=warnings.map(({title,preview,reason},i)=>`<li>${i+1}. ${esc(title)} · ${esc(preview)} — ${reason}</li>`).join("");
+  return `<details class="workout-notes plan-check"><summary>${label}${issues?' · Opisy do sprawdzenia: '+warnings.length:''}</summary>
+   ${parsed.sections.filter(s=>s.kind==="exercise").map(s=>`<p>${esc(s.text.split("\n")[0])}</p>`).join("")}
+   ${issues?`<ul>${issues}</ul>`:""}</details>`+
+   ((!working||issues)&&parsed.original.trim()?reportCopy("Przepisz ten plan do APH PLAN V1 z osobnymi sekcjami [ĆWICZENIE]. Zachowaj zalecenia i sprawdź liczbę serii.\n"+parsed.original,"plan","Skopiuj do poprawy w czacie 01",false):"");
+ }
  function todayActions(entry,parsed){
   const workoutLink=workoutHref(entry,parsed);
+  const check=strengthCheck(entry,parsed);
   const links=unitActions(entry,Boolean(workoutLink)).map(({kind,label,primary})=>{
    if(kind==="report")return reportLink(entry,`workout-link ${primary?"primary":"plain"}`);
    const workout=kind==="workout";
    return `<a class="workout-link ${primary?"primary":"plain"}" href="${esc(workout?workoutLink:planHref(entry.plan,schedule.entries))}"${
-    workout?` data-draft="${schedule.entries.indexOf(entry)}"`:""}>${workout?"Rozpocznij trening":label}</a>`;
+    workout&&(!check||check.working)?` data-draft="${schedule.entries.indexOf(entry)}"`:""}>${workout?(check&&!check.working?"Otwórz opis":"Rozpocznij trening"):label}</a>`;
   });
   const report=settledReport(entry);
   if(report)links.push(report);
-  return links.length?`<div class="today-actions">${links.join("")}</div>`:"";
+  return checkView(check,parsed)+(links.length?`<div class="today-actions">${links.join("")}</div>`:"");
  }
  function todayPriority(text){
   if(!text)return "";
@@ -419,7 +430,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function planDetail(entry){
   const {plan,status,session}=entry,parsed=parsePrescription(plan.instructions),candidate=suggestions.get(entry);
   const facts=planFacts(plan,parsed),workoutLink=workoutHref(entry,parsed),upcoming=plan.plan_date>=day();
-  const start=workoutLink?`<a class="workout-link ${candidate?"plain":"primary"}" href="${esc(workoutLink)}" data-draft="${schedule.entries.indexOf(entry)}">Rozpocznij trening</a>`:"";
+  const check=strengthCheck(entry,parsed);
+  const start=checkView(check,parsed)+(workoutLink?`<a class="workout-link ${candidate?"plain":"primary"}" href="${esc(workoutLink)}" ${check&&!check.working?'':`data-draft="${schedule.entries.indexOf(entry)}"`}>${check&&!check.working?"Otwórz opis":"Rozpocznij trening"}</a>`:"");
   const record=session?`<p>${reportLink(entry,"workout-link plain")}</p>`:"";
   const original=(title,open=false,own=facts)=>`<details class="unit-plan" data-view-key="${esc(`unit-plan-${plan.plan_date}-${plan.slot}`)}"${open?" open":""}><summary>${title}</summary>${factsView(own)}${planInstructions(entry,parsed)}</details>`;
   const body={
@@ -615,7 +627,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const area=container.querySelector("textarea");
   try{
    await navigator.clipboard.writeText(area.value);
-   toast("Skopiowano. Wklej tekst w czacie 02.");
+   toast(container.querySelector("button").dataset.value==="plan"?"Skopiowano. Wklej tekst w czacie 01.":"Skopiowano. Wklej tekst w czacie 02.");
   }catch{
    area.hidden=false;area.focus();area.select();
    toast("Przeglądarka zablokowała kopiowanie. Skopiuj zaznaczony tekst.");
