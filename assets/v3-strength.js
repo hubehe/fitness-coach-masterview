@@ -16,7 +16,7 @@ const bodyweightPattern = /^(?:masa własna|masą własną|mas[aą] własnego ci
 const loadPattern = new RegExp(
   `^(\\d+\\s*×\\s*|\\d+\\s+\\p{L}+\\s+po\\s+|(?:masa własna\\s*)?\\+\\s*|(?:pomoc|odciążenie)\\s+)?${range}\\s*(kg|lbs?)(\\s+na\\s+${words}|\\s+łącznie)?$`, 'iu');
 const workPattern = new RegExp(
-  `^(?:${range}|max)(?:\\s*(s|sek\\.?|sekund\\p{L}*|min|minut\\p{L}*)|\\s*(?:powt\\.?|powtórze\\p{L}*))?(\\s+na\\s+${words}|\\s*/\\s*${words})?$`, 'iu');
+  `^(?:${range}|max)(?:\\s*(s|sek\\.?|sekund\\p{L}*|m|min|minut\\p{L}*)|\\s*(?:powt\\.?|powtórze\\p{L}*))?(\\s+na\\s+${words}|\\s*/\\s*${words})?$`, 'iu');
 const labels = new Map([
   ['ciężar', 'load'], ['obciążenie', 'load'],
   ['docelowe rpe', 'rpe'], ['rpe docelowe', 'rpe'], ['rpe', 'rpe'],
@@ -44,13 +44,13 @@ function parseWork(text) {
   const match = workPattern.exec(text);
   if (!match) return null;
   const [, low, high, unit, side = ''] = match;
-  const kind = unit ? 'time' : 'reps';
+  const kind = unit?.toLowerCase() === 'm' ? 'distance' : unit ? 'time' : 'reps';
   const values = [low, high].filter(Boolean).map(toNumber);
   if (values.some(value => value <= 0 || (kind === 'reps' && !Number.isInteger(value)))) return null;
   const amount = low === undefined ? 'max' : high === undefined ? low : `${low}–${high}`;
   const minutes = /^min/iu.test(unit ?? '');
   return {
-    kind, side, amount, unit: unit ? (minutes ? 'min' : 's') : '',
+    kind, side, amount, unit: kind === 'distance' ? 'm' : unit ? (minutes ? 'min' : 's') : '',
     // Czas wykonania zapisujemy w sekundach.
     value: values.length === 1 ? values[0] * (minutes ? 60 : 1) : null,
   };
@@ -160,7 +160,7 @@ export function strengthItems(entry, prescription) {
 
 function workText({ kind, side }, amount, unit, withLoad) {
   const suffix = side.trim().startsWith('/') ? side.trim() : side.trim() && ` ${side.trim()}`;
-  return `${amount}${kind === 'time' ? ` ${unit}` : withLoad ? '' : ' powt.'}${suffix}`;
+  return `${amount}${kind === 'distance' ? ' m' : kind === 'time' ? ` ${unit}` : withLoad ? '' : ' powt.'}${suffix}`;
 }
 
 export function plannedText({ load, work }) {
@@ -195,11 +195,11 @@ export function actualLoadText(load, { load: value, bodyweight }) {
 }
 
 export function actualText(set, actual) {
-  const load = actualLoadText(set.load, actual);
+  const load = actualLoadText(set.load, actual) || (set.load?.kind === 'text' && actual.work != null ? set.load.text : '');
   const work = actual.work == null ? '' : workText(set.work, decimal(actual.work), 's', Boolean(load));
   if (!load && !work && actual.rpe == null) return 'bez podanych parametrów';
   const parts = load && work ? [`${load} × ${work}`] : [load || work].filter(Boolean);
-  if (!work) parts.push(`${set.work.kind === 'time' ? 'czas' : 'powtórzenia'}: nie podano`);
+  if (!work) parts.push(`${set.work.kind === 'distance' ? 'dystans' : set.work.kind === 'time' ? 'czas' : 'powtórzenia'}: nie podano`);
   if (!load && set.load) parts.push('ciężar: nie podano');
   parts.push(actual.rpe == null ? 'RPE: nie podano' : `RPE ${decimal(actual.rpe)}`);
   return parts.join(', ');
@@ -230,7 +230,9 @@ export function readInput(set, input) {
   const errors = {};
   const rules = {
     load: [value => value <= 9999, 'Wpisz ciężar jako liczbę, np. 72,5.', 2],
-    work: set.work.kind === 'time'
+    work: set.work.kind === 'distance'
+      ? [value => value > 0 && value <= 300000, 'Wpisz dodatni dystans w metrach.', 2]
+      : set.work.kind === 'time'
       ? [value => value <= 9999, 'Wpisz czas w sekundach, np. 20.', 2]
       : [value => value <= 999 && Number.isInteger(value), 'Wpisz całkowitą liczbę powtórzeń.', 2],
     rpe: [value => value <= 10, 'Wpisz RPE od 0 do 10, np. 6,5.', 1],
@@ -523,7 +525,7 @@ export function pendingInput(set, record) {
     filled(record.input[key]) !== filled(values[key]) || (filled(record.input[key]) && record.input[key] !== values[key]));
   if (!changed) return '';
   const { actual, errors } = readInput(set, record.input);
-  const names = { load: 'ciężar', work: set.work.kind === 'time' ? 'czas' : 'powtórzenia', rpe: 'RPE' };
+  const names = { load: 'ciężar', work: set.work.kind === 'distance' ? 'dystans' : set.work.kind === 'time' ? 'czas' : 'powtórzenia', rpe: 'RPE' };
   const invalid = Object.keys(errors).map(key => `${names[key]}: nieczytelny wpis „${record.input[key].trim()}”`);
   const readable = Object.keys(actual).length ? [actualText(set, actual)] : [];
   return [...readable, ...invalid].join('; ') || 'usunięto wartości';

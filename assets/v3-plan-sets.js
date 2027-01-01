@@ -23,6 +23,9 @@ function mismatch(plans, records, moved) {
   }
   for (const set of sets) {
     const { load, work } = plan.sets[num(set.set_number) - 1];
+    if (work.kind === 'distance' || has(set, 'distance_m')) {
+      if (work.kind !== 'distance' || has(set, 'duration_seconds') || has(set, 'repetitions')) return 'Plan i zapis używają innych miar pracy.';
+    }
     const own = work.kind === 'time' ? 'duration_seconds' : 'repetitions', other = work.kind === 'time' ? 'repetitions' : 'duration_seconds';
     if (!has(set, own) && has(set, other)) return 'Plan i zapis używają innej miary: powtórzeń i czasu.';
     if (work.side) return 'Plan liczy pracę na stronę, a zapis nie mówi, jak ją policzono.';

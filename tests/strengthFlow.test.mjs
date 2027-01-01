@@ -57,3 +57,20 @@ test('Dodatkowa seria wraca po cofnięciu, edycja blokuje zapis starego wyniku',
   const restored = updateStrength(removed, items, 'restore');
   assert.deepEqual(saveOverview(restored, items).sets.map(s => s.load_kg), [60, 65]);
 });
+
+import { setColumns } from '../assets/v3-sets.js';
+test('Drugi przykład z dokumentacji i odczyt dystansu jednej strony', () => {
+  const other = itemsOf(examples[1]);
+  assert.deepEqual(other.map(item => item.sets.length), [2, 2, 2, 2]);
+  assert.equal(other[1].sets[0].load.value, 12);
+  assert.equal(other[2].sets[0].work.kind, 'time');
+  const state = { ...draft, item: 3, set: 0 };
+  const typed = updateStrength(state, other, 'row', { op: 'input', index: 0, field: 'work', value: '27' });
+  const result = updateStrength(typed, other, 'row', { op: 'confirm', index: 0 });
+  const [set] = saveOverview(result, other).sets;
+  assert.equal(set.distance_m, 27);
+  assert.equal(set.repetitions, undefined);
+  assert.equal(setColumns([set]).find(c => c.label === 'Dystans').value(set), '27 m/str.');
+  assert.equal(itemsOf(examples[1].replace('20 s', '1 min'))[2].sets[0].work.value, 60);
+  assert.equal(itemsOf(examples[1].replace('25–30 m', '20 m'))[3].sets[0].work.value, 20);
+});

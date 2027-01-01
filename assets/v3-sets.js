@@ -7,6 +7,7 @@ const formats = {
   load_kg: value => `${exact(value)} kg`,
   repetitions: exact,
   duration_seconds: formatSegmentDuration,
+  distance_m: value => `${exact(value)} m`,
   rpe: exact,
 };
 const text = (set, key) => num(set[key]) === null ? null : formats[key](num(set[key]));
@@ -15,13 +16,18 @@ const recorded = (sets, key) => sets.some(set => num(set[key]) !== null);
 
 // Jedna kolejność w całej aplikacji. Kolumna czasu lub powtórzeń znika tylko wtedy, gdy żadna seria jej nie ma.
 export function setColumns(sets) {
-  const timed = recorded(sets, 'duration_seconds');
+  const timed = recorded(sets, 'duration_seconds'), distance = recorded(sets, 'distance_m');
+  const unitText = (set, key) => {
+    const value = text(set, key);
+    return value && /(?:m|s) na stronę/i.test(set.reported_notes ?? '') ? value + '/str.' : value;
+  };
   return [
     ['Seria', set => num(set.set_number) === null ? null : exact(num(set.set_number))],
     // Podpis przenosi się do nowego wiersza w całości.
     ['Ciężar', set => [text(set, 'load_kg'), basisLabel(set).replace(' ', '\u00a0')].filter(Boolean).join(' ') || null],
-    ...(!timed || recorded(sets, 'repetitions') ? [['Powt.', set => text(set, 'repetitions')]] : []),
-    ...(timed ? [['Czas', set => text(set, 'duration_seconds')]] : []),
+    ...(!timed && !distance || recorded(sets, 'repetitions') ? [['Powt.', set => text(set, 'repetitions')]] : []),
+    ...(timed ? [['Czas', set => unitText(set, 'duration_seconds')]] : []),
+    ...(distance ? [['Dystans', set => unitText(set, 'distance_m')]] : []),
     ['RPE serii', set => text(set, 'rpe')],
   ].map(([label, value]) => ({ label, value }));
 }
@@ -53,7 +59,7 @@ export function resultSummary(group) {
       single(spread(equal, 'RPE serii', 'rpe')) ?? missingRpe,
     ].filter(Boolean);
   }
-  const work = [spread(sets, 'Ciężar', 'load_kg'), spread(sets, 'Powtórzenia', 'repetitions'), spread(sets, 'Czas serii', 'duration_seconds')].filter(Boolean);
+  const work = [spread(sets, 'Ciężar', 'load_kg'), spread(sets, 'Powtórzenia', 'repetitions'), spread(sets, 'Czas serii', 'duration_seconds'), spread(sets, 'Dystans', 'distance_m')].filter(Boolean);
   return [
     ...(work.length ? work : [{ label: 'Zapisano', value: formatCount(sets.length, 'set'), foot: 'Bez podanych wyników' }]),
     spread(sets, 'RPE serii', 'rpe') ?? missingRpe,
