@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parsePrescription } from '../assets/v3-prescription.js';
+import { strengthItems } from '../assets/v3-strength.js';
+
+const examples = readFileSync(new URL('../docs/training-plan-format.md', import.meta.url), 'utf8')
+  .split('### Kontrola przed zapisem')[1].split('```text').slice(1).map(block => block.split('```')[0].trim());
+const entry = { plan: { kind: 'lower' }, status: 'pending' };
+const itemsOf = text => strengthItems(entry, parsePrescription(text));
+test('Przykład z instrukcji dla planisty ma 4 serie robocze i rozgrzewkę bez wspólnego RPE', () => {
+  const exercises = itemsOf(examples[0]).filter(item => item.sets);
+  assert.deepEqual(exercises.map(item => item.title), ['Back squat', 'Romanian deadlift']);
+  const sets = exercises.flatMap(item => item.sets);
+  assert.equal(sets.filter(set => set.type !== 'warmup').length, 4);
+  assert.deepEqual(sets.filter(set => set.type === 'warmup').map(set => set.rpe), [null]);
+});

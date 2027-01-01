@@ -252,3 +252,41 @@ Zaznacz początek i koniec odcinka.
 [CZĘŚĆ GŁÓWNA]
 15 min spokojnego spaceru.
 ```
+
+### Kontrola przed zapisem planu siłowego
+
+Dla lower, upper, strength i power zapisz każde ćwiczenie robocze osobno pod dokładną nazwą wariantu z historii. Wspólną rozgrzewkę i schłodzenie pozostaw opisami. Serie wprowadzające numeruj osobno. Warunki zmiany ciężaru i alternatywy umieść na końcu ćwiczenia w Dostosowaniu. Zachowaj kolejność trenera. Przed zapisem sprawdź wynik parsera, nazwy, liczbę ćwiczeń oraz serii roboczych i wprowadzających. Zgłoś każdy blok tylko opisowy. Bez możliwości uruchomienia parsera oznacz wynik jako kontrolę ręczną wymagającą sprawdzenia w APH.
+
+Próba parsera obejmuje dwa ćwiczenia, cztery serie robocze i jedną wprowadzającą.
+
+```text
+[APH PLAN V1]
+
+[CEL]
+Utrzymanie siły nóg.
+
+[PRIORYTET]
+Pełny zakres ruchu.
+
+[ROZGRZEWKA]
+Lekka mobilizacja.
+
+[ĆWICZENIE]
+Back squat
+Seria rozgrzewkowa 1: 40 kg × 5
+Seria robocza 1: 60 kg × 4
+Seria robocza 2: 62,5 kg × 4
+Docelowe RPE: 7
+Przerwa: 3 min
+Technika: Utrzymaj stabilny tułów.
+
+[ĆWICZENIE]
+Romanian deadlift
+Serie: 2 × 6
+Ciężar: 45–50 kg
+Docelowe RPE: 6–7
+Przerwa: 2 min
+
+[SCHŁODZENIE]
+Spokojny marsz.
+```
