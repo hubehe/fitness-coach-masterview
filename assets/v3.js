@@ -561,6 +561,13 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    ${stored?`<p><a class="workout-link primary" href="#session/${encodeURIComponent(stored)}">Pokaż zapisany trening</a></p>`:`<p class="small">Szkic istnieje tylko w tej karcie przeglądarki. ${unsure?"Zapis na koncie był rozpoczęty, ale serwer go nie potwierdził. Sprawdź Dziennik, zanim zapiszesz te serie inną drogą.":"Możesz go skopiować do czatu 02."}</p>`}
    ${previous.map(text=>`<div class="block">${prescriptionText(text)}${reportCopy(text,"saved","Skopiuj szkic")}</div>`).join("")}</section>`;
  }
+ function recentStrength(item){
+  const latest=exerciseHistory(item.title,rows,workout.plan.plan_date)?.sessions[0];
+  const block=latest?.blocks.find(b=>b.name===item.title);
+  if(!block)return "";
+  const results=block.sets.map(s=>[s.load_kg!=null&&fmt(s.load_kg,2)+" kg",s.repetitions!=null&&"× "+s.repetitions,s.rpe!=null&&"@"+fmt(s.rpe,1),s.reported_notes].filter(Boolean).join(" ")).filter(Boolean);
+  return results.length?`<p class="small">Ostatnio · ${esc(renderDate(latest.date))} · ${esc(results.join(" · "))}</p>`:"";
+ }
  const strengthHistory=({title})=>historyView(exerciseHistory(title,rows,workout.plan.plan_date),historyIncomplete(data),workout.ui.open,value=>esc(renderDate(value)));
  function refreshHistory(){
   const place=$("strength-history");
@@ -569,7 +576,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function paintStrength(focusId,behavior="start"){
   const {ui,progress}=workout;
   $("view").innerHTML=strengthView(workout,progress,ui,{
-   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,saving:savingEnabled(),demo:inDemo(),
+   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,recent:recentStrength,saving:savingEnabled(),demo:inDemo(),
   });
   const target=$(focusId);
   target?.focus({preventScroll:true});
@@ -653,6 +660,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   progress.update("row",{op:"input",index,field:field.dataset.strengthField,value:field.value});
   const record=setRecord(progress.state,progress.state.item,index);
   row.querySelector("[data-row-status]").textContent=rowStatus(record);
+  row.querySelector('[data-action="strength-row-copy"]')?.remove();
   const confirm=row.querySelector('[data-action="strength-row-confirm"]');
   confirm.disabled=false;confirm.textContent="OK";confirm.classList.add("primary");
  }

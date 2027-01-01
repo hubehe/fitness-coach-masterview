@@ -35,3 +35,11 @@ test('RPE w edytowanym wierszu zachowuje plan, błędy są lokalne, ponowienie j
   assert.equal(rowResult(items[1].sets[2], invalid.sets['1:2']).valid, false);
   assert.equal(row(invalid, 'confirm', 2).sets['1:1'].actual.load, 60);
 });
+
+test('Kopiowanie dzisiejszego wykonania pomija RPE, zakres nie podpowiada końców, wpis zostaje', () => {
+  const first = row(row(draft, 'input', 1, 'rpe', '7'), 'confirm', 1);
+  assert.deepEqual(row(first, 'copy', 2).sets['1:2'], { input: { load: '60', work: '4' } });
+  const own = row(first, 'input', 2, 'load', '65');
+  assert.equal(row(own, 'copy', 2).sets['1:2'].input.load, '65');
+  assert.equal(rowResult(items[2].sets[0], {}).valid, false);
+});

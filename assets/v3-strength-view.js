@@ -3,7 +3,7 @@ import { describe } from './v3-manual.js';
 import { setColumns } from './v3-sets.js';
 import { sentSets } from './v3-strength-save.js';
 import {
-  actualText, decimal, draftProgress, rowInput, rowStatus, itemOrder, itemProgress,
+  actualText, decimal, draftProgress, previousSet, rowInput, rowStatus, itemOrder, itemProgress,
   plannedText, positions, setLabel, setRecord, strengthReport, strengthSummary,
 } from './v3-strength.js';
 
@@ -30,6 +30,9 @@ function setPanel(item, state, errors) {
     const weight = set.load?.kind === 'assist' ? 'Pomoc' : ['bodyweight','added'].includes(set.load?.kind) ? '+' : '';
     const measure = set.work.kind === 'time' ? 's' : 'Powt.';
     const action = (op, label, options = {}) => button('row-' + op, label, { value: index, ...options });
+    const previous = previousSet(state, item, index);
+    const copy = previous && !record.input && !record.status
+      ? action('copy', `Użyj poprzedniej serii · dziś S${previous.index + 1}`) : '';
     const target = [plannedText(set), set.rpe && 'RPE ' + set.rpe, set.rest && 'przerwa ' + set.rest].filter(Boolean).join(' · ');
     return `<div class="set-row" data-index="${index}" id="${id}" tabindex="-1">
       <div class="small">Plan · ${esc(target)}</div>
@@ -44,7 +47,7 @@ function setPanel(item, state, errors) {
       <div class="set-tools"><span class="small" data-row-status>${rowStatus(record)}</span>
        ${skipped || done ? action('undo', 'Cofnij') : action('skip', 'Pomiń')}</div>
       ${done && !Object.keys(record.actual).length ? '<p>Wykonano bez wyniku</p>' : ''}
-      ${!skipped && !done ? details('options-'+index, 'Opcje serii', action('empty', 'Wykonano bez wyniku'), new Set()) : ''}
+      ${!skipped && !done ? details('options-'+index, 'Opcje serii', copy + action('empty', 'Wykonano bez wyniku'), new Set()) : ''}
     </div>`;
   }).join('');
 }
@@ -184,8 +187,10 @@ export function strengthView({ plan, items, sections, back }, { state, persisted
   const next = itemOrder(state, items).find(index => index !== state.item && items[index].sets && itemProgress(state, items, index).todo);
   const exercise = `<section class="block workout-current" aria-labelledby="strength-current">
    <div><p class="eyebrow">Pozycja ${place} z ${items.length}</p><h2 id="strength-current" tabindex="-1">${esc(item.title)} ${item.sets ? `<small>${count.done}/${count.total}</small>` : ''}</h2></div>
+   ${item.sets && helpers.recent ? helpers.recent(item) : ''}
+   ${history ? details('exercise-history', 'Ostatnio · historia ćwiczenia', `<div id="strength-history" class="strength-history">${history}</div>`, open) : ''}
    ${item.type === 'sets' ? setPanel(item, state, errors) : blockPanel(item, state, helpers)}
-   ${history ? details('exercise-history', 'Historia ćwiczenia', `<div id="strength-history" class="strength-history">${history}</div>`, open) : ''}
+
    ${!todo && next != null ? button('item', `Następne: ${esc(items[next].title)}`, { value: next }) : ''}
    ${extras}
    ${positions(item) > 1 && todo ? button('skip-item', 'Pomiń pozostałe serie ćwiczenia') : ''}

@@ -309,6 +309,20 @@ export function rowResult(set, record) {
   return { ...result, valid: !Object.keys(result.errors).length };
 }
 
+export function previousSet(state, item, index) {
+  const set = item.sets[index];
+  const signature = ({ work, load, type }) => [work.kind, work.side.trim(), load?.kind, load?.prefix, load?.suffix, load?.unit, type === 'warmup'];
+  if (set.load?.kind === 'text') return null;
+  for (let i = index - 1; i >= 0; i--) {
+    const record = setRecord(state, state.item, i);
+    if (record.status !== 'done' || record.input || record.actual.work == null) continue;
+    if (JSON.stringify(signature(item.sets[i])) !== JSON.stringify(signature(set))) return null;
+    const { rpe, ...values } = fieldValues(record);
+    return { index: i, values };
+  }
+  return null;
+}
+
 export function rowStatus(record) {
   if (record.status === 'skipped') return 'Pominięto';
   if (record.status === 'done') return record.input ? 'Zmieniono po zatwierdzeniu' : 'Wykonano';
@@ -333,6 +347,10 @@ export function updateStrength(state, items, action, value) {
     const write = (entry, focus = index) => ({ ...put(null, [[keyOf(item, index), entry]]), set: focus });
     if (value.op === 'undo') return write({ input: fieldValues(current) });
     if (current.status === 'skipped') return state;
+    if (value.op === 'copy' && !current.input && !current.status) {
+      const previous = previousSet(state, items[item], index);
+      return previous ? write({ input: previous.values }) : state;
+    }
     if (value.op === 'input') return write({ ...current, input: { ...rowInput(selected, current), [value.field]: value.value } });
     if (current.status === 'done' && !current.input) return state;
     const next = items[item].sets.findIndex((_, i) => i > index && statusOf(state, item, i) === 'todo');
