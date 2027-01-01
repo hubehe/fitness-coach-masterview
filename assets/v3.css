@@ -905,3 +905,10 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .run-reasons li strong{color:var(--text)}
 /* Podpis niepełnego pomiaru ma być widoczny obok wartości, której dotyczy. */
 .run-table small.warn,.run-pair small.warn,.reps-table small.warn{display:block;color:var(--warning)}
+
+.exercise-order,.exercise-order li:not(.strength-reorder),.strength-side{grid-template-columns:minmax(0,1fr);min-width:0}
+.exercise-order>li>button[data-action=strength-item]{display:grid;gap:3px;width:100%;text-align:left;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.exercise-order .workout-current{border-color:var(--accent)}
+.exercise-order h2 small{font-size:15px;color:var(--muted)}
+.plan-check{overflow-wrap:anywhere}
+.plan-check summary{min-height:44px}

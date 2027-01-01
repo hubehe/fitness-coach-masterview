@@ -544,8 +544,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    if(!isCurrent()||!progress)return;
    current.progress=progress;
    if(items.length){
-    const {sets,previous}=progress.state;
-    return paintStrength(Object.keys(sets).length&&!previous.length?"strength-current":"strength-title");
+    const {previous}=progress.state;
+    const first=items.findIndex(item=>item.sets);
+    if(first>0&&!Object.keys(progress.state.sets).length&&!progress.state.order&&!progress.state.item)progress.update("item",first);
+    return paintStrength(previous.length?"strength-title":"strength-current");
    }
    paintWorkout("workout-title");
   });
@@ -586,6 +588,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(action==="reset"&&!window.confirm("Usunąć szkic tej jednostki razem z wynikami i notatką?"))return;
   if(action==="forget"&&!window.confirm("Usunąć poprzedni szkic?"))return;
   if(action==="store")return openSave();
+  if(action==="item")ui.reordering=false;
   const before=progress.state;
   const item=items[before.item];
   ui.errors={};
