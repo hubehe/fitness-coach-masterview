@@ -93,3 +93,18 @@ test('Rozgrzewka, inna strona i dodatkowa seria nie dają werdyktu', () => {
   }
   assert.equal(compareExercise([group(62.5), group(60)]).delta, 2.5);
 });
+
+import { itemProgress, strengthSummary } from '../assets/v3-strength.js';
+test('Korekta przed potwierdzeniem nie liczy poprzednich liczb jako wyniku', () => {
+  const dirty = row(row(draft, 'confirm', 1), 'input', 1, 'load', '55');
+  assert.equal(itemProgress(dirty,items,1).done,0);
+  assert.equal(strengthSummary(dirty,items)[1].rows[1].status,'todo');
+  assert.equal(saveOverview(updateStrength(dirty,items,'skip-item'),items).problems.length,1);
+});
+test('Stary opis daje ostrzeżenie, przywrócona propozycja nie jest własnym wpisem', () => {
+  const check = strengthCheck(entry,parsePrescription('Opis treningu'));
+  assert.equal(check.warnings.length,1);
+  assert.equal(check.working,0);
+  const state=row(row(draft,'skip',1),'undo',1);
+  assert.deepEqual(state.sets['1:1'],{});
+});

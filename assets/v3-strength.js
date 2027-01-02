@@ -254,7 +254,10 @@ export function readInput(set, input) {
 export const positions = item => item.type === 'sets' ? item.sets.length : 1;
 const keyOf = (item, set) => `${item}:${set}`;
 export const setRecord = (state, item, set) => state.sets[keyOf(item, set)] ?? {};
-const statusOf = (state, item, set) => setRecord(state, item, set).status ?? 'todo';
+const statusOf = (state, item, set) => {
+  const record = setRecord(state, item, set);
+  return record.status === 'done' && record.input ? 'todo' : record.status ?? 'todo';
+};
 const initialDraft = () => ({ item: 0, set: 0, order: null, sets: {}, extras: {}, removed: null, note: '', previous: [], save: null });
 const validPosition = (items, item, set = 0) => Number.isInteger(item) && item >= 0 && item < items.length &&
   Number.isInteger(set) && set >= 0 && set < positions(items[item]);
@@ -265,6 +268,11 @@ export function itemProgress(state, items, item) {
   const total = positions(items[item]);
   const count = status => Array.from({ length: total }, (_, set) => statusOf(state, item, set)).filter(s => s === status).length;
   return { total, done: count('done'), skipped: count('skipped'), todo: count('todo') };
+}
+
+export function workingLabel(work) {
+  return `${work.done} z ${work.planned} serii roboczych · pominięte: ${work.skipped} · dodatkowe: ${work.extra}` +
+    (work.missing ? ` · bez wyniku: ${work.missing}` : '') + (work.pending ? ` · do decyzji: ${work.pending}` : '');
 }
 
 export function workingCount(state, items) {
@@ -404,7 +412,7 @@ export function updateStrength(state, items, action, value) {
     const index = value.index, selected = items[item].sets[index];
     const current = setRecord(state, item, index);
     const write = (entry, focus = index) => ({ ...put(null, [[keyOf(item, index), entry]]), set: focus });
-    if (value.op === 'undo') return write({ input: fieldValues(current) });
+    if (value.op === 'undo') return write(current.status === 'skipped' && !current.input ? {} : { input: fieldValues(current) });
     if (current.status === 'skipped') return state;
     if (value.op === 'copy' && !current.input && !current.status) {
       const previous = previousSet(state, items[item], index);
@@ -450,7 +458,7 @@ export function updateStrength(state, items, action, value) {
   if (action === 'skip-item' || action === 'restore-item') {
     const [from, to] = action === 'skip-item' ? ['todo', 'skipped'] : ['skipped', undefined];
     const entries = Array.from({ length: positions(items[item]) }, (_, i) => i)
-      .filter(i => statusOf(state, item, i) === from)
+      .filter(i => (setRecord(state, item, i).status ?? 'todo') === from)
       .map(i => [keyOf(item, i), { ...setRecord(state, item, i), status: to }]);
     const next = put(null, entries);
     return { ...next, ...(action === 'skip-item'
@@ -553,12 +561,12 @@ export function strengthSummary(state, items) {
     const item = items[index];
     const rows = Array.from({ length: positions(item) }, (_, i) => {
       const record = setRecord(state, index, i);
-      const status = record.status ?? 'todo';
+      const status = statusOf(state, index, i);
       const set = item.type === 'sets' ? item.sets[i] : null;
       const result = { done: 'wykonano', skipped: 'pominięto', todo: 'brak potwierdzenia' }[status];
-      const detail = status === 'done' && set ? actualText(set, record.actual) : '';
+      const detail = record.status === 'done' && set ? actualText(set, record.actual) : '';
       return {
-        status, label: set ? setLabel(set) : 'Całość',
+        status, changed: record.status === 'done' && Boolean(record.input), label: set ? setLabel(set) : 'Całość',
         short: set ? shortLabel(set) : 'Całość',
         result: !set && status === 'done' ? 'wykonano (opis bez rozpisanych serii)'
           : !detail ? result : detail === 'bez podanych parametrów' ? `wykonano, ${detail}` : detail,
@@ -584,7 +592,7 @@ export function strengthReport(plan, items, state) {
   for (const { title, rows } of strengthSummary(state, items)) {
     lines.push('', title);
     for (const row of rows) {
-      lines.push(`${row.short} — ${row.result}${row.plan ? ` (plan: ${row.plan})` : ''}`);
+      lines.push(`${row.short} — ${row.changed ? 'przed niezatwierdzoną zmianą: ' : ''}${row.result}${row.plan ? ` (plan: ${row.plan})` : ''}`);
       if (row.unsaved) lines.push(`   Wpisane, niezatwierdzone: ${row.unsaved}`);
     }
   }
@@ -617,5 +625,8 @@ export function strengthCheck(entry, parsed) {
   const warnings = items.filter(item => item.type === 'block' && (item.exercise || item.title === 'Część główna'))
     .map(item => ({ title: item.title, preview: item.text.slice(0, 100),
       reason: item.exercise ? 'Sprawdź numerację, powtórzone pola i zapis miary.' : 'Opis bez struktury ćwiczenia.' }));
+  if (!items.length && parsed.original.trim()) warnings.push({
+    title: 'Instrukcja', preview: parsed.original.slice(0, 100), reason: 'Brak rozpisanych ćwiczeń.',
+  });
   return { exercises: exercises.length, working: exercises.flatMap(item => item.sets).filter(set => set.type !== 'warmup').length, warnings };
 }

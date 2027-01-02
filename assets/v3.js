@@ -7,7 +7,7 @@ import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStat
 import {buildSchedule,scheduleDay,suggestMatches,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
-import {boundSave,createStrengthDrafts,draftItems,draftProgress,rowResult,rowStatus,savedReports,setRecord,strengthCheck,strengthItems,strengthReport} from './v3-strength.js';
+import {boundSave,createStrengthDrafts,draftItems,draftProgress,itemProgress,workingCount,workingLabel,rowResult,rowStatus,savedReports,setRecord,strengthCheck,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
 import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof,summaryLimit,unsortedRuns} from './v3-main-part.js';
@@ -304,7 +304,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    if(kind==="report")return reportLink(entry,`workout-link ${primary?"primary":"plain"}`);
    const workout=kind==="workout";
    return `<a class="workout-link ${primary?"primary":"plain"}" href="${esc(workout?workoutLink:planHref(entry.plan,schedule.entries))}"${
-    workout&&(!check||check.working)?` data-draft="${schedule.entries.indexOf(entry)}"`:""}>${workout?(check&&!check.working?"Otwórz opis":"Rozpocznij trening"):label}</a>`;
+    workout&&(!check||check.working)?` data-draft="${schedule.entries.indexOf(entry)}"`:""}>${workout?(check&&!check.working?"Otwórz opis":"Rozpocznij trening"):check&&!check.working&&!workoutLink?"Otwórz opis":label}</a>`;
   });
   const report=settledReport(entry);
   if(report)links.push(report);
@@ -577,7 +577,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const {ui,progress}=workout;
   workout.items=draftItems(workout.items,progress.state);
   $("view").innerHTML=strengthView(workout,progress,ui,{
-   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,savedRow:progress.state.save?.done?reportOf(progress.state.save.target):null,recent:recentStrength,saving:savingEnabled(),demo:inDemo(),
+   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,planStatus:statusLabels[schedule.entries.find(e=>e.plan===workout.plan)?.status],savedRow:progress.state.save?.done?reportOf(progress.state.save.target):null,recent:recentStrength,saving:savingEnabled(),demo:inDemo(),
   });
   const target=$(focusId);
   target?.focus({preventScroll:true});
@@ -589,8 +589,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(!workout?.items||!workout.progress)return;
   const {progress,ui,items}=workout;
   // Po odhaczeniu w tym samym miejscu pojawia się przycisk kolejnej serii.
-  if(["confirm","save","skip"].includes(action)){
-   if(event.timeStamp-strengthTap<400)return;
+  if(["confirm","save","skip","row-confirm","row-skip"].includes(action)){
+   if((!action.startsWith("row-")||event.detail>1)&&event.timeStamp-strengthTap<400)return;
    strengthTap=event.timeStamp;
   }
   if(action==="reset"&&!window.confirm("Usunąć szkic tej jednostki razem z wynikami i notatką?"))return;
@@ -664,18 +664,40 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    toast("Przeglądarka zablokowała kopiowanie. Skopiuj zaznaczony tekst.");
   }
  }
+ // Po otwarciu klawiatury zmienia się widoczna część strony.
+ function keepSetVisible(){
+  const grid=document.activeElement?.closest(".set-grid");
+  if(!grid)return;
+  const rect=grid.getBoundingClientRect(),viewport=window.visualViewport;
+  const top=viewport?.offsetTop??0,bottom=top+(viewport?.height??innerHeight);
+  if(rect.bottom>bottom-16||rect.top<top+8)window.scrollBy({top:(rect.top+rect.bottom-top-bottom)/2,behavior:"instant"});
+ }
+ window.visualViewport?.addEventListener("resize",keepSetVisible);
+ $("view").addEventListener("focusin",event=>{
+  if(event.target.dataset.strengthField)requestAnimationFrame(keepSetVisible);
+ });
  function strengthInput(field){
   if(!workout?.items||!workout.progress)return;
   const {progress,items}=workout;
   if(field.id==="strength-note"){
    progress.update("note",field.value);
-   $("view").querySelector(".strength-copy textarea").value=strengthReport(workout.plan,items,progress.state);
+   $("view").querySelector(".strength-copy textarea").value=(inDemo()?"Symulacja demo. ":"")+strengthReport(workout.plan,items,progress.state);
    return;
   }
   const row=field.closest(".set-row"),index=Number(row.dataset.index);
   progress.update("row",{op:"input",index,field:field.dataset.strengthField,value:field.value});
   const record=setRecord(progress.state,progress.state.item,index);
   row.querySelector("[data-row-status]").textContent=rowStatus(record);
+  if(record.status==="done"){
+   const count=workingCount(progress.state,items);
+   if(count.planned){
+    $("strength-progress").value=count.done;
+    $("strength-progress").labels[0].textContent=workingLabel(count);
+   }
+   const current=itemProgress(progress.state,items,progress.state.item);
+   $("strength-current").querySelector("small").textContent=`${current.done}/${current.total}`;
+   $("strength-finished")?.remove();
+  }
   row.querySelector('[data-action="strength-row-copy"]')?.remove();
   const confirm=row.querySelector('[data-action="strength-row-confirm"]');
   confirm.disabled=false;confirm.textContent="OK";confirm.classList.add("primary");
