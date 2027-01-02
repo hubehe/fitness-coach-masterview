@@ -66,6 +66,7 @@ const contradictory = ({ segments, corrections }) => [...segments, corrections].
 
 export const partReasons = {
   ...fitReasons,
+  scopesError: ['błąd odczytu zakresów', 'Nie udało się sprawdzić potwierdzenia i ewentualnych korekt. Nie używamy pomiaru zegarka w ich miejsce.'],
   ambiguous: ['do raportu może pasować kilka okrążeń', 'Czas i dystans z raportu pasują do więcej niż jednego okrążenia albo nie da się tego wykluczyć. Nie wiadomo, które było częścią główną.'],
   unconfirmed: ['część główna bez potwierdzenia', 'Okrążenie wybrano automatycznie, a dane nie potwierdzają, że to część główna.'],
   treadmillReport: ['raport z bieżni bez potwierdzonego zakresu', 'Raport podaje własny czas i dystans z bieżni, ale dane nie mówią, której części treningu dotyczą.'],
@@ -183,6 +184,10 @@ function summaryLap({ lap, timeInRange }) {
 // status: confirmed – wchodzi do trendu; candidate – liczby widać w treningu, ale nie w trendzie; none – brak części głównej.
 export function mainPart(row, meta = {}) {
   const environment = environmentOf(row), { summary } = row, lap = summary?.lap;
+  if (meta.capabilities?.main_parts === 0 || meta.main_parts === null ||
+      meta.capabilities?.main_parts === 1 && !Array.isArray(meta.main_parts)) return excluded('scopesError', environment);
+  if (row.main && (!Array.isArray(row.main.segments) || !row.main.segments.some(s => s?.role === 'work') ||
+      row.main.segments.some(s => !['work','rest'].includes(s?.role)))) return excluded('scopesError', environment);
   if (row.main) return scopedPart(row, environment);
   if (!lap) return excluded(missingReason(row, meta), environment);
   const confirmed = soleMatch(summary, row.a), several = !confirmed && (summary.quality === 'reported_segment' || summary.matches > 1), single = summary.lapCount === 1;

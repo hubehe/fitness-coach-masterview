@@ -37,6 +37,9 @@ export function classifiedCount(meta, count) {
 }
 
 function readExtensions(meta) {
+  if (meta.main_parts != null && !isCollection(meta.main_parts)) {
+    meta = { ...meta, main_parts: null, capabilities: { ...meta.capabilities, main_parts: 0 } };
+  }
   const valid = {
     metadata: isCollection(meta.metadata),
     fit: isCollection(meta.fit),

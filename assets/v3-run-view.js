@@ -64,6 +64,18 @@ const orders = {
   recovery: ['Czas', 'Średnie HR', 'RPE sesji', 'Tempo', 'Dystans'],
   easy: ['Tempo', 'Średnie HR', 'Czas', 'RPE sesji', 'Dystans'],
   tempo: ['Tempo', 'Średnie HR', 'Odcinki', 'Czas pracy', 'Dystans', 'RPE sesji'], intervals: ['Tempo', 'Średnie HR', 'Odcinki', 'Czas pracy', 'Dystans', 'RPE sesji'] };
+export function runHeadline(part, rpe, view) {
+  if (part.status !== 'confirmed') return '';
+  const { pace, distance, hr } = part.values;
+  const treadmill = part.environment === 'treadmill' && pace.value !== null &&
+    ['raport', 'dystans z raportu'].includes(pace.source);
+  const source = treadmill ? ['Tempo z raportu bieżni', hr.origin === 'measured' && 'HR z FIT',
+    distance.origin === 'estimated' && 'Dystans szacowany'].filter(Boolean).join(' · ') : '';
+  const metrics = summaryMetrics(part, rpe, view).map(([name,value,unit]) =>
+    `<div><small>${name}</small><strong>${name === 'Średnie HR' && !fullHr(hr) ? '—' : esc([value, unit].filter(Boolean).join(' '))}</strong></div>`);
+  return `<div class="readout run-readout">${metrics.join('')}</div>${source ? `<p>${source}</p>` : ''}`;
+}
+
 export function summaryMetrics(part, rpe, view) {
   const all = [...partMetrics(part), ['RPE sesji', rpeText(rpe), num(rpe) === null ? '' : '/ 10'], ['Czas pracy', formatDuration(part.values.seconds.value), ''], ['Odcinki', String(part.structure?.works ?? 1), '']];
   return orders[view]?.map(name => all.find(([label]) => label === name)) ?? all;

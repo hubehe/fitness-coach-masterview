@@ -12,7 +12,7 @@ import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.
 import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof,summaryLimit,unsortedRuns} from './v3-main-part.js';
 import {shapeGroups} from './v3-run-structure.js';
-import {coverageText,environmentLegend,firstToLast,gapNotes,segmentCharts,historyTable,partMetrics,segmentsTable,summaryMetrics,trendCharts,trendPoints,watchNote} from './v3-run-view.js';
+import {coverageText,environmentLegend,firstToLast,gapNotes,segmentCharts,historyTable,partMetrics,segmentsTable,runHeadline,trendCharts,trendPoints,watchNote} from './v3-run-view.js';
 import {hrCurve,phasesTable,repetitionsTable,repetitionView} from './v3-run-intervals.js';
 import {halvesView as partHalvesView,partActivity} from './v3-run-fit.js';
 import {earliest} from './v3-archive.js';
@@ -787,14 +787,24 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return fitInfo.value;
  }
  // Pierwszy blok widoku: ostatni trening wybranego rodzaju i tylko jego część główna.
+ function pendingRun(part,run,failed){
+  const check=part.status==="candidate"||["ambiguous","noScope","treadmillReport"].includes(part.reason);
+  return `<div class="note"><strong>${check?"Zakres do potwierdzenia":"Brak części głównej do analizy"}</strong>
+   <p>${esc(partReasons[part.reason][1])} Poza trendem postępów.</p>
+   ${failed&&state.phase!=="refreshing"?retryButton:""}
+   ${check&&run.fit&&page!=="session"?link(run,"Sprawdź okrążenia"):""}</div>
+   ${part.values?`<details><summary>Propozycja · ${esc(part.name)} · bez potwierdzenia</summary>${metrics(partMetrics(part))}${watchNote(part)}${gapNotes(part)}${segmentsPanel(part,run)}</details>`:""}`;
+ }
  function latestRunCard({run,part,analyzed},view){
   if(!run)return classificationNotice()+empty(classificationPartial()?`Brak ${runsMany(view)} w dostępnej klasyfikacji.`:missingText(runsMany(view),since(runDays)));
-  const failed=["fitError","summaryError"].includes(part.reason),status=activityStatusLabel(run);
+  const failed=["scopesError","fitError","summaryError"].includes(part.reason),status=activityStatusLabel(run);
   return (classificationPartial()?`<p class="notice">${classificationMessage} Nowszy trening tego rodzaju może nie być widoczny.</p>`:"")+
    `<p class="run-date"><strong>${weekday(run.date)}, ${esc(renderDate(run.date))}${startTime(run)?", godz.&nbsp;"+esc(startTime(run)):""}</strong><span class="small">${esc([nameOf(run),environments[part.environment],status==="Wykonano"?"":status].filter(Boolean).join(" · "))}</span></p>
-   ${part.values?`<h3>${esc(partTitle(part))}</h3><div class="readout run-readout">${summaryMetrics(part,run.rpe,view).map(([name,value,unit])=>`<div><small>${name}</small><strong>${esc([value,unit].filter(Boolean).join(" "))}</strong></div>`).join("")}</div>${watchNote(part)}${gapNotes(part)}
-   <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>${segmentsPanel(part,run)}${runFit(run,part)}`:
-   `<div class="note"><strong>Brak części głównej do analizy</strong><p>${partReasons[part.reason][1]}</p>${failed&&state.phase!=="refreshing"?retryButton:""}</div>`}
+   ${meta.capabilities?.main_parts==null?'<p class="notice">Brak informacji o wersjach zakresów. Ewentualne korekty nie są dostępne.</p>':""}
+   ${part.status==="confirmed"?`<h3>${esc(partTitle(part))}</h3>${runHeadline(part,run.rpe,view)}${gapNotes(part)}
+   <p class="small">${esc(provenance(part))}</p><p class="chart-caption">${esc(scopeProof(part))}</p>
+   <details><summary>Pomiar zegarka i odcinki</summary>${watchNote(part)}${metrics(partMetrics(part.original ? {values:part.original} : part))}${segmentsPanel(part,run)}${runFit(run,part)}
+   ${link(run,"Zobacz cały zapis")}</details>`:pendingRun(part,run,failed)}
    <p>${link(run,"Zobacz szczegóły treningu →")}</p>
    ${analyzed?`<p>${link(analyzed,"Ostatni trening z potwierdzoną częścią główną · "+date(analyzed.date))}</p>`:""}`;
  }
@@ -1135,8 +1145,9 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
     ["Średnie HR",...bpm(a?.average_hr_bpm),partly("average_hr_bpm")],[rpeSessionLabel,fmt(r.rpe,1),r.rpe===null?"":"/10",r.rpe===null?"Nie podano":"Raport zawodnika"]])+(report?`<p class="small coverage">${esc(report)}</p>`:""),a?'<span class="small">Cała aktywność, nie zawsze sama część główna</span>':""),
    main:()=>{
     const part=mainPart(r,fitMeta());
+    if(part.status==="candidate")return section("Część główna",box(pendingRun(part,r,false)));
     if(!part.values)return section("Część główna",box(`<p class="small">${esc(partReasons[part.reason][1])} Poza trendem postępów.</p>`));
-    return section(partTitle(part),metrics(partMetrics(part))+watchNote(part)+gapNotes(part)+segmentsPanel(part,r)+runFit(r,part)
+    return section(partTitle(part),runHeadline(part,r.rpe,r.kind)+watchNote(part)+gapNotes(part)+segmentsPanel(part,r)+runFit(r,part)
      +`<p class="small detail-source">${esc(provenance(part))}</p>`,
      `<span class="small">${esc(scopeProof(part))}</span>`);
    },
