@@ -35,3 +35,29 @@ test('RPE w edytowanym wierszu zachowuje plan, błędy są lokalne, ponowienie j
   assert.equal(rowResult(items[1].sets[2], invalid.sets['1:2']).valid, false);
   assert.equal(row(invalid, 'confirm', 2).sets['1:1'].actual.load, 60);
 });
+
+test('Kopiowanie dzisiejszego wykonania pomija RPE, zakres nie podpowiada końców, wpis zostaje', () => {
+  const first = row(row(draft, 'input', 1, 'rpe', '7'), 'confirm', 1);
+  assert.deepEqual(row(first, 'copy', 2).sets['1:2'], { input: { load: '60', work: '4' } });
+  const own = row(first, 'input', 2, 'load', '65');
+  assert.equal(row(own, 'copy', 2).sets['1:2'].input.load, '65');
+  assert.equal(rowResult(items[2].sets[0], {}).valid, false);
+});
+
+import { priorTrainingSet } from '../assets/v3-history.js';
+
+test('Poprzedni trening proponuje wyłącznie zgodną miarę i obciążenie, bez RPE i bez nadpisania', () => {
+  const set = items[1].sets[1];
+  const saved = { set_number:1, load_kg:55, repetitions:4, rpe:6.5 };
+  const make = row => ({ sessions:[{ date:'2031-02-01', blocks:[{name:'Back squat',sets:[row]}] }] });
+  const result = priorTrainingSet(make(saved),'Back squat',set);
+  assert.deepEqual(result, { date:'2031-02-01',values:{load:'55',work:'4'} });
+  for (const changed of [{reported_notes:'odciążenie 55 kg'},{reported_notes:'2 hantle po 55 kg'},{reported_notes:'4 powt. na nogę'},{duration_seconds:4},{set_number:2}]) {
+    assert.equal(priorTrainingSet(make({...saved,...changed}),'Back squat',set),null);
+  }
+  assert.equal(priorTrainingSet(make(saved),'Przysiad',set),null);
+  const own = row(draft,'input',1,'load','65');
+  const copy = state => updateStrength(state,items,'row',{op:'history-copy',index:1,values:result.values});
+  assert.equal(copy(own).sets['1:1'].input.load,'65');
+  assert.deepEqual(copy(draft).sets['1:1'],{input:{load:'55',work:'4'}});
+});
