@@ -37,6 +37,9 @@ export function classifiedCount(meta, count) {
 }
 
 function readExtensions(meta) {
+  if (meta.main_parts != null && !isCollection(meta.main_parts)) {
+    meta = { ...meta, main_parts: null, capabilities: { ...meta.capabilities, main_parts: 0 } };
+  }
   const valid = {
     metadata: isCollection(meta.metadata),
     fit: isCollection(meta.fit),
@@ -229,8 +232,9 @@ export function createDashboard({ auth, request, demoData, reset, render, setWor
     }
     state.stale = false;
     const extensions = extra.status === 'fulfilled' ? readExtensions(extra.value) : { meta: {}, partial: true };
-    state.meta = extensions.meta;
     const { metadata, fit } = extensions.meta;
+    state.meta = extensions.meta.capabilities?.run_history === 1 ?
+      { ...extensions.meta, initialRunSessions: new Set((metadata ?? []).map(row => String(row.id))) } : extensions.meta;
     loaded = { data: basic.value, lists: { ...(metadata && { metadata }), ...(fit && { fit }) } };
     archive.resume(true, basic.value.capabilities?.history === 1);
     compose();

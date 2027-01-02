@@ -16,7 +16,7 @@ const bodyweightPattern = /^(?:masa własna|masą własną|mas[aą] własnego ci
 const loadPattern = new RegExp(
   `^(\\d+\\s*×\\s*|\\d+\\s+\\p{L}+\\s+po\\s+|(?:masa własna\\s*)?\\+\\s*|(?:pomoc|odciążenie)\\s+)?${range}\\s*(kg|lbs?)(\\s+na\\s+${words}|\\s+łącznie)?$`, 'iu');
 const workPattern = new RegExp(
-  `^(?:${range}|max)(?:\\s*(s|sek\\.?|sekund\\p{L}*|min|minut\\p{L}*)|\\s*(?:powt\\.?|powtórze\\p{L}*))?(\\s+na\\s+${words}|\\s*/\\s*${words})?$`, 'iu');
+  `^(?:${range}|max)(?:\\s*(s|sek\\.?|sekund\\p{L}*|m|min|minut\\p{L}*)|\\s*(?:powt\\.?|powtórze\\p{L}*))?(\\s+na\\s+${words}|\\s*/\\s*${words})?$`, 'iu');
 const labels = new Map([
   ['ciężar', 'load'], ['obciążenie', 'load'],
   ['docelowe rpe', 'rpe'], ['rpe docelowe', 'rpe'], ['rpe', 'rpe'],
@@ -44,13 +44,13 @@ function parseWork(text) {
   const match = workPattern.exec(text);
   if (!match) return null;
   const [, low, high, unit, side = ''] = match;
-  const kind = unit ? 'time' : 'reps';
+  const kind = unit?.toLowerCase() === 'm' ? 'distance' : unit ? 'time' : 'reps';
   const values = [low, high].filter(Boolean).map(toNumber);
   if (values.some(value => value <= 0 || (kind === 'reps' && !Number.isInteger(value)))) return null;
   const amount = low === undefined ? 'max' : high === undefined ? low : `${low}–${high}`;
   const minutes = /^min/iu.test(unit ?? '');
   return {
-    kind, side, amount, unit: unit ? (minutes ? 'min' : 's') : '',
+    kind, side, amount, unit: kind === 'distance' ? 'm' : unit ? (minutes ? 'min' : 's') : '',
     // Czas wykonania zapisujemy w sekundach.
     value: values.length === 1 ? values[0] * (minutes ? 60 : 1) : null,
   };
@@ -87,7 +87,8 @@ export function parseExercise(text) {
   };
   const isSeries = line => /^seri[ae]\b[^:]*:/iu.test(line);
   const description = { type: 'block', exercise: true, title: unnamedExercise, text };
-  if (isSeries(title) || sharedPattern.test(normalize(title)) || labelOf(title)) return description;
+  const problem = reason => ({ ...description, reason });
+  if (!title || isSeries(title) || sharedPattern.test(normalize(title)) || labelOf(title)) return problem('Brak nazwy ćwiczenia.');
   description.title = title;
   description.text = lines.slice(first + 1).join('\n').trim();
 
@@ -104,36 +105,39 @@ export function parseExercise(text) {
     if (target !== 'notes' && !prose[label?.key]) {
       // Po „Technika:” lub „Dostosowanie:” następuje już tylko opis. Parametr w tym miejscu
       // mógłby oznaczać wariant modyfikacji, więc nie odczytujemy go jako planu.
-      if (label?.value || isSeries(line)) return description;
+      if (label?.value || isSeries(line)) return problem('Zapis serii lub parametru we wskazówkach. Przenieś go przed wskazówki, jeśli dotyczy planu.');
       prose[target].push(line);
     } else if (series) {
       const type = { rozgrzewkowa: 'warmup', robocza: 'working' }[series[1]?.toLowerCase()] ?? null;
       const set = parseSet(series[3], type, Number(series[2]));
       // Numeracja musi być kolejna, osobno dla serii rozgrzewkowych.
-      if (!set || set.number !== sets.filter(item => item.type === type).length + 1) return description;
+      if (!set) return problem('Nieczytelna miara, ciężar lub parametry pojedynczej serii.');
+      if (set.number !== sets.filter(item => item.type === type).length + 1) return problem('Numeracja serii musi zaczynać się od 1 i być kolejna.');
       sets.push(set);
     } else if (sharedMatch) {
       const count = Number(sharedMatch[2]);
       const work = parseWork(sharedMatch[3].trim());
-      if (shared || !work || count < 1 || count > maxSets) return description;
+      if (shared) return problem('Dwa zapisy wspólnej liczby serii.');
+      if (!work || count < 1 || count > maxSets) return problem('Nieobsługiwana miara lub liczba serii.');
       shared = { type: sharedMatch[1] ? 'working' : null, count, work };
     } else if (isSeries(line)) {
-      return description;
+      return problem('Brak numeru lub miary serii albo nieobsługiwany zapis serii.');
     } else if (label && prose[label.key]) {
       target = label.key;
       if (label.value) prose[target].push(label.value);
     } else if (label?.value) {
-      if (common[label.key] !== undefined) return description;
+      if (common[label.key] !== undefined) return problem('Powtórzony parametr ćwiczenia.');
       common[label.key] = label.key === 'load' ? parseLoad(normalize(label.value)) : label.value;
-      if (common[label.key] === null) return description;
+      if (common[label.key] === null) return problem('Nieczytelny ciężar lub jednostka.');
     } else {
       prose.notes.push(line);
     }
   }
   const individual = new Set(sets.filter(set => set.type !== 'warmup').map(set => set.type));
-  if (individual.size > 1 || (individual.size && shared)) return description;
+  if (individual.size > 1 || (individual.size && shared)) return problem('Niejednoznaczny zapis serii roboczych. Użyj jednego sposobu zapisu.');
   for (let i = 1; i <= (shared?.count ?? 0); i++) sets.push({ type: shared.type, number: i, work: shared.work });
-  if (!sets.length || sets.length > maxSets) return description;
+  if (!sets.length) return problem('Brak rozpisanych serii.');
+  if (sets.length > maxSets) return problem('Za dużo serii w jednym ćwiczeniu.');
   return {
     type: 'sets', exercise: true, title, text: description.text,
     // Wspólne parametry nie obejmują serii rozgrzewkowych.
@@ -160,7 +164,7 @@ export function strengthItems(entry, prescription) {
 
 function workText({ kind, side }, amount, unit, withLoad) {
   const suffix = side.trim().startsWith('/') ? side.trim() : side.trim() && ` ${side.trim()}`;
-  return `${amount}${kind === 'time' ? ` ${unit}` : withLoad ? '' : ' powt.'}${suffix}`;
+  return `${amount}${kind === 'distance' ? ' m' : kind === 'time' ? ` ${unit}` : withLoad ? '' : ' powt.'}${suffix}`;
 }
 
 export function plannedText({ load, work }) {
@@ -178,9 +182,10 @@ export function workBounds({ amount, unit }) {
   return amount === 'max' ? null : bounds(low, high, unit === 'min' ? 60 : 1);
 }
 
-export const shortLabel = set => `${set.type === 'warmup' ? 'Rozgrzewkowa ' : 'S'}${set.number}${set.type === 'working' ? ' (robocza)' : ''}`;
+export const shortLabel = set => set.extra ? `Dodatkowa ${set.number}` : `${set.type === 'warmup' ? 'Rozgrzewkowa ' : 'S'}${set.number}${set.type === 'working' ? ' (robocza)' : ''}`;
 
 export function setLabel({ type, number: setNumber }) {
+  if (type === 'extra') return `Seria dodatkowa ${setNumber}`;
   return `${type === 'warmup' ? 'Seria rozgrzewkowa' : type === 'working' ? 'Seria robocza' : 'Seria'} ${setNumber}`;
 }
 
@@ -194,11 +199,11 @@ export function actualLoadText(load, { load: value, bodyweight }) {
 }
 
 export function actualText(set, actual) {
-  const load = actualLoadText(set.load, actual);
+  const load = actualLoadText(set.load, actual) || (set.load?.kind === 'text' && actual.work != null ? set.load.text : '');
   const work = actual.work == null ? '' : workText(set.work, decimal(actual.work), 's', Boolean(load));
   if (!load && !work && actual.rpe == null) return 'bez podanych parametrów';
   const parts = load && work ? [`${load} × ${work}`] : [load || work].filter(Boolean);
-  if (!work) parts.push(`${set.work.kind === 'time' ? 'czas' : 'powtórzenia'}: nie podano`);
+  if (!work) parts.push(`${set.work.kind === 'distance' ? 'dystans' : set.work.kind === 'time' ? 'czas' : 'powtórzenia'}: nie podano`);
   if (!load && set.load) parts.push('ciężar: nie podano');
   parts.push(actual.rpe == null ? 'RPE: nie podano' : `RPE ${decimal(actual.rpe)}`);
   return parts.join(', ');
@@ -229,7 +234,9 @@ export function readInput(set, input) {
   const errors = {};
   const rules = {
     load: [value => value <= 9999, 'Wpisz ciężar jako liczbę, np. 72,5.', 2],
-    work: set.work.kind === 'time'
+    work: set.work.kind === 'distance'
+      ? [value => value > 0 && value <= 300000, 'Wpisz dodatni dystans w metrach.', 2]
+      : set.work.kind === 'time'
       ? [value => value <= 9999, 'Wpisz czas w sekundach, np. 20.', 2]
       : [value => value <= 999 && Number.isInteger(value), 'Wpisz całkowitą liczbę powtórzeń.', 2],
     rpe: [value => value <= 10, 'Wpisz RPE od 0 do 10, np. 6,5.', 1],
@@ -251,8 +258,11 @@ export function readInput(set, input) {
 export const positions = item => item.type === 'sets' ? item.sets.length : 1;
 const keyOf = (item, set) => `${item}:${set}`;
 export const setRecord = (state, item, set) => state.sets[keyOf(item, set)] ?? {};
-const statusOf = (state, item, set) => setRecord(state, item, set).status ?? 'todo';
-const initialDraft = () => ({ item: 0, set: 0, order: null, sets: {}, note: '', previous: [], save: null });
+const statusOf = (state, item, set) => {
+  const record = setRecord(state, item, set);
+  return record.status === 'done' && record.input ? 'todo' : record.status ?? 'todo';
+};
+const initialDraft = () => ({ item: 0, set: 0, order: null, sets: {}, extras: {}, removed: null, note: '', previous: [], save: null });
 const validPosition = (items, item, set = 0) => Number.isInteger(item) && item >= 0 && item < items.length &&
   Number.isInteger(set) && set >= 0 && set < positions(items[item]);
 
@@ -262,6 +272,27 @@ export function itemProgress(state, items, item) {
   const total = positions(items[item]);
   const count = status => Array.from({ length: total }, (_, set) => statusOf(state, item, set)).filter(s => s === status).length;
   return { total, done: count('done'), skipped: count('skipped'), todo: count('todo') };
+}
+
+export function workingLabel(work) {
+  return `${work.done} z ${work.planned} serii roboczych · pominięte: ${work.skipped} · dodatkowe: ${work.extra}` +
+    (work.missing ? ` · bez wyniku: ${work.missing}` : '') + (work.pending ? ` · do decyzji: ${work.pending}` : '');
+}
+
+export function workingCount(state, items) {
+  const count = { planned: 0, done: 0, skipped: 0, extra: 0, missing: 0, pending: 0 };
+  draftItems(items, state).forEach((item, index) => item.sets?.forEach((set, i) => {
+    if (set.type === 'warmup') return;
+    const record = setRecord(state, index, i);
+    if (!set.extra) count.planned++;
+    if (record.status === 'done' && !record.input) {
+      count[set.extra ? 'extra' : 'done']++;
+      if (!Object.keys(record.actual).length) count.missing++;
+    } else if (record.status === 'skipped') {
+      if (!set.extra) count.skipped++;
+    } else count.pending++;
+  }));
+  return count;
 }
 
 export function draftProgress(state, items) {
@@ -297,18 +328,113 @@ export function boundSave(save) {
   return save.pending || made ? { target: save.target, session: save.session, made } : null;
 }
 
+export function rowInput(set, record) {
+  const proposal = record.actual || set.extra ? {} : fieldValues({ actual: exactPlan(set).actual });
+  return { ...proposal, ...fieldValues(record) };
+}
+
+export function rowResult(set, record) {
+  const result = readInput(set, rowInput(set, record));
+  if (result.actual.work == null && !result.errors.work) result.errors.work = 'Wpisz wykonanie.';
+  if (set.load?.unit && result.actual.load == null && !result.errors.load) result.errors.load = 'Wpisz ciężar.';
+  return { ...result, valid: !Object.keys(result.errors).length };
+}
+
+export function previousSet(state, item, index) {
+  const set = item.sets[index];
+  const signature = ({ work, load, type }) => [work.kind, work.side.trim(), load?.kind, load?.prefix, load?.suffix, load?.unit, type === 'warmup'];
+  if (set.load?.kind === 'text') return null;
+  for (let i = index - 1; i >= 0; i--) {
+    const record = setRecord(state, state.item, i);
+    if (record.status !== 'done' || record.input || record.actual.work == null) continue;
+    if (JSON.stringify(signature(item.sets[i])) !== JSON.stringify(signature(set))) return null;
+    const { rpe, ...values } = fieldValues(record);
+    return { index: i, values };
+  }
+  return null;
+}
+
+export function rowStatus(record) {
+  if (record.status === 'skipped') return 'Pominięto';
+  if (record.status === 'done') return record.input ? 'Zmieniono po zatwierdzeniu' : 'Wykonano';
+  return record.input ? 'Wpisano, nie zatwierdzono' : 'Do wykonania';
+}
+
+// Dodatkowe wiersze zawsze po planie. Kolejność ćwiczeń nie zmienia kluczy szkicu.
+export function draftItems(items, state) {
+  return items.map((item, index) => {
+    if (!item.sets) return item;
+    const planned = item.sets.filter(set => !set.extra);
+    const model = planned.findLast(set => set.type !== 'warmup');
+    const count = state.extras?.[index];
+    if (!model || !Number.isInteger(count) || count < 1 || count > maxSets) return { ...item, sets: planned };
+    const extra = Array.from({ length: count }, (_, i) => ({
+      ...model, type: 'extra', extra: true, number: i + 1, rpe: null, rest: null,
+    }));
+    return { ...item, sets: [...planned, ...extra] };
+  });
+}
+
+function resizeDraft(state, item, sets, op, index) {
+  const offset = sets.filter(set => !set.extra).length;
+  const records = sets.slice(offset).map((_, i) => setRecord(state, item, offset + i));
+  let removed = state.removed;
+  if (op === 'remove' && sets[index]?.extra) {
+    removed = { item, index, record: records.splice(index - offset, 1)[0] };
+  } else if (op === 'restore' && removed?.item === item && records.length < maxSets) {
+    index = removed.index;
+    records.splice(index - offset, 0, removed.record);
+    removed = null;
+  } else if (op === 'add' && records.length < maxSets && sets.some(set => set.type !== 'warmup')) {
+    index = sets.length;
+    records.push({});
+  } else return state;
+  const updated = { ...state.sets };
+  if (op === 'remove') delete updated[keyOf(item, sets.length - 1)];
+  records.forEach((record, i) => { updated[keyOf(item, offset + i)] = record; });
+  return { ...state, sets: updated, extras: { ...state.extras, [item]: records.length },
+    set: Math.min(index, offset + records.length - 1), removed };
+}
+
 export function updateStrength(state, items, action, value) {
   // Zapisany trening nie jest już szkicem do edycji. Serie wysłane bez odpowiedzi muszą zostać takie same do ponowienia.
   if (state.save?.done && !['reset', 'forget'].includes(action)) return state;
   if (state.save?.pending === 'sets' && !['saving', 'item', 'set', 'note', 'forget'].includes(action)) return state;
   if (action === 'saving') return { ...state, save: restoreSave(value) };
+  items = draftItems(items, state);
   const { item, set } = state;
+  if (['add', 'remove', 'restore'].includes(action) && items[item].sets) {
+    return resizeDraft(state, item, items[item].sets, action, value);
+  }
   const plan = items[item].type === 'sets' ? items[item].sets[set] : null;
   const record = setRecord(state, item, set);
   const status = record.status ?? 'todo';
   const put = (next, entries = [[keyOf(item, set), next]]) => ({ ...state, sets: { ...state.sets, ...Object.fromEntries(entries) } });
   const advance = next => status === 'todo' ? { ...next, ...nextPosition(next, items, item, set) } : next;
 
+  if (action === 'row' && validPosition(items, item, value.index) && plan) {
+    const index = value.index, selected = items[item].sets[index];
+    const current = setRecord(state, item, index);
+    const write = (entry, focus = index) => ({ ...put(null, [[keyOf(item, index), entry]]), set: focus });
+    if (value.op === 'undo') return write(current.status === 'skipped' && !current.input ? {} : { input: fieldValues(current) });
+    if (current.status === 'skipped') return state;
+    if (value.op === 'copy' && !current.input && !current.status) {
+      const previous = previousSet(state, items[item], index);
+      return previous ? write({ input: previous.values }) : state;
+    }
+    if (value.op === 'history-copy' && !current.input && !current.status && value.values) {
+      return write({ input: value.values });
+    }
+    if (value.op === 'input') return write({ ...current, input: { ...rowInput(selected, current), [value.field]: value.value } });
+    if (current.status === 'done' && !current.input) return state;
+    const next = items[item].sets.findIndex((_, i) => i > index && statusOf(state, item, i) === 'todo');
+    const focus = next < 0 ? index : next;
+    if (value.op === 'skip') return write({ ...current, status: 'skipped' }, focus);
+    if (value.op === 'empty') return write({ status: 'done', actual: {} }, focus);
+    const result = rowResult(selected, current);
+    if (value.op === 'confirm' && result.valid) return write({ status: 'done', actual: result.actual }, focus);
+    return state;
+  }
   if (action === 'item' && validPosition(items, value)) {
     const total = positions(items[value]);
     const first = Array.from({ length: total }, (_, i) => i).find(i => statusOf(state, value, i) === 'todo') ?? 0;
@@ -339,7 +465,7 @@ export function updateStrength(state, items, action, value) {
   if (action === 'skip-item' || action === 'restore-item') {
     const [from, to] = action === 'skip-item' ? ['todo', 'skipped'] : ['skipped', undefined];
     const entries = Array.from({ length: positions(items[item]) }, (_, i) => i)
-      .filter(i => statusOf(state, item, i) === from)
+      .filter(i => (setRecord(state, item, i).status ?? 'todo') === from)
       .map(i => [keyOf(item, i), { ...setRecord(state, item, i), status: to }]);
     const next = put(null, entries);
     return { ...next, ...(action === 'skip-item'
@@ -380,6 +506,14 @@ function restoreSave(value) {
 
 function restoreDraft(saved, items) {
   const state = initialDraft();
+  items.forEach((item, i) => {
+    const count = saved?.extras?.[i];
+    if (item.sets && Number.isInteger(count) && count > 0 && count <= maxSets) state.extras[i] = count;
+  });
+  items = draftItems(items, state);
+  const removed = saved?.removed;
+  if (removed && isRecord(removed.record) && Number.isInteger(removed.index) && items[removed.item]?.sets &&
+      removed.index >= items[removed.item].sets.filter(set => !set.extra).length && removed.index <= positions(items[removed.item])) state.removed = removed;
   if (validPosition(items, saved?.item, saved?.set)) Object.assign(state, { item: saved.item, set: saved.set });
   if (Array.isArray(saved?.order) && saved.order.length === items.length &&
       items.every((_, index) => saved.order.includes(index))) state.order = [...saved.order];
@@ -422,27 +556,28 @@ export function pendingInput(set, record) {
     filled(record.input[key]) !== filled(values[key]) || (filled(record.input[key]) && record.input[key] !== values[key]));
   if (!changed) return '';
   const { actual, errors } = readInput(set, record.input);
-  const names = { load: 'ciężar', work: set.work.kind === 'time' ? 'czas' : 'powtórzenia', rpe: 'RPE' };
+  const names = { load: 'ciężar', work: set.work.kind === 'distance' ? 'dystans' : set.work.kind === 'time' ? 'czas' : 'powtórzenia', rpe: 'RPE' };
   const invalid = Object.keys(errors).map(key => `${names[key]}: nieczytelny wpis „${record.input[key].trim()}”`);
   const readable = Object.keys(actual).length ? [actualText(set, actual)] : [];
   return [...readable, ...invalid].join('; ') || 'usunięto wartości';
 }
 
 export function strengthSummary(state, items) {
+  items = draftItems(items, state);
   return itemOrder(state, items).map(index => {
     const item = items[index];
     const rows = Array.from({ length: positions(item) }, (_, i) => {
       const record = setRecord(state, index, i);
-      const status = record.status ?? 'todo';
+      const status = statusOf(state, index, i);
       const set = item.type === 'sets' ? item.sets[i] : null;
       const result = { done: 'wykonano', skipped: 'pominięto', todo: 'brak potwierdzenia' }[status];
-      const detail = status === 'done' && set ? actualText(set, record.actual) : '';
+      const detail = record.status === 'done' && set ? actualText(set, record.actual) : '';
       return {
-        status, label: set ? setLabel(set) : 'Całość',
+        status, changed: record.status === 'done' && Boolean(record.input), label: set ? setLabel(set) : 'Całość',
         short: set ? shortLabel(set) : 'Całość',
         result: !set && status === 'done' ? 'wykonano (opis bez rozpisanych serii)'
           : !detail ? result : detail === 'bez podanych parametrów' ? `wykonano, ${detail}` : detail,
-        plan: set ? plannedText(set) + (set.rpe ? `, docelowe RPE ${set.rpe}` : '') : '',
+        plan: set && !set.extra ? plannedText(set) + (set.rpe ? `, docelowe RPE ${set.rpe}` : '') : '',
         unsaved: set && status !== 'skipped' ? pendingInput(set, record) : '',
       };
     });
@@ -453,7 +588,7 @@ export function strengthSummary(state, items) {
 export function strengthReport(plan, items, state) {
   const date = plan.plan_date.split('-').reverse().join('.');
   const lines = [
-    state.save?.done ? 'Wykonanie zapisane w APH.'
+    state.save?.done ? 'Wykonanie zapisane w APH. Odczytaj istniejące serie i uzupełnij tylko kontekst raportu. Nie dodawaj ponownie serii.'
       : boundSave(state.save) ? 'Szkic wykonania z APH. Zapis w aplikacji jest rozpoczęty i niepotwierdzony. Sprawdź Dziennik, zanim zapiszesz te serie inną drogą.'
         : 'Szkic wykonania z APH. Zapis lokalny, nie jest raportem w bazie.',
     `Jednostka: ${plan.title || 'Trening siłowy'}`,
@@ -464,7 +599,7 @@ export function strengthReport(plan, items, state) {
   for (const { title, rows } of strengthSummary(state, items)) {
     lines.push('', title);
     for (const row of rows) {
-      lines.push(`${row.short} — ${row.result}${row.plan ? ` (plan: ${row.plan})` : ''}`);
+      lines.push(`${row.short} — ${row.changed ? 'przed niezatwierdzoną zmianą: ' : ''}${row.result}${row.plan ? ` (plan: ${row.plan})` : ''}`);
       if (row.unsaved) lines.push(`   Wpisane, niezatwierdzone: ${row.unsaved}`);
     }
   }
@@ -472,7 +607,7 @@ export function strengthReport(plan, items, state) {
   return lines.join('\n');
 }
 
-const hasResults = state => Boolean(state.note.trim() ||
+const hasResults = state => Boolean(state.removed || Object.values(state.extras ?? {}).some(Boolean) || state.note.trim() ||
   Object.values(state.sets).some(record => record.status || Object.values(record.input ?? {}).some(filled)));
 
 export const savedReports = record => ({ previous: texts([...texts(record?.previous), record?.report]) });
@@ -482,10 +617,23 @@ export const createStrengthDrafts = getStorage => createUnitStore({
   initial: initialDraft,
   restore: restoreDraft,
   update: updateStrength,
-  started: record => Boolean(record?.item || record?.set || record?.order || record?.report || record?.previous?.length || record?.save),
+  started: record => Boolean(record?.removed || Object.values(record?.extras ?? {}).some(Boolean) || record?.item || record?.set || record?.order || record?.report || record?.previous?.length || record?.save),
   // Gotowy tekst pozwala odzyskać wykonanie także po zmianie instrukcji.
   derive: (plan, items, state) => ({ report: hasResults(state) ? strengthReport(plan, items, state) : null }),
   // Po zmianie planu nieznany wynik poprzedniej próby nadal ma ten sam numer, cel i serie.
   revise: record => ({ ...savedReports(record), save: record?.save && !record.save.done
     ? { ...record.save, ...(record.save.pending === 'sets' && { earlier: true }) } : null }),
 }, getStorage);
+
+export function strengthCheck(entry, parsed) {
+  if (entry.status !== 'pending' || !strengthKinds.has(entry.plan.kind)) return null;
+  const items = strengthItems(entry, parsed);
+  const exercises = items.filter(item => item.sets);
+  const warnings = items.filter(item => item.type === 'block' && (item.exercise || item.title === 'Część główna'))
+    .map(item => ({ title: item.title, preview: item.text.slice(0, 100),
+      reason: item.reason ?? 'Opis bez struktury ćwiczenia.' }));
+  if (!items.length && parsed.original.trim()) warnings.push({
+    title: 'Instrukcja', preview: parsed.original.slice(0, 100), reason: 'Brak rozpisanych ćwiczeń.',
+  });
+  return { exercises: exercises.length, working: exercises.flatMap(item => item.sets).filter(set => set.type !== 'warmup').length, warnings };
+}

@@ -101,12 +101,14 @@ test('niejednoznaczny zapis pozostaje pełnym opisem bez serii i liczb', () => {
   for (const rows of [
     ['Kilka serii po 6'], ['Serie: 3 × 6', 'Serie: 2 × 5'], ['Serie: 3 × 6', 'Seria 1: 70 kg × 4'],
     ['Seria 1: 70 kg × 4', 'Seria 3: 75 kg × 4'], ['Seria 1: 70 × 4'], ['Serie: 3 × 6', 'Ciężar: 70'],
-    ['Seria 1: 4 × 70 kg'], ['Serie: 3 × 20 m'], ['Serie: 0 × 5'], ['Serie: 99999 × 5'], ['Serie: 3 × 0'],
+    ['Seria 1: 4 × 70 kg'], ['Serie: 3 × 20 mil'], ['Serie: 0 × 5'], ['Serie: 99999 × 5'], ['Serie: 3 × 0'],
     ['Seria próbna: 70 kg × 4'], ['Serie: 3 × 6', 'Ciężar: 50 kg', 'Ciężar: 60 kg'], ['Serie: 3 × 6, 70 kg'],
     ['Serie: 3 × 6', 'Dostosowanie: Przy zmęczeniu', 'Ciężar: 45 kg'], ['Seria 1: 70 kg × 4; tempo 3010'],
   ]) {
     const item = parseExercise(lines('Ćwiczenie A', ...rows));
-    assert.deepEqual(item, { type: 'block', exercise: true, title: 'Ćwiczenie A', text: rows.join('\n') }, rows.join());
+    const { reason, ...retained } = item;
+    assert.ok(reason, rows.join());
+    assert.deepEqual(retained, { type: 'block', exercise: true, title: 'Ćwiczenie A', text: rows.join('\n') }, rows.join());
   }
   const unnamed = parseExercise(lines('Serie: 3 × 6', 'Ciężar: 50 kg'));
   assert.deepEqual([unnamed.type, unnamed.title, unnamed.text], ['block', 'Ćwiczenie', 'Serie: 3 × 6\nCiężar: 50 kg']);

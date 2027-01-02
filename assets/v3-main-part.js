@@ -1,3 +1,4 @@
+import { scopeNotLoaded } from './v3-run-pages.js';
 import { num } from './v3-model.js';
 import { formatCount, formatDuration } from './v3-format.js';
 import { limits } from './v3-coverage.js';
@@ -66,6 +67,7 @@ const contradictory = ({ segments, corrections }) => [...segments, corrections].
 
 export const partReasons = {
   ...fitReasons,
+  scopesError: ['błąd odczytu zakresów', 'Nie udało się sprawdzić potwierdzenia i ewentualnych korekt. Nie używamy pomiaru zegarka w ich miejsce.'],
   ambiguous: ['do raportu może pasować kilka okrążeń', 'Czas i dystans z raportu pasują do więcej niż jednego okrążenia albo nie da się tego wykluczyć. Nie wiadomo, które było częścią główną.'],
   unconfirmed: ['część główna bez potwierdzenia', 'Okrążenie wybrano automatycznie, a dane nie potwierdzają, że to część główna.'],
   treadmillReport: ['raport z bieżni bez potwierdzonego zakresu', 'Raport podaje własny czas i dystans z bieżni, ale dane nie mówią, której części treningu dotyczą.'],
@@ -160,6 +162,9 @@ function scopedPart({ main }, environment) {
 
 // Podsumowania FIT serwer przygotowuje tylko dla spokojnych biegów, więc inne rodzaje nie mają okrążenia do sprawdzenia.
 function missingReason(row, meta) {
+  if (meta.summaryError && row.kind === 'easy' && !row.summary) return 'summaryError';
+  if (meta.capabilities?.run_history===1 && row.kind==='easy' && row.a && !row.summary &&
+      !meta.checkedRuns?.has(row.s?'s:'+row.s.id:row.key)) return 'limit';
   const reason = fitAnalysis(row, meta);
   if (reason !== 'noSummary') return reason;
   return row.kind !== 'easy' ? 'noScope' : meta.summaryFrom && row.date < meta.summaryFrom ? 'limit' : reason;
@@ -183,7 +188,13 @@ function summaryLap({ lap, timeInRange }) {
 // status: confirmed – wchodzi do trendu; candidate – liczby widać w treningu, ale nie w trendzie; none – brak części głównej.
 export function mainPart(row, meta = {}) {
   const environment = environmentOf(row), { summary } = row, lap = summary?.lap;
+  if (meta.capabilities?.main_parts === 0 || meta.main_parts === null ||
+      meta.capabilities?.main_parts === 1 && !Array.isArray(meta.main_parts)) return excluded('scopesError', environment);
+  if (row.main && (!Array.isArray(row.main.segments) || !row.main.segments.some(s => s?.role === 'work') ||
+      row.main.segments.some(s => !['work','rest'].includes(s?.role)))) return excluded('scopesError', environment);
   if (row.main) return scopedPart(row, environment);
+  if (meta.missingFit?.has(String(row.a?.garmin_activity_id))) return excluded('noFile', environment);
+  if (scopeNotLoaded(row, meta)) return excluded('limit', environment);
   if (!lap) return excluded(missingReason(row, meta), environment);
   const confirmed = soleMatch(summary, row.a), several = !confirmed && (summary.quality === 'reported_segment' || summary.matches > 1), single = summary.lapCount === 1;
   const reported = environment === 'treadmill' && num(row.r?.distance_m) !== null;
