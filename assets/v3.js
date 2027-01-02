@@ -792,7 +792,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   return `<div class="note"><strong>${check?"Zakres do potwierdzenia":"Brak części głównej do analizy"}</strong>
    <p>${esc(partReasons[part.reason][1])} Poza trendem postępów.</p>
    ${failed&&state.phase!=="refreshing"?retryButton:""}
-   ${check&&run.fit&&page!=="session"?link(run,"Sprawdź okrążenia"):""}</div>
+   ${check&&run.fit?(activeSession?'<button class="plain" data-action="show-laps">Sprawdź okrążenia</button>':link(run,"Sprawdź okrążenia")):"" }</div>
    ${part.values?`<details><summary>Propozycja · ${esc(part.name)} · bez potwierdzenia</summary>${metrics(partMetrics(part))}${watchNote(part)}${gapNotes(part)}${segmentsPanel(part,run)}</details>`:""}`;
  }
  function latestRunCard({run,part,analyzed},view){
@@ -1147,7 +1147,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
     const part=mainPart(r,fitMeta());
     if(part.status==="candidate")return section("Część główna",box(pendingRun(part,r,false)));
     if(!part.values)return section("Część główna",box(`<p class="small">${esc(partReasons[part.reason][1])} Poza trendem postępów.</p>`));
-    return section(partTitle(part),runHeadline(part,r.rpe,r.kind)+watchNote(part)+gapNotes(part)+segmentsPanel(part,r)+runFit(r,part)
+    return section(partTitle(part),(meta.capabilities?.main_parts==null?'<p class="notice">Brak informacji o wersjach zakresów. Ewentualne korekty nie są dostępne.</p>':"")+runHeadline(part,r.rpe,r.kind)+watchNote(part)+gapNotes(part)+segmentsPanel(part,r)+runFit(r,part)
      +`<p class="small detail-source">${esc(provenance(part))}</p>`,
      `<span class="small">${esc(scopeProof(part))}</span>`);
    },
@@ -2054,6 +2054,11 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    return;
   }
   const b=ev.target.closest("button[data-action]");if(!b)return;const {action,target,value,name}=b.dataset;
+  if(action==="show-laps"){
+   const target=$("fit-section")?.querySelector(".lapbuttons button")??$("fit-section");
+   if(target){target.tabIndex=target.tagName==="BUTTON"?0:-1;target.focus({preventScroll:true});target.scrollIntoView({block:"center",behavior:"instant"});}
+   return;
+  }
   if(action==="login")return openAccount();
   if(action==="demo")return dashboard.demo();
   if(action==="retry")return dashboard.load();
