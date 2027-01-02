@@ -76,12 +76,19 @@ const {types,num,fmt,mean,sum,time,pace,sleep,date,day,local,inRange,esc,canonic
  // Najbliższa wcześniejsza sesja z serią o tym samym numerze i liczbie powtórzeń oraz RPE do 0,5.
  function matchSets(groups,accept){
   const [latest,...earlier]=groups;
+  const ambiguous = group => group.sets.some(set => /rozgrzewk/i.test(set.reported_notes ?? '')) ||
+   new Set(group.sets.map(set => set.set_number)).size !== group.sets.length;
+  if(!latest||ambiguous(latest))return null;
   for(const group of earlier){
+   if(ambiguous(group))continue;
    let best=null, bestLoad=-Infinity;
    for(const current of latest.sets){
     const load=num(current.load_kg), reps=num(current.repetitions), rpe=num(current.rpe);
     if(load===null||!(reps>0)||rpe===null)continue;
     for(const previous of group.sets){
+     if([current,previous].some(set=>/seria dodatkowa/i.test(set.reported_notes??"")))continue;
+     const side=set=>set.reported_notes?.match(/powt\.\s+na\s+\p{L}+/iu)?.[0]??"";
+     if(side(current)!==side(previous))continue;
      if(previous.set_number!==current.set_number||num(previous.repetitions)!==reps)continue;
      const priorLoad=num(previous.load_kg), priorRpe=num(previous.rpe);
      if(priorLoad===null||priorRpe===null||Math.abs(rpe-priorRpe)>0.5||!accept(current,previous))continue;

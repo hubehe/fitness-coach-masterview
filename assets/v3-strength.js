@@ -573,7 +573,7 @@ export function strengthSummary(state, items) {
 export function strengthReport(plan, items, state) {
   const date = plan.plan_date.split('-').reverse().join('.');
   const lines = [
-    state.save?.done ? 'Wykonanie zapisane w APH.'
+    state.save?.done ? 'Wykonanie zapisane w APH. Odczytaj istniejące serie i uzupełnij tylko kontekst raportu. Nie dodawaj ponownie serii.'
       : boundSave(state.save) ? 'Szkic wykonania z APH. Zapis w aplikacji jest rozpoczęty i niepotwierdzony. Sprawdź Dziennik, zanim zapiszesz te serie inną drogą.'
         : 'Szkic wykonania z APH. Zapis lokalny, nie jest raportem w bazie.',
     `Jednostka: ${plan.title || 'Trening siłowy'}`,

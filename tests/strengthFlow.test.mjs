@@ -84,3 +84,12 @@ test('Licznik oddziela pominięcia i dodatkową pracę od wykonanych serii planu
   state = updateStrength(state, plan, 'row', { index: 3, op: 'empty' });
   assert.deepEqual(workingCount(state, plan), { planned: 3, done: 2, skipped: 1, extra: 1, missing: 2, pending: 0 });
 });
+
+import { compareExercise } from '../assets/v3-model.js';
+test('Rozgrzewka, inna strona i dodatkowa seria nie dają werdyktu', () => {
+  const group = (load, notes) => ({ row: {}, sets: [{ set_number:1, repetitions:4, rpe:7, load_kg:load, reported_notes:notes }] });
+  for (const note of ['seria rozgrzewkowa','seria dodatkowa','4 powt. na nogę']) {
+    assert.equal(compareExercise([group(62.5,note), group(60)]), null);
+  }
+  assert.equal(compareExercise([group(62.5), group(60)]).delta, 2.5);
+});
