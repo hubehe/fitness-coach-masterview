@@ -9,6 +9,7 @@ import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
 import {boundSave,createStrengthDrafts,draftProgress,fieldValues,readInput,savedReports,setRecord,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
+import {missingRuns,readRunPages,supportsPages} from './v3-run-pages.js';
 import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof,summaryLimit,unsortedRuns} from './v3-main-part.js';
 import {shapeGroups} from './v3-run-structure.js';
@@ -853,15 +854,42 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function unsortedNote(runs){
   return runs.length?section("Biegi bez ustalonego rodzaju",`<p class="small">Nie ma ich w żadnej z czterech analiz. Rodzaj ustawisz w szczegółach treningu.</p>${list(runs.slice(0,5))}${runs.length>5?`<p class="small">Widoczne 5 z ${fmt(runs.length)}. Pozostałe są w Dzienniku.</p>`:""}`):"";
  }
+ let runRequest=null;
+ function pageInfo(runs){
+  if(inDemo()||!runs.length)return "";
+  if(!supportsPages(meta))return `<p class="notice">Brak doczytywania pomiarów. Pierwszy odczyt obejmuje do 20 podsumowań bazy i do 20 pomiarów zakresów.</p>`;
+  const missing=missingRuns(runs,meta),pending=runRequest?.signal===dashboard.signal&&runRequest.view===runView&&runRequest.days===runDays?runRequest:null;
+  if(!missing.size)return "";
+  const available=runs.filter(row=>mainPart(row,fitMeta()).values);
+  const span=available.length?` · ${renderDate(available.at(-1).date)} – ${renderDate(available[0].date)}`:"";
+  return `<div class="notice" role="status">Z pomiarami lub raportem: ${available.length} z ${runs.length}${span}. Do sprawdzenia: ${missing.size}.
+   ${pending?.error?"Nie udało się pobrać kolejnej części. Zachowano wcześniejsze wyniki.":""}
+   <button class="plain" data-action="run-pages"${pending&&!pending.error||state.phase==="refreshing"?" disabled":""}>${pending?pending.error?"Spróbuj ponownie":"Pobieranie…":"Pobierz starsze pomiary"}</button></div>`;
+ }
+ async function loadOlderRuns(){
+  const pending=missingRuns(runsOf(rowsSince(runDays),runView),meta);
+  if(!state.signedIn||!pending.size)return;
+  const request=runRequest={signal:dashboard.signal,view:runView,days:runDays};
+  const current=()=>runRequest===request&&page==="running"&&dashboard.current(request.signal);
+  render();
+  try{
+   await readRunPages(pending,{
+    current,meta:()=>state.meta,
+    read:keys=>dashboard.api("fitness-dashboard-v3/api?runs="+encodeURIComponent(keys.join(","))),
+    accept:next=>{state.meta=next;render();}
+   });
+   if(current()){runRequest=null;render();}
+  }catch{if(current()){request.error=true;render();}}
+ }
  function running(){
   const from=since(runDays);
   dashboard.history.want(from);
   const all=rowsSince(runDays).filter(x=>x.group==="endurance"),runs=runsOf(all,runView);
   return titleText("Bieganie i wydolność","Postępy liczone tylko z części głównej, bez rozgrzewki i schłodzenia.",range("running",longRanges,runDays))+historyBox("running-history",from)
    +`<div class="range run-views" role="group" aria-label="Rodzaj treningu">${runViews.map(([value,label])=>`<button data-action="run-view" data-value="${value}" aria-pressed="${value===runView}">${label}</button>`).join("")}</div>`
-   +section("Ostatni trening",box(latestRunCard(latestRun(runs,fitMeta()),runView)))
+   +pageInfo(runs)+section("Ostatni trening",box(latestRunCard(latestRun(runs,fitMeta()),runView)))
    +(runs.length?section("Część główna w czasie",box(classificationNotice()+runTrends(runs))):"")
-   +(runs.length?section("Historia",box(runCoverage(runs)+coverageNote(["activities","sessions",...(runView==="easy"?["summaries"]:[])],from)+runHistory(runs)
+   +(runs.length?section("Historia",box(runCoverage(runs)+coverageNote(["activities","sessions",...(runView==="easy"&&!supportsPages(meta)?["summaries"]:[])],from)+runHistory(runs)
      +'<p class="chart-caption">Część główna jest potwierdzona, gdy wskazuje ją raport albo gdy czas i dystans z raportu zgadzają się z dokładnie jednym okrążeniem.</p>')):"")
    +unsortedNote(unsortedRuns(rowsSince(runDays)))
    +section("Porównaj treningi",box(runPairBody(from)));
@@ -1398,7 +1426,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    error:"Dane niedostępne",authError:state.expired?"Sesja wygasła":"Sesja niepotwierdzona",signingOut:"Wylogowywanie…",logoutError:"Błąd wylogowania",
   };
   // Doczytanie starszej historii nie unieważnia pobranych już zapisów FIT.
-  if(loadedAt!==state.fetchedAt||!state.data){fitCache.clear();fitChoice=fitChoiceFrom(fitState)??fitChoice;loadedAt=state.fetchedAt;}
+  if(loadedAt!==state.fetchedAt||!state.data){runRequest=null;fitCache.clear();fitChoice=fitChoiceFrom(fitState)??fitChoice;loadedAt=state.fetchedAt;}
   ({data,meta}=state);
   $("status").className="status "+(phase==="ready"?"live":"");
   $("status").textContent=status[phase];
@@ -1463,6 +1491,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   settleView();
   if(returning&&page==="planner"&&!rt.target)focusUnit();
   $("footer").textContent="Athlete Performance Hub 3.0 · "+(demo?"Tryb demonstracyjny":"Prywatne dane · Pobrano (Warszawa) "+stamp(fetchedAt))+" · "+(data.as_of?"Stan "+stamp(data.as_of):"Garmin + raporty")+" · wersja metody FIT 3.1";
+  if(page!=="running")runRequest=null;
   if(phase!=="refreshing")void loadRunFit();
   if(activeSession?.fit&&(phase!=="refreshing"||fitCache.has(fitPartFor(activeSession,fitPart).id)))loadFit(activeSession);
  }
@@ -2084,6 +2113,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    if(target==="speed")speedDays=Number(value);
    listCounts={...listCounts,[target]:portion};
   }
+  if(action==="run-pages")return loadOlderRuns();
+  if(action==="run-view"||action==="range"&&target==="running")runRequest=null;
   if(action==="range"){if(target==="running")runDays=Number(value);if(target==="strength")strengthDays=Number(value);if(target==="recovery")recDays=Number(value);if(target==="weeks")weekCount=Number(value);if(target==="weekMetric")weekMetric=value;render();}
   if(action==="run-fit-retry"){delete $("view").querySelector("[data-run-fit]").dataset.painted;return void loadRunFit();}
   if(action==="run-rep"){
