@@ -1,3 +1,4 @@
+import { scopeNotLoaded } from './v3-run-pages.js';
 import { num } from './v3-model.js';
 import { formatCount, formatDuration } from './v3-format.js';
 import { limits } from './v3-coverage.js';
@@ -161,6 +162,7 @@ function scopedPart({ main }, environment) {
 
 // Podsumowania FIT serwer przygotowuje tylko dla spokojnych biegów, więc inne rodzaje nie mają okrążenia do sprawdzenia.
 function missingReason(row, meta) {
+  if (meta.summaryError && row.kind === 'easy' && !row.summary) return 'summaryError';
   if (meta.capabilities?.run_history===1 && row.kind==='easy' && row.a && !row.summary &&
       !meta.checkedRuns?.has(row.s?'s:'+row.s.id:row.key)) return 'limit';
   const reason = fitAnalysis(row, meta);
@@ -192,7 +194,7 @@ export function mainPart(row, meta = {}) {
       row.main.segments.some(s => !['work','rest'].includes(s?.role)))) return excluded('scopesError', environment);
   if (row.main) return scopedPart(row, environment);
   if (meta.missingFit?.has(String(row.a?.garmin_activity_id))) return excluded('noFile', environment);
-  if (meta.capabilities?.main_truncated && row.s && !meta.checkedRuns?.has('s:'+row.s.id)) return excluded('limit', environment);
+  if (scopeNotLoaded(row, meta)) return excluded('limit', environment);
   if (!lap) return excluded(missingReason(row, meta), environment);
   const confirmed = soleMatch(summary, row.a), several = !confirmed && (summary.quality === 'reported_segment' || summary.matches > 1), single = summary.lapCount === 1;
   const reported = environment === 'treadmill' && num(row.r?.distance_m) !== null;

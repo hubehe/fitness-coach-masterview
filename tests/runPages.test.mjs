@@ -55,3 +55,15 @@ test('Potwierdzone zakresy spoza limitu wymagają odczytu nawet przy dostępnym 
   assert.equal(state.main_parts.length,25);
   assert.equal(missingRuns(rows,state).size,0);
 });
+
+test('Metadane ze starszej historii nie potwierdzają odczytu zakresu ani surowego tempa',async()=>{
+  const row = {...runs[44],kind:'tempo'};
+  let state={...meta(),initialRunSessions:new Set(runs.slice(0,20).map(run=>run.s.id))};
+  assert.equal(mainPart(row,state).reason,'limit');
+  const pending=missingRuns([row],state);
+  assert.equal(pending.size,1);
+  await readRunPages(pending,{current:()=>true,meta:()=>state,accept:s=>{state=s;},
+    read:async keys=>({keys,main_parts:[],summaries:[],missing_fit:[]})});
+  assert.equal(missingRuns([row],state).size,0);
+  assert.notEqual(mainPart(row,state).reason,'limit');
+});
