@@ -106,7 +106,9 @@ test('niejednoznaczny zapis pozostaje pełnym opisem bez serii i liczb', () => {
     ['Serie: 3 × 6', 'Dostosowanie: Przy zmęczeniu', 'Ciężar: 45 kg'], ['Seria 1: 70 kg × 4; tempo 3010'],
   ]) {
     const item = parseExercise(lines('Ćwiczenie A', ...rows));
-    assert.deepEqual(item, { type: 'block', exercise: true, title: 'Ćwiczenie A', text: rows.join('\n') }, rows.join());
+    const { reason, ...retained } = item;
+    assert.ok(reason, rows.join());
+    assert.deepEqual(retained, { type: 'block', exercise: true, title: 'Ćwiczenie A', text: rows.join('\n') }, rows.join());
   }
   const unnamed = parseExercise(lines('Serie: 3 × 6', 'Ciężar: 50 kg'));
   assert.deepEqual([unnamed.type, unnamed.title, unnamed.text], ['block', 'Ćwiczenie', 'Serie: 3 × 6\nCiężar: 50 kg']);
