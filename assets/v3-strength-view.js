@@ -15,7 +15,7 @@ function details(key, title, content, open) {
   return `<details class="workout-notes" data-detail="${key}"${open.has(key) ? ' open' : ''}><summary>${title}</summary>${content}</details>`;
 }
 
-function setPanel(item, state, errors) {
+function setPanel(item, state, errors, helpers) {
   return item.sets.map((set, index) => {
     const record = setRecord(state, state.item, index);
     const input = rowInput(set, record);
@@ -33,6 +33,8 @@ function setPanel(item, state, errors) {
     const previous = previousSet(state, item, index);
     const copy = previous && !record.input && !record.status
       ? action('copy', `Użyj poprzedniej serii · dziś S${previous.index + 1}`) : '';
+    const prior = !record.input && !record.status ? helpers.historyCopy?.(item,set) : null;
+    const historyCopy = prior ? action('history-copy', 'Użyj serii z ' + helpers.date(prior.date)) : '';
     const target = [plannedText(set), set.rpe && 'RPE ' + set.rpe, set.rest && 'przerwa ' + set.rest].filter(Boolean).join(' · ');
     return `<div class="set-row" data-index="${index}" id="${id}" tabindex="-1">
       <div class="small">Plan · ${esc(target)}</div>
@@ -47,7 +49,7 @@ function setPanel(item, state, errors) {
       <div class="set-tools"><span class="small" data-row-status>${rowStatus(record)}</span>
        ${skipped || done ? action('undo', 'Cofnij') : action('skip', 'Pomiń')}</div>
       ${done && !Object.keys(record.actual).length ? '<p>Wykonano bez wyniku</p>' : ''}
-      ${!skipped && !done ? details('options-'+index, 'Opcje serii', copy + action('empty', 'Wykonano bez wyniku'), new Set()) : ''}
+      ${!skipped && !done ? details('options-'+index, 'Opcje serii', copy + historyCopy + action('empty', 'Wykonano bez wyniku'), new Set()) : ''}
     </div>`;
   }).join('');
 }
@@ -189,7 +191,7 @@ export function strengthView({ plan, items, sections, back }, { state, persisted
    <div><p class="eyebrow">Pozycja ${place} z ${items.length}</p><h2 id="strength-current" tabindex="-1">${esc(item.title)} ${item.sets ? `<small>${count.done}/${count.total}</small>` : ''}</h2></div>
    ${item.sets && helpers.recent ? helpers.recent(item) : ''}
    ${history ? details('exercise-history', 'Ostatnio · historia ćwiczenia', `<div id="strength-history" class="strength-history">${history}</div>`, open) : ''}
-   ${item.type === 'sets' ? setPanel(item, state, errors) : blockPanel(item, state, helpers)}
+   ${item.type === 'sets' ? setPanel(item, state, errors, helpers) : blockPanel(item, state, helpers)}
 
    ${!todo && next != null ? button('item', `Następne: ${esc(items[next].title)}`, { value: next }) : ''}
    ${extras}

@@ -17,7 +17,7 @@ import {hrCurve,phasesTable,repetitionsTable,repetitionView} from './v3-run-inte
 import {halvesView as partHalvesView,partActivity} from './v3-run-fit.js';
 import {earliest} from './v3-archive.js';
 import {coverageNotes,historyIncomplete,historyState,limits,responseCoverage} from './v3-coverage.js';
-import {exerciseHistory} from './v3-history.js';
+import {exerciseHistory,priorTrainingSet} from './v3-history.js';
 import {comparePlan,missingRecords,planSetsView} from './v3-plan-sets.js';
 import {historyView,reportCopy,strengthView} from './v3-strength-view.js';
 import {availableRanges,exerciseSelection,exerciseStatus,favoriteButton,pickerBody,pickerToggle,sortExercises,wholeHistory,widerRange} from './v3-exercises.js';
@@ -568,6 +568,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const results=block.sets.map(s=>[s.load_kg!=null&&fmt(s.load_kg,2)+" kg",s.repetitions!=null&&"× "+s.repetitions,s.rpe!=null&&"@"+fmt(s.rpe,1),s.reported_notes].filter(Boolean).join(" ")).filter(Boolean);
   return results.length?`<p class="small">Ostatnio · ${esc(renderDate(latest.date))} · ${esc(results.join(" · "))}</p>`:"";
  }
+ function historyCopy(item,set){
+  if(workout.items.filter(other=>other.exercise&&other.title===item.title).length!==1)return null;
+  return priorTrainingSet(exerciseHistory(item.title,rows,workout.plan.plan_date),item.title,set);
+ }
  const strengthHistory=({title})=>historyView(exerciseHistory(title,rows,workout.plan.plan_date),historyIncomplete(data),workout.ui.open,value=>esc(renderDate(value)));
  function refreshHistory(){
   const place=$("strength-history");
@@ -576,7 +580,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  function paintStrength(focusId,behavior="start"){
   const {ui,progress}=workout;
   $("view").innerHTML=strengthView(workout,progress,ui,{
-   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,recent:recentStrength,saving:savingEnabled(),demo:inDemo(),
+   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,historyCopy,recent:recentStrength,saving:savingEnabled(),demo:inDemo(),
   });
   const target=$(focusId);
   target?.focus({preventScroll:true});
@@ -624,7 +628,8 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
      return paintStrength(`set-${index}-${Object.keys(result.errors)[0]}`,"nearest");
     }
    }
-   progress.update("row",{index,op});
+   const values=op==="history-copy"?historyCopy(item,item.sets[index])?.values:null;
+   progress.update("row",{index,op,values});
    return paintStrength("set-"+progress.state.set,"nearest");
   }
   progress.update(action,value==null?undefined:Number(value));
@@ -660,7 +665,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   progress.update("row",{op:"input",index,field:field.dataset.strengthField,value:field.value});
   const record=setRecord(progress.state,progress.state.item,index);
   row.querySelector("[data-row-status]").textContent=rowStatus(record);
-  row.querySelector('[data-action="strength-row-copy"]')?.remove();
+  for(const copy of row.querySelectorAll('[data-action="strength-row-copy"], [data-action="strength-row-history-copy"]'))copy.remove();
   const confirm=row.querySelector('[data-action="strength-row-confirm"]');
   confirm.disabled=false;confirm.textContent="OK";confirm.classList.add("primary");
  }

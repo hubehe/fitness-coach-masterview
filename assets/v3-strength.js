@@ -351,6 +351,9 @@ export function updateStrength(state, items, action, value) {
       const previous = previousSet(state, items[item], index);
       return previous ? write({ input: previous.values }) : state;
     }
+    if (value.op === 'history-copy' && !current.input && !current.status && value.values) {
+      return write({ input: value.values });
+    }
     if (value.op === 'input') return write({ ...current, input: { ...rowInput(selected, current), [value.field]: value.value } });
     if (current.status === 'done' && !current.input) return state;
     const next = items[item].sets.findIndex((_, i) => i > index && statusOf(state, item, i) === 'todo');
