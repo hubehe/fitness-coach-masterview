@@ -148,7 +148,7 @@ export function saveForm(plan, overview, targets, fields, { save = null, today, 
     : '<p>Nowy trening</p><p class="small">Poprzednia próba mogła go już utworzyć. Ponowienie nie utworzy drugiego. Innego treningu nie można teraz wybrać.</p>'}`
     : `<fieldset class="save-targets"><legend>Do którego treningu?</legend>
    ${targets.filter(row => !row.sets.length).map(row => option(`s:${row.s.id}`, [describe(row), startTime(row)].filter(Boolean).join(', '),
-    `${row.source}${row.a?.activity_name ? ` · ${row.a.activity_name}` : ''}`)).join('')}
+    `${String(plan.linked_session_id)===String(row.s.id)?'Powiązano z tą jednostką · ':''}${row.source}${row.a?.activity_name ? ` · ${row.a.activity_name}` : ''}`)).join('')}
    ${option('new', 'Nowy trening', `${types[plan.kind]?.[0] ?? 'Trening siłowy'}, dodany ręcznie`)}
    ${full.length ? `<p class="small">Mają już zapisane serie, więc nie można ich wybrać: ${esc(full.map(describe).join('; '))}.</p>` : ''}</fieldset>`;
   return `${head}

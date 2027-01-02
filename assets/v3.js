@@ -7,7 +7,7 @@ import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStat
 import {buildSchedule,scheduleDay,suggestMatches,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
-import {boundSave,createStrengthDrafts,draftItems,draftProgress,rowResult,rowStatus,savedReports,setRecord,strengthCheck,strengthItems,strengthReport} from './v3-strength.js';
+import {boundSave,createStrengthDrafts,draftItems,draftProgress,itemProgress,workingCount,workingLabel,rowResult,rowStatus,savedReports,setRecord,strengthCheck,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
 import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof,summaryLimit,unsortedRuns} from './v3-main-part.js';
@@ -34,7 +34,7 @@ import {pairView} from './v3-week-compare.js';
 import {stepWeek,weekAt,weekChart,weekMetrics,weekPeriods,weekReading,weekStart,weeklyVolume} from './v3-weeks.js';
 import {filterMatches,isMatchFiltered,matchDefaults,matchPeriods,matchPortion,matchReport,matchRoles,matchView,meetings,orderUnknown} from './v3-matches.js';
 import {matchPair,matchPairDefaults,matchPairView} from './v3-match-pair.js';
-import {resultSummary,setColumns} from './v3-sets.js';
+import {resultSummary,setColumns,setText} from './v3-sets.js';
 import {pairDefaults,runPairView} from './v3-run-pair.js';
 import {comparisonView} from './v3-exercise-compare.js';
 import {menu,moduleList,moduleSwitch,pages as knownPages} from './v3-sections.js';
@@ -212,7 +212,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  const manualEnabled=()=>state.signedIn&&data?.capabilities?.manual_sessions===1;
  const manualAccess=()=>manualEnabled()?`<button class="primary" data-action="manual">${manualDraft.started()?"Dokończ dodawanie":"Dodaj trening"}</button>`
   :`<p class="small">${state.phase==="demo"?"W trybie demonstracyjnym nie dodasz treningu.":"Ręczne dodawanie treningów nie jest jeszcze włączone na serwerze."}</p>`;
- const savingEnabled=()=>manualEnabled()&&data.capabilities.sets===1;
+ const savingEnabled=()=>inDemo()||manualEnabled()&&data.capabilities.sets===1;
  const linkEnabled=()=>state.signedIn&&data?.capabilities?.links===1;
  function reportButton(r,className="plain",action=reportAction){
   const target=r&&reportTarget(r),label=target&&reportsEnabled()?action(r,reportDrafts.started(target)):"";
@@ -304,7 +304,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    if(kind==="report")return reportLink(entry,`workout-link ${primary?"primary":"plain"}`);
    const workout=kind==="workout";
    return `<a class="workout-link ${primary?"primary":"plain"}" href="${esc(workout?workoutLink:planHref(entry.plan,schedule.entries))}"${
-    workout&&(!check||check.working)?` data-draft="${schedule.entries.indexOf(entry)}"`:""}>${workout?(check&&!check.working?"Otwórz opis":"Rozpocznij trening"):label}</a>`;
+    workout&&(!check||check.working)?` data-draft="${schedule.entries.indexOf(entry)}"`:""}>${workout?(check&&!check.working?"Otwórz opis":"Rozpocznij trening"):check&&!check.working&&!workoutLink?"Otwórz opis":label}</a>`;
   });
   const report=settledReport(entry);
   if(report)links.push(report);
@@ -563,9 +563,9 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  function recentStrength(item){
   const latest=exerciseHistory(item.title,rows,workout.plan.plan_date)?.sessions[0];
-  const block=latest?.blocks.find(b=>b.name===item.title);
+  const block=latest?.blocks.length===1 && latest.blocks[0].name===item.title && latest.blocks[0];
   if(!block)return "";
-  const results=block.sets.map(s=>[s.load_kg!=null&&fmt(s.load_kg,2)+" kg",s.repetitions!=null&&"× "+s.repetitions,s.rpe!=null&&"@"+fmt(s.rpe,1),s.reported_notes].filter(Boolean).join(" ")).filter(Boolean);
+  const results=block.sets.map(s=>[setText(s,"load_kg"),s.repetitions!=null&&"× "+s.repetitions,setText(s,"duration_seconds"),setText(s,"distance_m"),s.rpe!=null&&"@"+setText(s,"rpe"),s.reported_notes].filter(Boolean).join(" ")).filter(Boolean);
   return results.length?`<p class="small">Ostatnio · ${esc(renderDate(latest.date))} · ${esc(results.join(" · "))}</p>`:"";
  }
  const strengthHistory=({title})=>historyView(exerciseHistory(title,rows,workout.plan.plan_date),historyIncomplete(data),workout.ui.open,value=>esc(renderDate(value)));
@@ -577,7 +577,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const {ui,progress}=workout;
   workout.items=draftItems(workout.items,progress.state);
   $("view").innerHTML=strengthView(workout,progress,ui,{
-   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,recent:recentStrength,saving:savingEnabled(),demo:inDemo(),
+   text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,planStatus:statusLabels[schedule.entries.find(e=>e.plan===workout.plan)?.status],savedRow:progress.state.save?.done?reportOf(progress.state.save.target):null,recent:recentStrength,saving:savingEnabled(),demo:inDemo(),
   });
   const target=$(focusId);
   target?.focus({preventScroll:true});
@@ -589,12 +589,17 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(!workout?.items||!workout.progress)return;
   const {progress,ui,items}=workout;
   // Po odhaczeniu w tym samym miejscu pojawia się przycisk kolejnej serii.
-  if(["confirm","save","skip"].includes(action)){
-   if(event.timeStamp-strengthTap<400)return;
+  if(["confirm","save","skip","row-confirm","row-skip"].includes(action)){
+   if((!action.startsWith("row-")||event.detail>1)&&event.timeStamp-strengthTap<400)return;
    strengthTap=event.timeStamp;
   }
   if(action==="reset"&&!window.confirm("Usunąć szkic tej jednostki razem z wynikami i notatką?"))return;
   if(action==="forget"&&!window.confirm("Usunąć poprzedni szkic?"))return;
+  if(action==="analysis"){
+   exercise=canonical(value);search="";strengthDays=365;exercisesOpen=false;favoritesOpen=false;
+   location.hash="#strength";
+   return;
+  }
   if(action==="store")return openSave();
   if(action==="item")ui.reordering=false;
   const before=progress.state;
@@ -659,18 +664,40 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    toast("Przeglądarka zablokowała kopiowanie. Skopiuj zaznaczony tekst.");
   }
  }
+ // Po otwarciu klawiatury zmienia się widoczna część strony.
+ function keepSetVisible(){
+  const grid=document.activeElement?.closest(".set-grid");
+  if(!grid)return;
+  const rect=grid.getBoundingClientRect(),viewport=window.visualViewport;
+  const top=viewport?.offsetTop??0,bottom=top+(viewport?.height??innerHeight);
+  if(rect.bottom>bottom-16||rect.top<top+8)window.scrollBy({top:(rect.top+rect.bottom-top-bottom)/2,behavior:"instant"});
+ }
+ window.visualViewport?.addEventListener("resize",keepSetVisible);
+ $("view").addEventListener("focusin",event=>{
+  if(event.target.dataset.strengthField)requestAnimationFrame(keepSetVisible);
+ });
  function strengthInput(field){
   if(!workout?.items||!workout.progress)return;
   const {progress,items}=workout;
   if(field.id==="strength-note"){
    progress.update("note",field.value);
-   $("view").querySelector(".strength-copy textarea").value=strengthReport(workout.plan,items,progress.state);
+   $("view").querySelector(".strength-copy textarea").value=(inDemo()?"Symulacja demo. ":"")+strengthReport(workout.plan,items,progress.state);
    return;
   }
   const row=field.closest(".set-row"),index=Number(row.dataset.index);
   progress.update("row",{op:"input",index,field:field.dataset.strengthField,value:field.value});
   const record=setRecord(progress.state,progress.state.item,index);
   row.querySelector("[data-row-status]").textContent=rowStatus(record);
+  if(record.status==="done"){
+   const count=workingCount(progress.state,items);
+   if(count.planned){
+    $("strength-progress").value=count.done;
+    $("strength-progress").labels[0].textContent=workingLabel(count);
+   }
+   const current=itemProgress(progress.state,items,progress.state.item);
+   $("strength-current").querySelector("small").textContent=`${current.done}/${current.total}`;
+   $("strength-finished")?.remove();
+  }
   row.querySelector('[data-action="strength-row-copy"]')?.remove();
   const confirm=row.querySelector('[data-action="strength-row-confirm"]');
   confirm.disabled=false;confirm.textContent="OK";confirm.classList.add("primary");
@@ -1007,7 +1034,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const hist=gs.map(g=>`<details class="original" data-view-key="${esc(JSON.stringify([name,g.row.key]))}" ${g===latest?"open":""}><summary><strong>${esc(renderDate(g.row.date))}</strong> · ${esc(g.row.name)} · ${formatCount(g.sets.length,"set")}</summary>${setsTable(g.sets)}${g.sets.some(s=>s.reported_notes)?`<div class="note">${g.sets.filter(s=>s.reported_notes).map(s=>`<p><strong>Seria ${esc(s.set_number)}:</strong> ${esc(s.reported_notes)}</p>`).join("")}</div>`:""}<p class="small">${link(g.row,"Pełny trening →")}</p></details>`).join("");
   const coverage=loadNotes(gs)+coverageNote(["sessions","sets"],strengthDays);
   const wider=widerRange(all[0].row.date,ranges);
-  const body=latest?`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:""}${coverage}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?chart("strength",chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"},"strength|"+name)+dataTable(chartPoints,"kg"):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Sposób liczenia ciężaru, np. na hantel lub łącznie, stoi przy serii, jeżeli wynika z jej notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${comparisonView(gs,compared,{open:compared?.exercise===name,link:r=>link(r,"Pełny trening →")})}${hist}`
+  const body=latest?`<div class="readout">${[...resultSummary(latest),{label:"Ostatnia data",value:date(latest.row.date),foot:""}].map(x=>`<div><small>${esc(x.label)}</small><strong>${esc(x.value)}</strong>${x.foot?`<small class="foot">${esc(x.foot)}</small>`:""}</div>`).join("")}</div>${compare?`<div class="note"><strong>${loadChange(compare.delta)}</strong><p>${date(compare.date)} → ${date(compare.latest)} · seria nr ${esc(compare.current.set_number)} w obu sesjach, tyle samo powtórzeń i różnica RPE do 0,5.</p></div>`:empty("Brak porównywalnej pary. Sprawdź wariant, numer serii roboczej, obciążenie, powtórzenia i RPE (różnica do 0,5).")}${coverage}${weighted?(chartPoints.filter(x=>num(x.y)!==null).length>=2?chart("strength",chartPoints,{unit:"kg",title:"Najcięższa seria w dacie"},"strength|"+name)+dataTable(chartPoints,"kg"):empty("Wykres ciężaru wymaga co najmniej dwóch sesji z podanym ciężarem."))+'<p class="chart-caption">Wykres pokazuje zapisany ciężar maksymalny, nie wynik 1RM. Linia łączy kolejne pomiary i nie pokazuje wartości między nimi. Sposób liczenia ciężaru, np. na hantel lub łącznie, stoi przy serii, jeżeli wynika z jej notatki. Serie bez ciężaru pozostają bez wartości.</p>':'<p class="chart-caption">W tym okresie serie nie mają podanego ciężaru. To nie oznacza 0 kg.</p>'}${comparisonView(gs,compared,{open:compared?.exercise===name,link:r=>link(r,"Pełny trening →")})}${hist}`
    :`<p><strong>Brak wykonań w wybranym okresie (${esc(ranges.find(([n])=>n===strengthDays)?.[1])}).</strong></p><p class="small">Ostatnie pobrane wykonanie: ${esc(renderDate(all[0].row.date))}.</p>${coverage}${wider?`<div class="actions exercise-wider"><button class="primary" data-action="range" data-target="strength" data-value="${wider[0]}">Rozszerz zakres: ${esc(wider[1])}</button></div>`:""}`;
   return `<section class="section" id="exercise-result"><div class="section-title exercise-title"><div><p class="small">${only?`Jedyne dopasowanie do „${esc(phrase)}”`:"Wybrane ćwiczenie"}</p><h2 id="exercise-title" tabindex="-1">${esc(name)}</h2></div><div class="actions">${only?`<button class="primary" data-action="exercise" data-name="${esc(name)}">Wybierz</button>`:""}${canEditPreferences(meta)?favoriteButton(name,meta.favorites,true):""}</div></div>${box(body)}<p class="exercise-more"><button data-action="exercise-browse">Inne ćwiczenia ↑</button></p></section>`;
  }
@@ -1954,7 +1981,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const {workout:{plan,progress},overview,targets,save,busy,fields,show}=saveOpen,off=busy?" disabled":"",top=saveDialog.scrollTop,locked=save?.pending==="sets";
   const watch=rows.filter(r=>r.a&&!r.s&&r.group==="strength"&&r.date===fields.date);
   $("closeSave").disabled=busy;
-  $("saveForm").innerHTML=`<fieldset${off}>${saveForm(plan,overview,targets,fields,{save,today:day(),watch,note:progress.state.note.trim(),reports:reportsEnabled()})}</fieldset>
+  $("saveForm").innerHTML=`${inDemo()?'<p class="notice">Symulacja zapisu · tylko w demo</p>':""}<fieldset${off}>${saveForm(plan,overview,targets,fields,{save,today:day(),watch,note:progress.state.note.trim(),reports:reportsEnabled()})}</fieldset>
    <div class="report-save"><p class="message" role="alert">${esc(message)}</p>${save?.conflict?"":`<button class="primary" type="submit"${busy||!locked&&overview.problems.length?" disabled":""}>${busy?"Zapisywanie…":locked?"Dokończ zapis":"Zapisz trening"}</button>`}${
    show?`<button type="button" data-save-show="${esc(show)}">Pokaż ten trening</button>`:""}${save?.conflict?'<button type="button" data-save-release>Wybierz inny trening</button>':""}</div>`;
   saveDialog.scrollTop=top;
@@ -1971,6 +1998,21 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(problem){
    paintSave(problem.text);
    return $("saveForm").querySelector({choice:"[name=save-target]:not([disabled])",date:"#save-date",status:"[data-save-status]"}[problem.field])?.focus();
+  }
+  if(inDemo()){
+   const id=crypto.randomUUID();
+   const existing=targets.find(row=>"s:"+row.s.id===fields.choice);
+   if(fields.choice!=="new"&&(!existing||existing.sets.length))return;
+   const session=existing?{date:existing.date,status:existing.status,kind:existing.kind}:newSession(fields,plan);
+   const target=existing?fields.choice:"s:"+id;
+   if(!existing){
+    data.sessions.unshift({id,session_date:session.date,session_type:"strength",status:session.status,source:"manual",recorded_at:new Date().toISOString()});
+    meta.metadata.unshift({id,kind:session.kind});
+   }
+   data.sets.push(...overview.sets.map(set=>({...set,session_id:target.slice(2)})));
+   progress.update("saving",doneStep(setsStep(id,{target,session},overview.sets)));
+   closeSave();render();paintStrength("strength-saved");
+   return;
   }
   const account=dashboard.account,here=()=>Boolean(account)&&dashboard.account===account;
   const id=open.save?.id??crypto.randomUUID();
@@ -2011,10 +2053,21 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    paintSave(failure.text);
    return (saveDialog.querySelector(".report-save button")??$("saveTitle")).focus({preventScroll:true});
   }
-  const {target,session,sets}=save,note=progress.state.note.trim();
+  const {target}=save,note=progress.state.note.trim();
   if(saveOpen===open)closeSave();
   if(workout===open.workout)paintStrength("strength-saved");
-  await showSaved({target,...session},`Zapisano ${formatCount(sets.length,"set")}`,Boolean(note),note);
+  await dashboard.load();
+  if(!here()||!data)return;
+  if(state.stale||!reportOf(target)?.sets.length)return toast("Serwer potwierdził zapis. Odśwież Dziennik, aby pobrać wyniki.");
+  if(workout===open.workout)paintStrength("strength-saved");
+  if(note&&reportsEnabled()){
+   const row=reportOf(target);
+   if(row?.report?.values.notes===null){
+    const draft=reportDrafts.open(target,row.report);
+    if(!draft.fields.notes.trim())draft.fields.notes=note;
+    openReport(target);
+   }
+  }
  }
  $("closeSave").addEventListener("click",()=>saveDialog.close());
  saveDialog.addEventListener("cancel",ev=>{if(saveOpen?.busy)ev.preventDefault();});
