@@ -21,5 +21,8 @@ test('Kontrola oddziela opisy od serii, zachowuje sąsiednie ćwiczenia i pomija
     '[ĆWICZENIE]\nA\nSeria 2: 5\n[ĆWICZENIE]\nB\nSerie: 2 × 4\nRPE: 5\nRPE: 6\n[ĆWICZENIE]\nC\nSerie: dwa');
   const check = strengthCheck(entry, parsed);
   assert.deepEqual([check.exercises, check.working, check.warnings.length], [2, 4, 7]);
+  assert.match(check.warnings.find(issue => issue.title === 'A').reason, /Numeracja/);
+  assert.match(check.warnings.find(issue => issue.title === 'B').reason, /Powtórzony parametr/);
+  assert.match(check.warnings.find(issue => issue.title === 'C').reason, /nieobsługiwany zapis/);
   assert.equal(strengthCheck({ ...entry, plan: { kind: 'easy' } }, parsed), null);
 });

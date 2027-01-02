@@ -87,7 +87,8 @@ export function parseExercise(text) {
   };
   const isSeries = line => /^seri[ae]\b[^:]*:/iu.test(line);
   const description = { type: 'block', exercise: true, title: unnamedExercise, text };
-  if (isSeries(title) || sharedPattern.test(normalize(title)) || labelOf(title)) return description;
+  const problem = reason => ({ ...description, reason });
+  if (!title || isSeries(title) || sharedPattern.test(normalize(title)) || labelOf(title)) return problem('Brak nazwy ćwiczenia.');
   description.title = title;
   description.text = lines.slice(first + 1).join('\n').trim();
 
@@ -104,36 +105,39 @@ export function parseExercise(text) {
     if (target !== 'notes' && !prose[label?.key]) {
       // Po „Technika:” lub „Dostosowanie:” następuje już tylko opis. Parametr w tym miejscu
       // mógłby oznaczać wariant modyfikacji, więc nie odczytujemy go jako planu.
-      if (label?.value || isSeries(line)) return description;
+      if (label?.value || isSeries(line)) return problem('Zapis serii lub parametru we wskazówkach. Przenieś go przed wskazówki, jeśli dotyczy planu.');
       prose[target].push(line);
     } else if (series) {
       const type = { rozgrzewkowa: 'warmup', robocza: 'working' }[series[1]?.toLowerCase()] ?? null;
       const set = parseSet(series[3], type, Number(series[2]));
       // Numeracja musi być kolejna, osobno dla serii rozgrzewkowych.
-      if (!set || set.number !== sets.filter(item => item.type === type).length + 1) return description;
+      if (!set) return problem('Nieczytelna miara, ciężar lub parametry pojedynczej serii.');
+      if (set.number !== sets.filter(item => item.type === type).length + 1) return problem('Numeracja serii musi zaczynać się od 1 i być kolejna.');
       sets.push(set);
     } else if (sharedMatch) {
       const count = Number(sharedMatch[2]);
       const work = parseWork(sharedMatch[3].trim());
-      if (shared || !work || count < 1 || count > maxSets) return description;
+      if (shared) return problem('Dwa zapisy wspólnej liczby serii.');
+      if (!work || count < 1 || count > maxSets) return problem('Nieobsługiwana miara lub liczba serii.');
       shared = { type: sharedMatch[1] ? 'working' : null, count, work };
     } else if (isSeries(line)) {
-      return description;
+      return problem('Brak numeru lub miary serii albo nieobsługiwany zapis serii.');
     } else if (label && prose[label.key]) {
       target = label.key;
       if (label.value) prose[target].push(label.value);
     } else if (label?.value) {
-      if (common[label.key] !== undefined) return description;
+      if (common[label.key] !== undefined) return problem('Powtórzony parametr ćwiczenia.');
       common[label.key] = label.key === 'load' ? parseLoad(normalize(label.value)) : label.value;
-      if (common[label.key] === null) return description;
+      if (common[label.key] === null) return problem('Nieczytelny ciężar lub jednostka.');
     } else {
       prose.notes.push(line);
     }
   }
   const individual = new Set(sets.filter(set => set.type !== 'warmup').map(set => set.type));
-  if (individual.size > 1 || (individual.size && shared)) return description;
+  if (individual.size > 1 || (individual.size && shared)) return problem('Niejednoznaczny zapis serii roboczych. Użyj jednego sposobu zapisu.');
   for (let i = 1; i <= (shared?.count ?? 0); i++) sets.push({ type: shared.type, number: i, work: shared.work });
-  if (!sets.length || sets.length > maxSets) return description;
+  if (!sets.length) return problem('Brak rozpisanych serii.');
+  if (sets.length > maxSets) return problem('Za dużo serii w jednym ćwiczeniu.');
   return {
     type: 'sets', exercise: true, title, text: description.text,
     // Wspólne parametry nie obejmują serii rozgrzewkowych.
@@ -496,6 +500,6 @@ export function strengthCheck(entry, parsed) {
   const exercises = items.filter(item => item.sets);
   const warnings = items.filter(item => item.type === 'block' && (item.exercise || item.title === 'Część główna'))
     .map(item => ({ title: item.title, preview: item.text.slice(0, 100),
-      reason: item.exercise ? 'Sprawdź numerację, powtórzone pola i zapis miary.' : 'Opis bez struktury ćwiczenia.' }));
+      reason: item.reason ?? 'Opis bez struktury ćwiczenia.' }));
   return { exercises: exercises.length, working: exercises.flatMap(item => item.sets).filter(set => set.type !== 'warmup').length, warnings };
 }

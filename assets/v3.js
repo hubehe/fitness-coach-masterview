@@ -291,7 +291,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   if(!check)return "";
   const {exercises,working,warnings}=check;
   const label=exercises ? 'Ćwiczenia: '+exercises+' · Serie robocze: '+working : 'Tylko opis · brak serii do wpisania';
-  const issues=warnings.map(({title,preview,reason},i)=>`<li>${i+1}. ${esc(title)} · ${esc(preview)} — ${reason}</li>`).join("");
+  const issues=warnings.map(({title,preview,reason},i)=>`<li>${i+1}. ${esc(title)} · ${esc(preview)} — ${esc(reason)}</li>`).join("");
   return `<details class="workout-notes plan-check"><summary>${label}${issues?' · Opisy do sprawdzenia: '+warnings.length:''}</summary>
    ${parsed.sections.filter(s=>s.kind==="exercise").map(s=>`<p>${esc(s.text.split("\n")[0])}</p>`).join("")}
    ${issues?`<ul>${issues}</ul>`:""}</details>`+
