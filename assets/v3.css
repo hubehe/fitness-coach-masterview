@@ -912,3 +912,17 @@ textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .exercise-order h2 small{font-size:15px;color:var(--muted)}
 .plan-check{overflow-wrap:anywhere}
 .plan-check summary{min-height:44px}
+
+.set-row{min-width:0;border-top:1px solid var(--line);padding:10px 0;scroll-margin-block:64px}
+.set-grid{display:grid;grid-template-columns:24px repeat(3,minmax(0,1fr)) 46px;gap:6px;align-items:end;margin-top:6px}
+.set-grid label{font-size:12px;color:var(--muted);min-width:0}
+.set-grid strong{line-height:46px}
+.set-grid input,.set-grid button{width:100%;height:46px;font-size:17px;padding:4px;text-align:center;color:var(--text);min-width:0}
+.set-grid button.primary{color:#172013}
+.set-grid input[aria-invalid=true]{border-color:var(--danger)}
+.set-tools{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.set-tools button,.set-row summary{font-size:13px}
+.set-tools button{border:0;color:var(--accent)}
+.workout-current .set-tools button{width:auto}
+.set-row .workout-notes{border:0}
+.set-row summary{color:var(--muted)}
