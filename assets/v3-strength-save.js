@@ -4,7 +4,7 @@ import { formatCount } from './v3-format.js';
 import { describe, statuses } from './v3-manual.js';
 import { isPlanDate } from './v3-state.js';
 import { startTime } from './v3-running.js';
-import { actualLoadText, actualText, boundSave, decimal, itemOrder, loadBounds, pendingInput, plannedText, positions, setRecord, shortLabel, workBounds } from './v3-strength.js';
+import { actualLoadText, actualText, boundSave, decimal, draftItems, itemOrder, loadBounds, pendingInput, plannedText, positions, setRecord, shortLabel, workBounds } from './v3-strength.js';
 
 const performed = row => ['completed', 'partial'].includes(row.s?.status);
 
@@ -12,6 +12,7 @@ const performed = row => ['completed', 'partial'].includes(row.s?.status);
 function setPayload(set, actual) {
   const { load, work } = set, notes = [], values = {};
   const loadText = actualLoadText(load, actual), kilograms = !load?.unit || /^kg$/i.test(load.unit);
+  if (set.extra) notes.push('seria dodatkowa');
   if (set.type === 'warmup') notes.push('seria rozgrzewkowa');
   if (loadText && (load?.kind === 'bodyweight' || load?.kind === 'text' || load?.prefix || load?.suffix || !kilograms)) {
     notes.push(load.kind === 'text' ? `${loadText}, ciężar w planie: ${load.text}` : loadText);
@@ -34,6 +35,7 @@ const places = (value, count) => value == null || Math.abs(value * 10 ** count -
 
 // Co trafi do bazy, a co nie. Kolejność ćwiczeń to kolejność wykonania ze szkicu.
 export function saveOverview(state, items) {
+  items = draftItems(items, state);
   const result = { sets: [], exercises: [], changed: [], missing: [], skipped: [], unconfirmed: [], unsaved: [], blocks: [], problems: [] };
   itemOrder(state, items).forEach((index, place) => {
     const item = items[index], groups = { done: [], skipped: [], todo: [] }, missing = new Map();
@@ -44,9 +46,13 @@ export function saveOverview(state, items) {
       const set = item.sets[i], label = `${item.title}, ${shortLabel(set)}`;
       if (status !== 'skipped' && pendingInput(set, record)) result.unsaved.push(`${label}: ${pendingInput(set, record)}`);
       if (status !== 'done') continue;
+      if (record.input) {
+        result.problems.push(`${label}: ponownie zatwierdź zmianę. `);
+        continue;
+      }
       const { actual } = record;
       result.sets.push({ exercise_order: place + 1, set_number: i + 1, exercise_name: item.title, ...setPayload(set, actual) });
-      if (differs(set, actual)) result.changed.push(`${label}: plan ${plannedText(set)}, wykonanie ${actualText(set, actual)}`);
+      if (!set.extra && differs(set, actual)) result.changed.push(`${label}: plan ${plannedText(set)}, wykonanie ${actualText(set, actual)}`);
       if (!places(actual.load, 2) || !places(actual.rpe, 1) || !places(actual.work, 2)) result.problems.push(`${label}: skróć wynik do dwóch miejsc po przecinku, a RPE do jednego.`);
       const lacks = [actual.work == null && (set.work.kind === 'time' ? 'czas' : 'powtórzenia'),
         set.load && set.load.kind !== 'text' && actual.load == null && !actual.bodyweight && 'ciężar', actual.rpe == null && 'RPE'].filter(Boolean);

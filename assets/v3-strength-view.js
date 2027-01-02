@@ -35,9 +35,9 @@ function setPanel(item, state, errors) {
       ? action('copy', `Użyj poprzedniej serii · dziś S${previous.index + 1}`) : '';
     const target = [plannedText(set), set.rpe && 'RPE ' + set.rpe, set.rest && 'przerwa ' + set.rest].filter(Boolean).join(' · ');
     return `<div class="set-row" data-index="${index}" id="${id}" tabindex="-1">
-      <div class="small">Plan · ${esc(target)}</div>
+      <div class="small">${set.extra ? 'Seria dodatkowa · poza planem' : 'Plan · ' + esc(target)}</div>
       ${skipped ? '' : `<div class="set-grid">
-       <strong>${set.type === 'warmup' ? 'R' : ''}${set.number}</strong>
+       <strong>${set.extra ? '+' : set.type === 'warmup' ? 'R' : ''}${set.number}</strong>
        ${field('load', `${weight} ${set.load?.unit || 'kg'}`.trim())}
        ${field('work', measure, set.work.kind === 'reps' ? 'numeric' : 'decimal')}
        ${field('rpe', 'RPE')}
@@ -46,6 +46,7 @@ function setPanel(item, state, errors) {
       <div role="alert">${Object.entries(messages).map(([key,message])=>`<p class="negative" id="${id}-${key}-error">${esc(message)}</p>`).join('')}</div>
       <div class="set-tools"><span class="small" data-row-status>${rowStatus(record)}</span>
        ${skipped || done ? action('undo', 'Cofnij') : action('skip', 'Pomiń')}</div>
+      ${set.extra ? button('remove', 'Usuń dodatkową serię', { value: index }) : ''}
       ${done && !Object.keys(record.actual).length ? '<p>Wykonano bez wyniku</p>' : ''}
       ${!skipped && !done ? details('options-'+index, 'Opcje serii', copy + action('empty', 'Wykonano bez wyniku'), new Set()) : ''}
     </div>`;
@@ -193,6 +194,8 @@ export function strengthView({ plan, items, sections, back }, { state, persisted
 
    ${!todo && next != null ? button('item', `Następne: ${esc(items[next].title)}`, { value: next }) : ''}
    ${extras}
+   ${item.sets?.some(set => set.type !== 'warmup') ? button('add', '+ Dodaj serię') : ''}
+   ${state.removed?.item === state.item ? button('restore', 'Cofnij usunięcie serii') : ''}
    ${positions(item) > 1 && todo ? button('skip-item', 'Pomiń pozostałe serie ćwiczenia') : ''}
    ${positions(item) > 1 && skipped ? button('restore-item', 'Przywróć pominięte serie') : ''}</section>`;
   const started = done || progress.sets.skipped || progress.blocks.skipped || state.order || state.note || Object.keys(state.sets).length;

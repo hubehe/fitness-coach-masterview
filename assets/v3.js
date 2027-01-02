@@ -7,7 +7,7 @@ import {formatDuration,formatSegmentDuration,formatCount,countedUnit,sessionStat
 import {buildSchedule,scheduleDay,suggestMatches,summarizePeriod,planPeriod,planHref,parsePlanTarget,findPlanEntry} from './v3-plan.js';
 import {freshnessView} from './v3-freshness.js';
 import {parsePrescription} from './v3-prescription.js';
-import {boundSave,createStrengthDrafts,draftProgress,rowResult,rowStatus,savedReports,setRecord,strengthCheck,strengthItems,strengthReport} from './v3-strength.js';
+import {boundSave,createStrengthDrafts,draftItems,draftProgress,rowResult,rowStatus,savedReports,setRecord,strengthCheck,strengthItems,strengthReport} from './v3-strength.js';
 import {nearestPick,readingParts,stepPick,timeChart,valueText} from './v3-chart.js';
 import {latestRun,runDefaults,runViews,runsMany,runsOf} from './v3-run-progress.js';
 import {environmentOf,environments,lapRoles,mainPart,partReasons,partTitle,provenance,scopeProof,summaryLimit,unsortedRuns} from './v3-main-part.js';
@@ -575,6 +575,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
  }
  function paintStrength(focusId,behavior="start"){
   const {ui,progress}=workout;
+  workout.items=draftItems(workout.items,progress.state);
   $("view").innerHTML=strengthView(workout,progress,ui,{
    text:prescriptionText,date:value=>esc(renderDate(value)),notes:workoutNotes,parameters:workoutParameters,history:strengthHistory,recent:recentStrength,saving:savingEnabled(),demo:inDemo(),
   });
@@ -613,6 +614,10 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
    paintStrength(`strength-move-${moved}-${step}`,"nearest");
    if(document.activeElement===document.body)$(`strength-move-${moved}-${-step}`)?.focus();
    return;
+  }
+  if(["add","remove","restore"].includes(action)){
+   progress.update(action,Number(value));
+   return paintStrength("set-"+progress.state.set,"nearest");
   }
   if(action.startsWith("row-")){
    const index=Number(value),op=action.slice(4);
@@ -1929,6 +1934,7 @@ import {createWorkoutProgress,isWorkoutStarted,savedWorkout,workoutParameterView
   const {progress,items,plan}=workout,{save}=progress.state,bound=boundSave(save);
   if(!savingEnabled()||save?.done)return;
   const overview=saveOverview(progress.state,items),targets=saveTargets(rows,plan);
+  if(overview.problems.length&&save?.pending!=="sets")return toast(overview.problems[0]);
   if(!overview.sets.length&&save?.pending!=="sets")return toast("Nie ma wykonanych serii do zapisania. Trening bez serii dodasz w Dzienniku.");
   saveOpen={workout,overview,targets,save,busy:false,show:save?.conflict?save.target:"",
    fields:{choice:bound?bound.target??"new":firstChoice(targets),date:save?.session?.date??day(),status:save?.session?.status??""}};
