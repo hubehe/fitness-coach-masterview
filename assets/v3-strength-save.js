@@ -12,6 +12,7 @@ const performed = row => ['completed', 'partial'].includes(row.s?.status);
 function setPayload(set, actual) {
   const { load, work } = set, notes = [], values = {};
   const loadText = actualLoadText(load, actual), kilograms = !load?.unit || /^kg$/i.test(load.unit);
+  if (load?.kind === 'text' && actual.work != null && !loadText) notes.push(load.text);
   if (set.extra) notes.push('seria dodatkowa');
   if (set.type === 'warmup') notes.push('seria rozgrzewkowa');
   if (loadText && (load?.kind === 'bodyweight' || load?.kind === 'text' || load?.prefix || load?.suffix || !kilograms)) {
@@ -19,9 +20,9 @@ function setPayload(set, actual) {
   }
   if (actual.load != null && load?.kind !== 'assist' && kilograms) values.load_kg = actual.load;
   if (actual.work != null) {
-    values[work.kind === 'time' ? 'duration_seconds' : 'repetitions'] = actual.work;
+    values[work.kind === 'distance' ? 'distance_m' : work.kind === 'time' ? 'duration_seconds' : 'repetitions'] = actual.work;
     const side = work.side.trim().replace(/^\/\s*/, 'na ');
-    if (side) notes.push(`${decimal(actual.work)}${work.kind === 'time' ? ' s' : ' powt.'} ${side}`);
+    if (side) notes.push(`${decimal(actual.work)}${work.kind === 'distance' ? ' m' : work.kind === 'time' ? ' s' : ' powt.'} ${side}`);
   }
   if (actual.rpe != null) values.rpe = actual.rpe;
   if (!Object.keys(values).length && !loadText) notes.push('wykonano bez podanego wyniku');
@@ -54,7 +55,7 @@ export function saveOverview(state, items) {
       result.sets.push({ exercise_order: place + 1, set_number: i + 1, exercise_name: item.title, ...setPayload(set, actual) });
       if (!set.extra && differs(set, actual)) result.changed.push(`${label}: plan ${plannedText(set)}, wykonanie ${actualText(set, actual)}`);
       if (!places(actual.load, 2) || !places(actual.rpe, 1) || !places(actual.work, 2)) result.problems.push(`${label}: skróć wynik do dwóch miejsc po przecinku, a RPE do jednego.`);
-      const lacks = [actual.work == null && (set.work.kind === 'time' ? 'czas' : 'powtórzenia'),
+      const lacks = [actual.work == null && (set.work.kind === 'distance' ? 'dystans' : set.work.kind === 'time' ? 'czas' : 'powtórzenia'),
         set.load && set.load.kind !== 'text' && actual.load == null && !actual.bodyweight && 'ciężar', actual.rpe == null && 'RPE'].filter(Boolean);
       for (const name of lacks) missing.set(name, [...(missing.get(name) ?? []), shortLabel(set)]);
     }
@@ -115,7 +116,7 @@ export function saveProblem({ choice, date, status }, today) {
 const group = (title, lines, className = '') => lines.length ? `<h3${className && ` class="${className}"`}>${title}</h3><ul class="save-list">${lines.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : '';
 
 const setLine = set => {
-  const work = [set.load_kg != null && `${decimal(set.load_kg)} kg`, set.repetitions != null && `${set.repetitions} powt.`, set.duration_seconds != null && `${decimal(set.duration_seconds)} s`].filter(Boolean).join(' × ');
+  const work = [set.load_kg != null && `${decimal(set.load_kg)} kg`, set.repetitions != null && `${set.repetitions} powt.`, set.distance_m != null && `${decimal(set.distance_m)} m`, set.duration_seconds != null && `${decimal(set.duration_seconds)} s`].filter(Boolean).join(' × ');
   return `Seria ${set.set_number}: ${[work, set.rpe != null && `RPE ${decimal(set.rpe)}`, set.reported_notes].filter(Boolean).join(', ')}`;
 };
 const exerciseList = exercises => exercises.map(({ title, sets }) =>

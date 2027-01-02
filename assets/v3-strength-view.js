@@ -28,7 +28,8 @@ function setPanel(item, state, errors) {
       <input id="${id}-${key}" aria-label="${name}, ${esc(label)}" data-strength-field="${key}" inputmode="${mode}" autocomplete="off" maxlength="20"
       value="${esc(input[key] ?? '')}"${messages[key] ? ` aria-invalid="true" aria-describedby="${id}-${key}-error"` : ''}></label>`;
     const weight = set.load?.kind === 'assist' ? 'Pomoc' : ['bodyweight','added'].includes(set.load?.kind) ? '+' : '';
-    const measure = set.work.kind === 'time' ? 's' : 'Powt.';
+    const unit = { distance: 'm', time: 's', reps: 'Powt.' }[set.work.kind];
+    const measure = unit + (/stron|str\./i.test(set.work.side) ? '/str.' : '');
     const action = (op, label, options = {}) => button('row-' + op, label, { value: index, ...options });
     const previous = previousSet(state, item, index);
     const copy = previous && !record.input && !record.status
@@ -38,7 +39,7 @@ function setPanel(item, state, errors) {
       <div class="small">${set.extra ? 'Seria dodatkowa · poza planem' : 'Plan · ' + esc(target)}</div>
       ${skipped ? '' : `<div class="set-grid">
        <strong>${set.extra ? '+' : set.type === 'warmup' ? 'R' : ''}${set.number}</strong>
-       ${field('load', `${weight} ${set.load?.unit || 'kg'}`.trim())}
+       ${set.load?.kind === 'text' ? '<span aria-label="Opór opisowy">—</span>' : field('load', `${weight} ${set.load?.unit || 'kg'}`.trim())}
        ${field('work', measure, set.work.kind === 'reps' ? 'numeric' : 'decimal')}
        ${field('rpe', 'RPE')}
        ${action('confirm', done ? '✓' : 'OK', { primary: !done, attributes: ` aria-label="Zatwierdź: ${name}"${done ? ' disabled' : ''}` })}

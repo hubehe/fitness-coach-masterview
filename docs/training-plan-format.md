@@ -67,7 +67,7 @@ Ciężar zapisuj w jednej z tych postaci:
 
 Zawsze podawaj jednostkę `kg` albo `lb`. Inny opis słowny, np. `ok. 70 kg` lub `czerwona guma`, pojawi się bez zmian, ale nie da się go potwierdzić jednym dotknięciem jako dokładnego wyniku.
 
-Jeżeli zapis serii jest niejednoznaczny, aplikacja pokazuje całe ćwiczenie jako opis trenera i nie odczytuje z niego liczb. Dotyczy to m.in. braku serii, przerwanej numeracji, powtórzonego parametru, ciężaru bez jednostki oraz pracy podanej w metrach. Ćwiczenie można wtedy odhaczyć lub pominąć w całości.
+Jeżeli zapis serii jest niejednoznaczny, aplikacja pokazuje całe ćwiczenie jako opis trenera i nie odczytuje z niego liczb. Dotyczy to m.in. braku serii, przerwanej numeracji, powtórzonego parametru, ciężaru bez jednostki oraz nieznanej jednostki pracy. Ćwiczenie można wtedy odhaczyć lub pominąć w całości.
 
 ## Kompatybilność i błędy
 
@@ -289,4 +289,31 @@ Przerwa: 2 min
 
 [SCHŁODZENIE]
 Spokojny marsz.
+```
+
+Dystans zapisuj w metrach, np. `2 × 25–30 m na stronę`. Wpisz odległość jednej strony. Jedna minuta w planie odpowiada 60 sekundom w tabeli. Dla gumy podaj opis oporu. Warianty zastępcze wpisuj pod Dostosowaniem.
+
+```text
+[APH PLAN V1]
+
+[ĆWICZENIE]
+Pull-up
+Serie: 2 × 5
+Ciężar: masa własna
+
+[ĆWICZENIE]
+Wyciskanie hantli
+Serie: 2 × 8
+Ciężar: 2 hantle po 12 kg
+
+[ĆWICZENIE]
+Copenhagen plank
+Serie: 2 × 20 s na stronę
+Ciężar: masa własna
+
+[ĆWICZENIE]
+Suitcase carry
+Serie: 2 × 25–30 m na stronę
+Ciężar: 20 kg
+Dostosowanie: Zastosuj wcześniej ustalony wariant.
 ```

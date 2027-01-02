@@ -110,7 +110,7 @@ const plans = {
   acceleration: ['Przykład · przyspieszenia 6 × 40 m', '40 min', 'Wysoka', 'Boisko', instructions('Jakość pierwszych kroków.', 'Pełna przerwa przed każdym powtórzeniem.',
     '[ROZGRZEWKA]\n10 min spokojnego biegu i skipy\n\n[CZĘŚĆ GŁÓWNA]\n6 × 40 m, powrót marszem\n\n[SCHŁODZENIE]\n7 min spokojnego biegu')],
   upper: ['Przykład · siła, górna część ciała', '50 min', 'Średnia', 'Siłownia', instructions('Utrzymanie siły górnej części ciała.', 'Pełny zakres ruchu w podciąganiu.',
-    '[ROZGRZEWKA]\nMobilizacja barków\n\n[ĆWICZENIE]\nPull-up\nSerie: 3 × 5\nCiężar: masa własna\nDocelowe RPE: 7–8\nPrzerwa: 2 min\n\n[ĆWICZENIE]\nLandmine press\nSerie: 3 × 8\nCiężar: 25 kg\nDocelowe RPE: 7')],
+    '[ROZGRZEWKA]\nMobilizacja barków\n\n[ĆWICZENIE]\nPull-up\nSerie: 3 × 5\nCiężar: masa własna\nDocelowe RPE: 7–8\nPrzerwa: 2 min\n\n[ĆWICZENIE]\nLandmine press\nSerie: 3 × 8\nCiężar: 25 kg\nDocelowe RPE: 7\n\n[ĆWICZENIE]\nSuitcase carry\nSerie: 2 × 25–30 m na stronę\nCiężar: 20 kg\n\n[ĆWICZENIE]\nWyciskanie hantli\nSerie: 2 × 8\nCiężar: 2 hantle po 12 kg\n\n[ĆWICZENIE]\nPodciąganie z pomocą\nSerie: 2 × 6\nCiężar: pomoc 10 kg\n\n[ĆWICZENIE]\nFace pull\nSerie: 2 × 10\nCiężar: niebieska guma')],
   // Starszy zapis, bez sekcji.
   match: ['Przykład · mecz', '90 min', 'Mecz', 'Stadion', 'Rozgrzewka 20 min. Po meczu lekki posiłek i uzupełnienie płynów.'],
   mobility: ['Przykład · mobilność', '20 min', 'Bardzo niska', 'Dom', instructions('Rozluźnienie po meczu.', 'Ruch bez bólu.', '[MOBILNOŚĆ]\nBiodra, skoki i łydki, po 2 min na stronę')],
