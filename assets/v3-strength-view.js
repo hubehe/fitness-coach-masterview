@@ -101,26 +101,27 @@ function itemStatus(state, items, index) {
   return `Wykonane ${done}/${total}${skipped ? ` · pominięte ${skipped}` : ''}`;
 }
 
-function itemList(state, items, reordering) {
+function itemList(state, items, reordering, exercise) {
   const order = itemOrder(state, items);
   const rows = order.map((index, place) => {
     const item = items[index];
     const current = index === state.item;
+    const { done, total } = itemProgress(state, items, index);
     const select = button('item', `<span class="workout-step-label"><span>${place + 1}. ${esc(item.title)}</span>
      <span class="small workout-step-preview">${esc(item.type === 'sets' ? [...new Set(item.sets.map(plannedText))].join(' · ') : item.text.split('\n').find(line => line.trim())?.trim() ?? '')}</span></span>
-     <span class="small">${current ? 'Aktualne · ' : ''}${itemStatus(state, items, index)}</span>`,
+     <span class="small">${item.sets ? `${done}/${total} · ` : ''}${itemStatus(state, items, index)}</span>`,
     { value: index, attributes: current ? ' aria-current="step"' : '' });
     const move = (step, label, sign, disabled) => button('move', sign, {
       value: `${index}:${step}`, id: `strength-move-${index}-${step}`,
       attributes: ` aria-label="${esc(`${label}: ${item.title}`)}"${disabled ? ' disabled' : ''}`,
     });
-    return `<li${reordering ? ' class="strength-reorder"' : ''}>${select}${reordering
+    return `<li${reordering ? ' class="strength-reorder"' : ''}>${current && !reordering ? exercise : select}${reordering
       ? move(-1, 'Przesuń wyżej', '↑', place === 0) + move(1, 'Przesuń niżej', '↓', place === order.length - 1) : ''}</li>`;
   }).join('');
   return `<section class="strength-list" aria-labelledby="strength-list"><div class="section-title"><h2 id="strength-list" tabindex="-1">Cały trening</h2>
    ${items.length > 1 ? button('reorder', reordering ? 'Zakończ zmianę kolejności' : 'Zmień kolejność', { id: 'strength-reorder' }) : ''}</div>
    ${reordering || state.order ? '<p class="small">Kolejność zmieniasz tylko w tym szkicu. Plan trenera pozostaje bez zmian.</p>' : ''}
-   <ol class="workout-steps strength-steps">${rows}</ol></section>`;
+   <ol class="workout-steps exercise-order">${rows}</ol></section>`;
 }
 
 const noData = '<span aria-label="brak danych">—</span>';
@@ -213,10 +214,13 @@ export function strengthView({ plan, items, sections, back }, { state, persisted
   const extras = [['technique', 'Technika'], ['adjustment', 'Dostosowanie'], ['notes', 'Uwagi do ćwiczenia']]
     .filter(([key]) => item[key]).map(([key, title]) => details(key, title, helpers.text(item[key]), open)).join('');
   const history = item.exercise ? helpers.history(item) : '';
+  const count = itemProgress(state, items, state.item);
+  const next = itemOrder(state, items).find(index => index !== state.item && items[index].sets && itemProgress(state, items, index).todo);
   const exercise = `<section class="block workout-current" aria-labelledby="strength-current">
-   <div><p class="eyebrow">Pozycja ${place} z ${items.length}</p><h2 id="strength-current" tabindex="-1">${esc(item.title)}</h2></div>
+   <div><p class="eyebrow">Pozycja ${place} z ${items.length}</p><h2 id="strength-current" tabindex="-1">${esc(item.title)} ${item.sets ? `<small>${count.done}/${count.total}</small>` : ''}</h2></div>
    ${item.type === 'sets' ? setPanel(item, state, errors) : blockPanel(item, state, helpers)}
-   ${history ? `<section id="strength-history" class="strength-history" aria-labelledby="strength-history-title">${history}</section>` : ''}
+   ${history ? details('exercise-history', 'Historia ćwiczenia', `<div id="strength-history" class="strength-history">${history}</div>`, open) : ''}
+   ${!todo && next != null ? button('item', `Następne: ${esc(items[next].title)}`, { value: next }) : ''}
    ${extras}${item.type === 'sets' ? setList(item, state) : ''}
    ${positions(item) > 1 && todo ? button('skip-item', 'Pomiń pozostałe serie ćwiczenia') : ''}
    ${positions(item) > 1 && skipped ? button('restore-item', 'Przywróć pominięte serie') : ''}</section>`;
@@ -233,9 +237,9 @@ export function strengthView({ plan, items, sections, back }, { state, persisted
     <a class="workout-link primary" href="#session/${encodeURIComponent(save.target)}">Pokaż zapisany trening</a></section>` : ''}
    ${previousDrafts(state.previous)}
    ${!progress.todo && !save?.done && !locked ? `<p class="notice" id="strength-finished" tabindex="-1">Wszystkie pozycje mają oznaczenie. ${saving ? 'Otwórz podsumowanie i zapisz trening.' : 'Skopiuj podsumowanie i zatwierdź raport. Status treningu zmieni dopiero raport.'}</p>` : ''}
-   ${summary || save?.done || locked ? summaryView(plan, items, state, persisted, saving) : `<div class="strength-layout">${exercise}<div class="strength-side">
-    ${button('summary', saving ? 'Podsumowanie i zapis' : 'Podsumowanie i kopiowanie', { primary: !progress.todo })}${itemList(state, items, reordering)}
+   ${summary || save?.done || locked ? summaryView(plan, items, state, persisted, saving) : `<div class="strength-side">${itemList(state, items, reordering, exercise)}
+    ${button('summary', saving ? 'Podsumowanie i zapis' : 'Podsumowanie i kopiowanie', { primary: !progress.todo })}
     ${helpers.parameters(sections)}${helpers.notes(sections.filter(section => !['goal', 'exercise'].includes(section.kind)))}
-    ${storageNote(persisted, saving, helpers.demo)}${started ? button('reset', 'Wyczyść szkic tej jednostki') : ''}</div></div>`}
+    ${storageNote(persisted, saving, helpers.demo)}${started ? button('reset', 'Wyczyść szkic tej jednostki') : ''}</div>`}
   </article>`;
 }
