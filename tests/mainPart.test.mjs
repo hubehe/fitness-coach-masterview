@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { sessions } from '../assets/v3-model.js';
 import { briefSource, environmentOf, hrLimit, lapRoles, mainPart, partGaps, partReasons, provenance, summaryLimit, trendCoverage, unsortedRuns } from '../assets/v3-main-part.js';
 import { comparePair } from '../assets/v3-run-pair.js';
-import { coverageText, firstToLast, historyTable, segmentCharts, partMetrics, segmentsTable, summaryMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
+import { runHeadline, coverageText, firstToLast, historyTable, segmentCharts, partMetrics, segmentsTable, summaryMetrics, trendPoints, watchNote } from '../assets/v3-run-view.js';
 import { sameShape, shapeGroups } from '../assets/v3-run-structure.js';
 import { hrCurve, hrLines, phasesTable, phaseSummary, repetitions, repetitionsTable, repetitionView } from '../assets/v3-run-intervals.js';
 import { halves } from '../assets/v3-run-fit.js';
@@ -458,4 +458,23 @@ test('połowy, przerwy i pierwszy z ostatnim liczą pokrycie od pełnego czasu',
   assert.deepEqual([repetitions(intervals(() => false))[0].change, repetitions(intervals(t => t > 33))[0].change], [0, null]);
   const { part, row } = recorded([['work', 0, 200]], beat(0, 200)), halvesOf = seconds => halves(part, row, { laps: [{ start: 0, end: 200000 }], records: seconds.map(([t, h]) => ({ t: t * 1000, h, c: 170, d: t * 5 })) }).values.map(x => x.hr);
   assert.deepEqual([halvesOf(beat(0, 200)), halvesOf(beat(0, 198).map(([t, h]) => [t, t === 150 ? null : h]))], [[150, 150], [150, null]]);
+});
+
+test('Karta nie pokazuje wyniku propozycji ani zastępczych liczb po awarii zakresów', () => {
+  const part = one({}, { quality: 'automatic' });
+  assert.equal(part.status, 'candidate');
+  assert.equal(runHeadline(part, 3, 'easy'), '');
+  for (const meta of [{ capabilities: { main_parts: 0 } }, { main_parts: null }, { capabilities: { main_parts: 1 } }]) {
+    assert.equal(one({}, {}, meta).reason, 'scopesError');
+  }
+});
+test('Na karcie bieżni źródło HR jest niezależne od korekty tempa', () => {
+  const measured = { seconds: 2400, distance: 4500, hr: 140, hrSeconds: 2400 };
+  const main = { confirmed: true, environment: 'treadmill', activity_id: 1, segments: [{ role: 'work', lap: 1, speed_kmh: 9, measured }] };
+  const part = mainPart({ main });
+  const html = runHeadline(part, 4, 'easy');
+  for (const label of ['Tempo z raportu bieżni · HR z FIT','Dystans szacowany','6,00 km','6:40/km','140 bpm']) assert.ok(html.includes(label), html);
+  assert.match(watchNote(part), /4,50 km/);
+  measured.hrSeconds = 2328;
+  assert.doesNotMatch(runHeadline(mainPart({ main }),4,'easy'), /140 bpm/);
 });
